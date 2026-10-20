@@ -125,6 +125,10 @@ func _ready() -> void:
 	panel.add_child(menu)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	menu.add_child(_menu_title)
+	_menu_timer = Art.bar(Color("f1c40f"), 4)
+	_menu_timer.custom_minimum_size = Vector2(330, 4)
+	_menu_timer.visible = false
+	menu.add_child(_menu_timer)
 	_menu_grid = GridContainer.new()
 	_menu_grid.columns = 3
 	_menu_grid.add_theme_constant_override("h_separation", 3)
@@ -134,10 +138,6 @@ func _ready() -> void:
 	_menu_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_menu_desc.custom_minimum_size = Vector2(336, 0)
 	menu.add_child(_menu_desc)
-	_menu_timer = Art.bar(Color("f1c40f"), 4)
-	_menu_timer.custom_minimum_size = Vector2(330, 4)
-	_menu_timer.visible = false
-	menu.add_child(_menu_timer)
 
 	_log = RichTextLabel.new()
 	_log.position = Vector2(354, 6)
@@ -429,6 +429,9 @@ func _play_event(e: Dictionary) -> void:
 				_fx.rise(v.center(), Color("7ee081"), 8)
 		"sp":
 			_float(v, ("+%d SP" if e.amount >= 0 else "%d SP") % e.amount, Color("7fb2ff"))
+		"stamina":
+			if e.amount != 0:
+				_float(v, ("+%d STA" if e.amount > 0 else "%d STA") % e.amount, Color("c8e86b"))
 		"shield":
 			_float(v, "(%d)" % e.amount, Color("7fd8e8"))
 			if v:
@@ -579,7 +582,8 @@ func _focus_first() -> void:
 
 func _menu_header() -> void:
 	var c := _acting
-	_menu_title.text = "%s (%s)   HP %d/%d   SP %d/%d" % [c.name, Data.CLASSES[c.kind].name, c.hp, c.max_hp, c.sp, c.max_sp]
+	_menu_title.text = "%s (%s)   HP %d/%d   SP %d/%d   STA %d/%d" % [c.name, Data.CLASSES[c.kind].name, c.hp, c.max_hp,
+		c.sp, c.max_sp, c.get("stamina", 0), c.get("max_stamina", 0)]
 
 
 func _show_root_menu() -> void:
@@ -770,6 +774,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		tip += "Heavy: easy to dodge. "
 	elif force == "light":
 		tip += "Light and quick: hard to dodge. "
+	tip += "Stamina %d/%d, SP %d. " % [target.get("stamina", 0), target.get("max_stamina", 0), target.sp]
 	_menu_desc.text = tip + "You have %d seconds to decide." % int(Data.DEFENSE_CHOICE_TIME)
 	var buttons := []
 	for i in options.size():
@@ -778,18 +783,19 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var desc: String = d.desc
 		if d.has("block"):
 			var def_stat := Rules.stat(target, "def")
-			desc += " (Your DEF %d: blocks %s per hit, %s on Perfect, vs this %s attack.)" % [def_stat,
+			desc += " You: %s / %s on Perfect vs this %s hit." % [
 				Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype)), dtype]
 		var affordable := Rules.can_defend(target, key)
 		if not affordable:
-			desc += " Not enough SP."
-		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, tip + "\n" + desc, "i_" + key)
-		b.custom_minimum_size = Vector2(108, 18)
+			desc += " Not enough %s." % ("stamina" if d.has("stamina_cost") else "SP")
+		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, tip + desc, "i_" + key)
+		b.custom_minimum_size = Vector2(82, 18)
 		buttons.append(b)
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.visible = true
-	buttons[1 if hits > 1 else 0].grab_focus.call_deferred()
+	# Focus Dodge vs single hits, Block vs many (or when there's no stamina to dodge).
+	buttons[1 if hits > 1 or buttons[0].disabled else 0].grab_focus.call_deferred()
 
 	var picker := _DefensePicker.new()
 	picker.ui = self
@@ -1307,7 +1313,7 @@ class UnitView extends Control:
 		var tex: Texture2D = icon
 		if tex == null:
 			tex = {"block": Art.sprite("i_block"), "shield_wall": Art.sprite("i_shield_wall"),
-				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry")}.get(p, null)
+				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry"), "rest": Art.sprite("i_rest")}.get(p, null)
 		if tex:
 			_pose_icon = TextureRect.new()
 			_pose_icon.texture = tex

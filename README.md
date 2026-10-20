@@ -36,15 +36,19 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   hits are big, slow notes, light hits small and quick. You get 30 seconds to pick a defense,
   then play it on the notes while the monster swings on every beat and your hero visibly
   dodges, blocks, parries or wards each one:
-  - **Dodge** (everyone): press the arrow on the first note to avoid that hit completely; later
-    hits land in full. Easier against heavy attacks, harder against light ones.
+  - **Dodge** (everyone, 3 stamina): press the arrow on the first note to avoid that hit
+    completely; later hits land in full. Easier against heavy attacks, harder against light ones.
   - **Block** (everyone): press on every note; each blocked hit loses 20% + 3% per DEF
     (40% + 4% per DEF on Perfect, up to 85%).
   - **Shield Wall** (Warrior, 5 SP): an enhanced block for physical attacks (30% / 50% + DEF,
     10% even on a Miss, up to 90%).
   - **Ward** (Mage, 5 SP): the magical version, for magic attacks.
   - **Parry** (Rogue): tight timing on every note; Perfect negates a hit.
-  - **Combat Roll** (Hunter): a dodge that also Slows the attacker, pushing it later in the turns.
+  - **Combat Roll** (Hunter, 3 stamina): a dodge that also Slows the attacker, pushing it later
+    in the turns.
+  - **Rest** (everyone): take the hit in full and press SPACE on the first note to get stamina
+    back (+2 Good, +3 Perfect).
+  - **Stamina** (Warrior 4, Mage 3, Hunter 6, Rogue 7) refills at the start of every fight.
   - Counter stays in the data but isn't given to any class right now.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero

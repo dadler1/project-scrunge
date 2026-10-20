@@ -16,14 +16,17 @@ const MEDITATE_SP := [0.15, 0.30, 0.45]  # fraction of max SP restored
 # DEF: widens the timing windows of the defense minigames (easier dodges, blocks, parries) and
 #   raises the share of each hit Block, Shield Wall and Ward negate.
 # PRES / MRES: physical / magical resistance. Each hit loses half of it.
+# Stamina: dodging costs it (Dodge, Combat Roll). Full at the start of every fight; the Rest
+#   defense gets some back mid-fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
-const STAT_NAMES := {"hp": "HP", "sp": "SP", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
+const STAT_NAMES := {"hp": "HP", "sp": "SP", "stamina": "STA", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
 	"pres": "PRES", "mres": "MRES", "spd": "SPD"}
-const STAT_ORDER := ["hp", "sp", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
+const STAT_ORDER := ["hp", "sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"sp": "Skill points. Skills and items cost SP; Meditate restores it.",
+	"stamina": "Stamina. Dodge and Combat Roll cost 3. Full at the start of every fight; the Rest defense gets 2-3 back.",
 	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
 	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
@@ -51,7 +54,7 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Sturdy front-liner. High HP and physical resistance.",
-		"stats": {"hp": 60, "sp": 20, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "sp": 20, "stamina": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
 		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
@@ -59,7 +62,7 @@ const CLASSES := {
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Precise marksman. Slows and marks foes for the party.",
-		"stats": {"hp": 45, "sp": 25, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "sp": 25, "stamina": 6, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
 		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
@@ -67,7 +70,7 @@ const CLASSES := {
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile spellcaster. Huge SP pool, area damage and magical resistance.",
-		"stats": {"hp": 35, "sp": 40, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "sp": 40, "stamina": 3, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
 		"defense": "ward",
 		"items": ["health_potion", "bomb"],
@@ -75,7 +78,7 @@ const CLASSES := {
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Fast and deadly. Poisons, evades and parries.",
-		"stats": {"hp": 40, "sp": 30, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "sp": 30, "stamina": 7, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
 		"defense": "parry",
 		"items": ["health_potion", "bomb"],
@@ -285,28 +288,31 @@ const STATUSES := {
 # Every enemy attack is a rhythm track: one note per hit, landing on the action's "beats"
 # (seconds). Heavy attacks are big, slow notes. Each defense is played on those notes.
 # window = [Good, Perfect] timing window in seconds; DEF widens it, attack speed shrinks it.
-# first_only: only the first note matters (dodges); dodges are harder against light attacks.
+# first_only: only the first note matters (dodges, Rest). arrow: press the arrow shown on that note
+# instead of SPACE (dodges; harder against light attacks, easier against heavy ones).
 # block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
 # cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
-# the other type). sp_cost: SP spent to use it.
-# Everyone has Dodge and Block; each class adds its own (CLASSES.defense).
+# the other type). sp_cost / stamina_cost: spent to use it. stamina_gain: stamina back per quality.
+# Everyone has Dodge, Block and Rest; each class adds its own (CLASSES.defense).
 const DEFENSES := {
-	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "miss_mult": 1.25,
-		"desc": "Press the arrow on the FIRST note to avoid that hit completely; later hits land in full. Miss: 125%. Easier against heavy attacks, harder against light ones."},
+	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "miss_mult": 1.25, "stamina_cost": 3,
+		"desc": "3 stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full (Miss: 125%). Easier vs heavy attacks, harder vs light ones."},
 	"block": {"name": "Block", "window": [0.14, 0.06],
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
-		"desc": "Press on every note. Each blocked hit loses 20% + 3% per DEF (40% + 4% per DEF on Perfect, up to 85%) on top of normal resistance. Best vs many small hits."},
+		"desc": "Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
 	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
 		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"desc": "Warrior, 5 SP. An enhanced block for PHYSICAL attacks: each hit loses 30% + 3% per DEF (50% + 4% per DEF on Perfect, up to 90%, 10% even on a Miss). Half as good vs magic."},
+		"desc": "Warrior, 5 SP. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%; Miss: 10%). Half as good vs magic."},
 	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
 		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"desc": "Mage, 5 SP. A magical shield wall for MAGIC attacks: each hit loses 30% + 3% per DEF (50% + 4% per DEF on Perfect, up to 90%, 10% on a Miss). Half as good vs physical."},
+		"desc": "Mage, 5 SP. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%; Miss: 10%). Half as good vs physical."},
 	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.25, 0.5, 0.0], "sp_on_perfect": 5,
 		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it, Miss takes 125%. All Perfect: +5 SP."},
-	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "miss_mult": 1.25,
+	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "miss_mult": 1.25, "stamina_cost": 3,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
-		"desc": "Hunter. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
+		"desc": "Hunter, 3 stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
+	"rest": {"name": "Rest", "window": [0.14, 0.06], "first_only": true, "stamina_gain": [0, 2, 3],
+		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 stamina, Perfect: +3."},
 	# Not assigned to any class right now.
 	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.25, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
 		"desc": "Take 75% of each hit (125% on a Miss). Every timed note strikes back for ATK x0.4 (x0.7 Perfect)."},
@@ -602,12 +608,13 @@ func is_gear(id: String) -> bool:
 	return EQUIPMENT.has(id)
 
 
-## The defenses a class can use: Dodge and Block for everyone, plus the class's own.
+## The defenses a class can use: Dodge and Block for everyone, the class's own, then Rest.
 func defenses_for(cls: String) -> Array:
 	var out: Array = BASE_DEFENSES.duplicate()
 	var own: String = CLASSES.get(cls, {}).get("defense", "")
 	if own != "":
 		out.append(own)
+	out.append("rest")
 	return out
 
 

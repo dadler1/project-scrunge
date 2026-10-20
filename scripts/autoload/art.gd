@@ -159,6 +159,8 @@ const SPRITES := {
 	"i_item": ["...nn...", "..kggk..", "..kggk..", ".krrrrk.", "krwrrrrk", "krrrrrRk", ".kRRRRk.", "..kkkk.."],
 	"i_meditate": ["........", "...u....", "..uuu...", "u.uuu.u.", "uu.u.uu.", ".uuuuu..", "..bbb...", "........"],
 	"i_revive": ["...yy...", "..y..y..", "..y..y..", "...yy...", "yyyyyyyy", "...yy...", "...yy...", "...yy..."],
+	"i_stamina": ["....l...", "...ll...", "..llL...", ".llLl...", "lllLlll.", "...lLl..", "...ll...", "...l...."],
+	"i_rest": ["....www.", ".....w..", "....www.", ".ww.....", "..w.....", ".ww.....", "eeeeeee.", "EEEEEEE."],
 	"i_dodge": ["........", "...c....", "..cc....", ".ccccccc", "..cc....", "...c....", "........", "........"],
 	"i_parry": ["g......g", ".g....g.", "..g..g..", "...gg...", "...gg...", "..y..y..", ".y....y.", "y......y"],
 	"i_block": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],

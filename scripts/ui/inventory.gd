@@ -121,8 +121,8 @@ func _build_left(h: Dictionary) -> void:
 	hp.tooltip_text = Data.STAT_DESCS.hp
 	_left.add_child(hp)
 	_left.add_child(Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f")))
-	var icons := {"sp": "i_sp", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
-	for k in ["sp", "atk", "pow", "matk", "def", "pres", "mres", "spd"]:
+	var icons := {"sp": "i_sp", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	for k in ["sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]:
 		var txt := "%s %d" % [Data.STAT_NAMES[k], s[k]]
 		var color := Color("eeeaff")
 		if base.has(k) and s[k] != base[k]:

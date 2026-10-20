@@ -431,9 +431,18 @@ static func block_share(d: Dictionary, def_stat: float, q: int, dtype: String) -
 	return share
 
 
-## Whether a hero can afford a defense right now.
+## Whether a hero can afford a defense right now (SP and stamina).
 static func can_defend(target: Dictionary, defense: String) -> bool:
-	return target.get("sp", 0) >= Data.DEFENSES.get(defense, {}).get("sp_cost", 0)
+	var d: Dictionary = Data.DEFENSES.get(defense, {})
+	return target.get("sp", 0) >= d.get("sp_cost", 0) and target.get("stamina", 0) >= d.get("stamina_cost", 0)
+
+
+static func restore_stamina(target: Dictionary, amount: int, events: Array) -> void:
+	if not target.has("max_stamina"):
+		return
+	var before: int = target.stamina
+	target.stamina = clampi(target.stamina + amount, 0, target.max_stamina)
+	events.append({"type": "stamina", "uid": target.uid, "amount": target.stamina - before})
 
 
 ## Resolve one monster attack against one hero, hit by hit, after their defense.
@@ -455,6 +464,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if d.has("sp_cost"):
 		target.sp = maxi(0, target.sp - d.sp_cost)
 		events.append({"type": "sp", "uid": target.uid, "amount": -d.sp_cost})
+	if d.has("stamina_cost"):
+		restore_stamina(target, -d.stamina_cost, events)
 	for i in hits:
 		if not target.alive:
 			break
@@ -473,7 +484,7 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 		var base := calc_damage(attacker, target, key, action.get("power", 1.0), 1.0)
 		var dmg := base
 		var guard := ""
-		if d.get("first_only", false):
+		if d.get("arrow", false):
 			if i == 0:
 				dmg = 0 if q > 0 else int(round(base * d.miss_mult))
 				guard = "ROLL" if (q > 0 and defense == "combat_roll") else ("DODGE" if q > 0 else "")
@@ -499,6 +510,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if took > 0:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
+	if d.has("stamina_gain") and target.alive and not results.is_empty():
+		restore_stamina(target, d.stamina_gain[clampi(int(results[0]), 0, 2)], events)
 	if rolled and d.has("on_success") and attacker.alive:
 		add_status(attacker, d.on_success, target, 1, events)
 	if defense == "parry" and perfects == hits and target.alive:

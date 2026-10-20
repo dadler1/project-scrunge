@@ -3,6 +3,7 @@ extends "res://scripts/qte/qte.gd"
 ## and lands on the attack's beat. Heavy attacks are big, slow notes; light ones are small.
 ##   Dodge / Combat Roll: press the arrow shown on the FIRST note as it lands (later notes
 ##     can't be dodged). Light attacks give a smaller window, heavy attacks a bigger one.
+##   Rest: press SPACE on the FIRST note (the hit still lands in full).
 ##   Block / Shield Wall / Ward / Parry / Counter: press on every note. Pressing off-beat
 ##     fumbles the next note.
 ## The hero's DEF widens every window. `results` holds each note's quality (0 Miss, 1 Good,
@@ -25,6 +26,7 @@ var _judged := 0          # notes judged so far
 var _beat_sent := 0       # notes whose beat signal has fired
 var _to_judge := 1        # dodges only judge the first note
 var _first_only := false
+var _arrow := false       # dodges: press the arrow shown on the note instead of SPACE
 var _dir := ""
 var _good := 0.14
 var _perfect := 0.06
@@ -42,8 +44,9 @@ func configure(defense_id: String, beat_list: Array, attack_force: String, hero_
 func _begin() -> void:
 	var d: Dictionary = Data.DEFENSES.get(defense, Data.DEFENSES.block)
 	_first_only = d.get("first_only", false)
+	_arrow = d.get("arrow", false)
 	var widen := (1.0 + def_stat * Data.DEF_WINDOW_BONUS) / speed
-	if _first_only:
+	if _arrow:
 		widen *= Data.DODGE_FORCE_WINDOW.get(force, 1.0)
 	_good = d.window[0] * widen
 	_perfect = d.window[1] * widen
@@ -52,8 +55,10 @@ func _begin() -> void:
 	_dir = DIRS[randi() % 4]
 	var n := _times.size()
 	var hits := "%d hit%s" % [n, "" if n == 1 else "s"]
-	if _first_only:
+	if _arrow:
 		hint = "Press the ARROW on the first note! (%s attack)" % force
+	elif _first_only:
+		hint = "Catch your breath: press SPACE on the first note"
 	elif defense == "parry":
 		hint = "Tight! Press SPACE exactly on every note (%s)" % hits
 	else:
@@ -116,7 +121,7 @@ func _qte_input(event: InputEvent) -> bool:
 		return false
 	var t: float = _times[_judged]
 	var dt := absf(elapsed - t)
-	if _first_only:
+	if _arrow:
 		var d := dir_of(event)
 		if d == "":
 			return false
@@ -132,8 +137,11 @@ func _finish(quality: int) -> void:
 	if done:
 		return
 	done = true
-	if _first_only:
+	if _arrow:
 		_result_text = ["HIT!", "DODGED", "DODGED!"][quality]
+	elif _first_only:
+		var gain: Array = Data.DEFENSES.get(defense, {}).get("stamina_gain", [0, 0, 0])
+		_result_text = ["WINDED", "+%d STAMINA" % gain[1], "+%d STAMINA!" % gain[2]][quality]
 	else:
 		var landed := results.filter(func(r): return r > 0).size()
 		_result_text = "%d/%d %s" % [landed, results.size(), "PERFECT!" if results.all(func(r): return r == 2) else "on beat"]
@@ -168,7 +176,7 @@ func _draw_qte() -> void:
 			col = Color(0.5, 0.3, 0.35, 0.8)  # later hits can't be dodged
 		draw_circle(Vector2(x, cy), r, Color.BLACK)
 		draw_circle(Vector2(x, cy), r - 1.5, col)
-		if _first_only and i == 0:
+		if _arrow and i == 0:
 			draw_arrow(Vector2(x, cy), _dir, r - 2.0, Color("1b1830"))
 	for m in _marks:
 		var age: float = elapsed - m.t
@@ -178,7 +186,7 @@ func _draw_qte() -> void:
 			draw_arc(Vector2(strike_x, cy), 8.0 + age * 20.0, 0, TAU, 16, c, 2.0)
 	var font := get_theme_default_font()
 	var note := "%d hit%s - %s" % [_times.size(), "" if _times.size() == 1 else "s", force.to_upper()]
-	if _first_only:
+	if _arrow:
 		note += " (dodge window x%s)" % str(Data.DODGE_FORCE_WINDOW.get(force, 1.0))
 	note += "   DEF %d widens timing" % int(def_stat)
 	draw_string(font, Vector2(AREA.position.x, AREA.end.y + 8), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("b0a8e0"))
