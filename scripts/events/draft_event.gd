@@ -3,6 +3,7 @@ extends "res://scripts/events/event_base.gd"
 ## pool. Locked cantrips are listed with what unlocks them.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
 
 func host_build() -> Dictionary:
@@ -63,7 +64,7 @@ func render() -> void:
 					send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}), false, Vector2(170, 40))
 				b.autowrap_mode = TextServer.AUTOWRAP_WORD
 				b.icon = Art.icon("cantrip")
-				b.tooltip_text = Rules.describe_ability(id, user)
+				RichTip.attach(b, Rules.ability_tooltip(id, user))
 				row.add_child(b)
 		else:
 			row.add_child(Art.label("Choosing...", 9, Color("b0a8e0")))

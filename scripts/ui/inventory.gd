@@ -8,6 +8,7 @@ extends Control
 ## Every change is a request to the host (Run.request_bag), which validates and syncs it.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const SLOT_SIZE := Vector2(30, 30)
 
 var _hero_id := -1
@@ -201,12 +202,7 @@ func _show_details(h: Dictionary) -> void:
 		l.custom_minimum_size = Vector2(224, 0)
 		_details.add_child(l)
 		return
-	var name_l := Art.label(item_name(id), 9, Color("eeeaff"))
-	_details.add_child(name_l)
-	var d := Art.label(item_desc(id, h), 7, Color("b0a8e0"))
-	d.autowrap_mode = TextServer.AUTOWRAP_WORD
-	d.custom_minimum_size = Vector2(224, 0)
-	_details.add_child(d)
+	_details.add_child(RichTip.build(item_tooltip(id, h), 224.0))
 	if not editable(h):
 		return
 	var row := HFlowContainer.new()
@@ -244,15 +240,15 @@ func item_name(id: String) -> String:
 	return "%s (%s)" % [Data.ability(id).name, Data.ITEM_RARITY.get(id, "common")]
 
 
-func item_desc(id: String, h: Dictionary) -> String:
-	var price := "  Sells for %dg." % Data.sell_price(id)
+## Organized tooltip (RichTip markup) for a bag or equipment item.
+func item_tooltip(id: String, h: Dictionary) -> String:
+	var sells := "\n~A merchant buys it for %d gold." % Data.sell_price(id)
 	if Data.is_gear(id):
-		var e: Dictionary = Data.EQUIPMENT[id]
-		return "%s: %s.%s%s" % [e.slot.capitalize(), Data.equip_desc(id), "  (Trinkets aren't visible on the hero.)" if e.slot == "trinket" else "", price]
+		return Rules.gear_tooltip(id) + sells
 	var user := Run.stats(h)
 	user.max_hp = user.hp
 	user.max_sp = user.sp
-	return Rules.describe_ability(id, user) + price
+	return Rules.ability_tooltip(id, user) + sells
 
 
 ## Host-side check mirrors these: what a drag from `data` onto a slot would do.
@@ -323,7 +319,7 @@ func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
 	row.add_theme_constant_override("separation", 3)
 	row.custom_minimum_size = Vector2(102, 24)
 	row.mouse_filter = MOUSE_FILTER_STOP
-	row.tooltip_text = "%s (%s)\n%s" % [a.name, tag, Rules.describe_ability(id, user)]
+	RichTip.attach(row, Rules.ability_tooltip(id, user, tag))
 	var frame := PanelContainer.new()
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
@@ -369,9 +365,12 @@ class Slot extends Control:
 		custom_minimum_size = Vector2(30, 30)
 		mouse_filter = MOUSE_FILTER_STOP
 		if id != "":
-			tooltip_text = "%s\n%s" % [inv.item_name(id), inv.item_desc(id, Run.hero(h))]
+			tooltip_text = inv.item_tooltip(id, Run.hero(h))
 		elif kind == "equip":
 			tooltip_text = "Empty %s slot" % slot
+
+	func _make_custom_tooltip(for_text: String) -> Object:
+		return RichTip.build(for_text) if id != "" else null
 
 	func _selected() -> bool:
 		var sel: Dictionary = inv._selected

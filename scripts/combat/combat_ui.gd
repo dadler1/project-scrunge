@@ -11,6 +11,7 @@ signal leave_pressed
 signal _choice_made(choice: String)
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
 const QTE_SCRIPTS := {
@@ -641,7 +642,8 @@ func _show_list(kind: String) -> void:
 			label += " %dSP" % a.cost
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			label += " (used)"
-		_add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
+		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
+		RichTip.attach(b, Rules.ability_tooltip(id, c))
 	_add_button("< Back", _show_root_menu)
 	_focus_first()
 
@@ -913,22 +915,24 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	if not r.gear.is_empty():
 		box.add_child(Art.label("Gear drop - pick one (or skip):", 8, Color("b0a8e0")))
 		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": "%s (%s)\n%s" % [
-			Data.EQUIPMENT[id].name, Data.EQUIPMENT[id].slot, Data.equip_desc(id)]}), func(id): choice.gear = id, true, Vector2(200, 40)))
+			Data.EQUIPMENT[id].name, Data.EQUIPMENT[id].slot, Data.equip_desc(id)], "tip": Rules.gear_tooltip(id)}),
+			func(id): choice.gear = id, true, Vector2(200, 40)))
 	if r.cantrip != "":
 		var a := Data.ability(r.cantrip)
 		var full: bool = h.cantrips.size() >= Data.MAX_CANTRIPS
 		var opts: Array = []
+		var stats := Run.stats(h)
 		if full:
 			box.add_child(Art.label("Cantrip found: %s. You hold %d already - forget one to learn it, or skip:" % [a.name, Data.MAX_CANTRIPS], 8, Color("7fd8e8")))
 			for old in h.cantrips:
-				opts.append({"id": old, "text": "Forget %s" % Data.ability(old).name})
+				opts.append({"id": old, "text": "Forget %s" % Data.ability(old).name, "tip": Rules.ability_tooltip(old, stats)})
 		else:
 			box.add_child(Art.label("Cantrip found: %s" % a.name, 8, Color("7fd8e8")))
-			opts.append({"id": "", "text": "Learn %s" % a.name})
+			opts.append({"id": "", "text": "Learn %s" % a.name, "tip": Rules.ability_tooltip(r.cantrip, stats)})
 		var row := _choice_row(opts, func(id):
 			choice.cantrip = "take"
 			choice.replace = id, true)
-		row.tooltip_text = Rules.describe_ability(r.cantrip, Run.stats(h))
+		RichTip.attach(row, Rules.ability_tooltip(r.cantrip, stats))
 		box.add_child(row)
 	if not r.evolve.is_empty():
 		var from := Data.ability(r.evolve.skill)
@@ -936,7 +940,7 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 		var user := Run.stats(h)
 		user.max_hp = user.hp
 		box.add_child(_choice_row(r.evolve.options.map(func(id): return {"id": id, "text": "%s\n%s" % [
-			Data.ability(id).name, Rules.describe_ability(id, user).get_slice("\n", 0)]}),
+			Data.ability(id).name, Rules.describe_ability(id, user).get_slice("\n", 0)], "tip": Rules.ability_tooltip(id, user)}),
 			func(id):
 				choice.evolve = id
 				done.disabled = false, false, Vector2(220, 46)))
@@ -991,6 +995,8 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 		b.add_theme_font_size_override("font_size", 8)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD
 		b.pressed.connect(func(): on_pick.call(o.id))
+		if o.has("tip"):
+			RichTip.attach(b, o.tip)
 		row.add_child(b)
 	if skippable:
 		var s := Button.new()

@@ -637,6 +637,114 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 	return "%s%s: %s%s%s." % [when, target, text, amount_txt, bonus]
 
 
+# ================================================================ organized tooltips
+# These use RichTip's markup (scripts/ui/rich_tip.gd): "Name<TAB>Type" header, "~muted", "#Heading".
+
+const QTE_NAMES := {"timing": "Timing bar", "sequence": "Arrow sequence", "mash": "Button mash", "direction": "Reaction arrow"}
+const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
+
+
+## Tooltip for a skill, cantrip or consumable: cost, QTE, and what each QTE result does with
+## this user's numbers (stats: atk, matk, max_hp, max_sp). type_label overrides the header type.
+static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> String:
+	var a := Data.ability(id)
+	if a.is_empty():
+		return ""
+	if type_label == "":
+		type_label = {"skill": "Skill", "cantrip": "Cantrip", "item": "Consumable"}.get(a.kind, "")
+	var lines: Array = ["%s\t%s" % [a.name, type_label]]
+	match a.kind:
+		"item":
+			lines.append("~%s item, single use" % Data.ITEM_RARITY.get(id, "common").capitalize())
+		"cantrip":
+			lines.append("~Free, once per combat")
+	if a.kind != "cantrip":
+		lines.append("SP: %d" % a.cost)
+	lines.append("QTE: %s%s" % [QTE_NAMES.get(a.qte, a.qte), " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
+	if a.has("power"):
+		var res := "MRES" if a.stat == "matk" else "PRES"
+		lines.append("Damage: %s x%s, minus half the target's %s" % [Data.STAT_NAMES[a.stat], str(a.power), res])
+	lines.append("")
+	for q in 3:
+		lines.append("%s: %s" % [OUTCOME_NAMES[q], outcome_text(id, user, q)])
+	if a.kind == "item":
+		lines.append("")
+		lines.append("Value: %d gold" % Data.price(id))
+	return "\n".join(lines)
+
+
+## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
+static func outcome_text(id: String, user: Dictionary, q: int) -> String:
+	var a := Data.ability(id)
+	var who: String = {"enemy": "an enemy", "all_enemies": "every enemy", "ally": "an ally",
+		"all_allies": "the whole party", "self": "yourself"}.get(a.target, "a target")
+	var mult: float = Data.OFFENSE_MULT[q]
+	var parts: Array = []
+	if a.has("power"):
+		var dmg := int(round(user.get(a.stat, 0) * a.power * mult))
+		var kind := "magic" if a.stat == "matk" else "physical"
+		var hits: int = a.get("hits", 1)
+		if hits > 1:
+			parts.append("%d hits of %d %s damage on %s" % [hits, dmg, kind, who])
+		else:
+			parts.append("%d %s damage to %s" % [dmg, kind, who])
+	if a.has("flat"):
+		parts.append("%d damage to %s, ignoring resistance" % [round(a.flat * mult), who])
+	if a.has("heal"):
+		var share: float = a.heal * (1.0 if a.get("heal_fixed", false) else mult)
+		var hp_txt := ""
+		if a.target == "self" and user.has("max_hp"):
+			hp_txt = " (~%d HP)" % round(user.max_hp * share)
+		parts.append("heals %s for %s of max HP%s" % [who, pct(share), hp_txt])
+	if a.has("sp_restore"):
+		parts.append("restores %s of max SP" % pct(a.sp_restore * mult))
+	if a.has("lifesteal"):
+		parts.append("you heal %s of the damage dealt" % pct(a.lifesteal))
+	if a.has("sp_gain"):
+		parts.append("+%d SP for you" % a.sp_gain)
+	for eff in a.get("effects", []):
+		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
+			parts.append("%s: %s" % [who, status_text(eff.type, effect_amount(eff, user, q), effect_turns(eff, q))])
+	for eff in a.get("self_effects", []):
+		parts.append("you: %s" % status_text(eff.type, effect_amount(eff, user, q), effect_turns(eff, q)))
+	if parts.is_empty():
+		return "No effect."
+	var text: String = "; ".join(parts)
+	return text.left(1).to_upper() + text.substr(1) + "."
+
+
+## Tooltip for a piece of gear: type, stats, passives and skills (when it has any), value.
+static func gear_tooltip(id: String) -> String:
+	var e: Dictionary = Data.EQUIPMENT.get(id, {})
+	if e.is_empty():
+		return ""
+	var lines: Array = ["%s\t%s" % [e.name, e.slot.capitalize()]]
+	var wt: Dictionary = Data.WEAPON_TYPES.get(e.get("type", ""), {})
+	if e.slot == "weapon":
+		lines.append("~%s, %s (POW x%s)" % [wt.name, e.speed, str(Data.WEAPON_SPEEDS[e.speed])])
+	elif e.slot == "trinket":
+		lines.append("~Not visible on the hero")
+	lines.append("")
+	if e.slot == "weapon":
+		lines.append("Damage: %d" % e.dmg)
+	for k in e.stats:
+		lines.append("%s %s%d" % [Data.STAT_NAMES[k], "+" if e.stats[k] > 0 else "", e.stats[k]])
+	if not e.get("passives", []).is_empty():
+		lines.append("")
+		lines.append("#Passives")
+		for p in e.passives:
+			lines.append("%s: %s" % [p.name, p.desc])
+	if e.slot == "weapon":
+		lines.append("")
+		lines.append("#Skills")
+		for s in wt.skills:
+			var sk := Data.ability(s)
+			lines.append("%s: %s" % [sk.name, "%d SP" % sk.cost if sk.cost > 0 else "free"])
+	lines.append("")
+	lines.append("Value: %d gold" % Data.price(id))
+	return "\n".join(lines)
+
+
 ## What a monster will do next, for its intent tooltip: {"kind", "value", "text"}.
 static func describe_intent(state: Dictionary, m: Dictionary) -> Dictionary:
 	var intent: Dictionary = m.get("intent", {})

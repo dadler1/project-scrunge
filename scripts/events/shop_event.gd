@@ -4,6 +4,7 @@ extends "res://scripts/events/event_base.gd"
 ## A hero already holding the maximum number of cantrips must forget one to learn another.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
 var _buyer := -1     # local: which of my heroes is shopping
 var _replacing := -1 # local: stock index waiting for "which cantrip to forget?"
@@ -164,11 +165,11 @@ func render() -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD
 		b.add_theme_font_size_override("font_size", 7)
 		if entry.type in ["item", "cantrip"]:
-			b.tooltip_text = Rules.describe_ability(entry.id, user)
+			RichTip.attach(b, Rules.ability_tooltip(entry.id, user))
 		elif entry.type == "equipment":
 			var slot: String = Data.EQUIPMENT[entry.id].slot
 			var cur: String = buyer.equipment.get(slot, "")
-			b.tooltip_text = "Replaces %s." % Data.EQUIPMENT[cur].name if cur != "" else "Fills your empty %s slot." % slot
+			RichTip.attach(b, Rules.gear_tooltip(entry.id) + "\n~" + ("Replaces your %s." % Data.EQUIPMENT[cur].name if cur != "" else "Fills your empty %s slot." % slot))
 		grid.add_child(b)
 	var log_lines: Array = state.log.slice(maxi(0, state.log.size() - 2))
 	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Hover an item for exact numbers.", 8, Color("b0a8e0"))
