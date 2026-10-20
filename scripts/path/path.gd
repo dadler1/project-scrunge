@@ -54,45 +54,52 @@ func _build() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
+	# Party strip on top, then the floor, the doors, and the Bag in a slim bar bottom-right.
+	var top := Panel.new()
+	top.position = Vector2(8, 4)
+	top.size = Vector2(624, 50)
+	add_child(top)
+	var party := PartyPanel.new()
+	party.compact = true
+	party.position = Vector2(6, 3)
+	party.size = Vector2(612, 44)
+	top.add_child(party)
+
 	var title := Art.label("Floor %d - %s" % [Run.floor_num, Data.FLOOR_NAMES.get(Run.floor_num, "")], 14, Color("f1c40f"))
-	title.position = Vector2(12, 6)
+	title.position = Vector2(12, 58)
 	add_child(title)
 	_progress = HBoxContainer.new()
-	_progress.position = Vector2(12, 28)
+	_progress.position = Vector2(12, 80)
 	_progress.add_theme_constant_override("separation", 3)
 	add_child(_progress)
 	_status = Art.label("", 9, Color("d0c8f0"))
-	_status.position = Vector2(12, 48)
+	_status.position = Vector2(12, 98)
 	_status.size = Vector2(616, 14)
 	add_child(_status)
 
 	_doors_row = HBoxContainer.new()
 	_doors_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_doors_row.add_theme_constant_override("separation", 14)
-	_doors_row.position = Vector2(0, 68)
+	_doors_row.position = Vector2(0, 116)
 	_doors_row.size = Vector2(640, 196)
 	add_child(_doors_row)
 
 	var bottom := Panel.new()
-	bottom.position = Vector2(8, 290)
-	bottom.size = Vector2(624, 64)
+	bottom.position = Vector2(558, 321)
+	bottom.size = Vector2(74, 36)
 	add_child(bottom)
-	var party := PartyPanel.new()
-	party.compact = true
-	party.position = Vector2(6, 4)
-	party.size = Vector2(500, 56)
-	bottom.add_child(party)
 	var bag := Button.new()
 	bag.icon = Art.icon("bag")
 	bag.text = "Bag (I)"
 	bag.add_theme_font_size_override("font_size", 8)
-	bag.position = Vector2(540, 6)
+	bag.position = Vector2(4, 3)
+	bag.size = Vector2(66, 24)
 	bag.focus_mode = FOCUS_NONE
 	bag.pressed.connect(_open_inventory)
 	bottom.add_child(bag)
 	_votes_label = Art.label("", 8, Color("b0a8e0"))
-	_votes_label.position = Vector2(12, 268)
-	_votes_label.size = Vector2(616, 20)
+	_votes_label.position = Vector2(12, 330)
+	_votes_label.size = Vector2(540, 20)
 	add_child(_votes_label)
 	_refresh()
 

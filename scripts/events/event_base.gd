@@ -58,64 +58,77 @@ func _build_frame() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
+	# Party strip on top, the room in the middle, Bag + Continue in a slim bar bottom-right.
+	var top := Panel.new()
+	top.position = Vector2(8, 4)
+	top.size = Vector2(624, 50)
+	add_child(top)
+	var party := PartyPanel.new()
+	party.compact = true
+	party.position = Vector2(6, 3)
+	party.size = Vector2(612, 44)
+	top.add_child(party)
+
 	var main := Panel.new()
-	main.position = Vector2(8, 6)
-	main.size = Vector2(624, 290)
+	main.position = Vector2(8, 58)
+	main.size = Vector2(624, 260)
 	add_child(main)
 	var art_frame := Panel.new()
 	art_frame.position = Vector2(8, 8)
-	art_frame.size = Vector2(80, 80)
+	art_frame.size = Vector2(64, 64)
 	main.add_child(art_frame)
 	_art = TextureRect.new()
-	_art.position = Vector2(8, 8)
-	_art.size = Vector2(64, 64)
+	_art.position = Vector2(6, 6)
+	_art.size = Vector2(52, 52)
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art_frame.add_child(_art)
 	_title = Art.label("", 16, Color("f1c40f"))
-	_title.position = Vector2(98, 6)
+	_title.position = Vector2(82, 4)
 	main.add_child(_title)
 	_desc = Art.label("", 9, Color("d0c8f0"))
-	_desc.position = Vector2(98, 28)
-	_desc.size = Vector2(516, 60)
+	_desc.position = Vector2(82, 26)
+	_desc.size = Vector2(532, 46)
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	main.add_child(_desc)
+	# The room's content scrolls if it doesn't fit (e.g. a 4-hero draft).
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(8, 78)
+	scroll.size = Vector2(608, 176)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main.add_child(scroll)
 	body = VBoxContainer.new()
-	body.position = Vector2(8, 96)
-	body.size = Vector2(608, 188)
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 4)
-	main.add_child(body)
+	scroll.add_child(body)
 
 	var bottom := Panel.new()
-	bottom.position = Vector2(8, 300)
-	bottom.size = Vector2(624, 54)
+	bottom.position = Vector2(392, 321)
+	bottom.size = Vector2(240, 36)
 	add_child(bottom)
-	var party := PartyPanel.new()
-	party.compact = true
-	party.position = Vector2(6, 4)
-	party.size = Vector2(500, 46)
-	bottom.add_child(party)
+	_ready_label = Art.label("", 7, Color("b0a8e0"))
+	_ready_label.position = Vector2(4, 10)
+	_ready_label.size = Vector2(60, 16)
+	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_ready_label)
 	var bag := Button.new()
 	bag.icon = Art.icon("bag")
 	bag.text = "Bag"
 	bag.tooltip_text = "See your gear, skills, cantrips and items (I)"
 	bag.add_theme_font_size_override("font_size", 8)
-	bag.position = Vector2(516, 28)
+	bag.position = Vector2(68, 3)
+	bag.size = Vector2(66, 24)
 	bag.focus_mode = FOCUS_NONE
 	bag.pressed.connect(_open_inventory)
 	bottom.add_child(bag)
 	_continue = Button.new()
 	_continue.text = "Continue"
-	_continue.position = Vector2(516, 3)
-	_continue.size = Vector2(100, 22)
+	_continue.add_theme_font_size_override("font_size", 9)
+	_continue.position = Vector2(138, 3)
+	_continue.size = Vector2(98, 24)
 	_continue.disabled = true
 	_continue.pressed.connect(func(): send_choice({"action": "continue"}))
 	bottom.add_child(_continue)
-	_ready_label = Art.label("", 7, Color("b0a8e0"))
-	_ready_label.position = Vector2(566, 32)
-	_ready_label.size = Vector2(54, 16)
-	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bottom.add_child(_ready_label)
 
 	_overlay = Control.new()
 	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
