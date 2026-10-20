@@ -134,6 +134,25 @@ const SPRITES := {
 	"it_throwing_knife": ["......kw", ".....kwk", "....kwk.", "...kwk..", "..kwk...", ".nyk....", "nnk.....", "n......."],
 	"it_bomb": [".....y..", "....nO..", "...kk...", "..kkkk..", ".kkgkkk.", ".kgkkkk.", ".kkkkkk.", "..kkkk.."],
 	# ---- gear icons (weapons use their held sprite)
+	# Weapon icons for the Bag and menus (held weapons use the w_ sprites).
+	"wi_iron_sword": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
+	"wi_dagger": ["........", "........", ".....gw.", "....gwg.", "...gwg..", ".yyg....", "..y.....", ".n......"],
+	"wi_war_axe": [".kkk....", "kgggk...", "kgggGk..", ".kgGnk..", "..kkn...", ".....n..", "......n.", ".......N"],
+	# Cantrips: one icon each (c_<cantrip id>).
+	"c_war_cry": ["y.......", ".y..rrr.", "y..rRRRr", "..rRwwRr", "y..rRRRr", ".y..rrr.", "y.......", "........"],
+	"c_second_wind": ["..uuuu..", ".u....u.", "......u.", ".uuuuu..", "........", "uuuuuu..", "......u.", "..uuu..."],
+	"c_hunters_mark": ["...r....", "..rrr...", ".r.r.r..", "rrrwrrr.", ".r.r.r..", "..rrr...", "...r....", "........"],
+	"c_bandage": ["..wwww..", ".wwwwww.", "wwwrwwww", "wwrrrwww", "wwwrwwgw", ".wwwwwg.", "..wwwwwg", "......gg"],
+	"c_mend": [".e....e.", "eee..eee", ".e....e.", "...e....", "..eee...", "...e....", "........", "........"],
+	"c_smoke_bomb": [".gg.gg..", "gggggggg", ".gGggGg.", "..gGGg..", ".GGGGGG.", ".GGwGGG.", ".GGGGGG.", "..GGGG.."],
+	"c_pocket_sand": ["y..O..y.", "..y..O..", "O..y....", "........", "...yy...", "..yOOy..", ".yOOOOy.", "yOOOOOOy"],
+	"c_focus": ["........", "..bbbb..", ".b.uu.b.", "b.ukku.b", "b.ukku.b", ".b.uu.b.", "..bbbb..", "........"],
+	"c_rally": ["nbbbbbb.", "nbbybbb.", "nbyyybb.", "nbbybbb.", "nbbbbbb.", "n.......", "n.......", "N......."],
+	"c_barrier": ["..cccc..", ".cuuuuc.", "cu....uc", "cu....uc", "cu....uc", "cu....uc", "CCCCCCCC", "........"],
+	"c_fireworks": ["r..y..c.", ".r.y.c..", "..ryc...", "yyywyyy.", "..cyr...", ".c.y.r..", "c..y..r.", "........"],
+	"c_quickstep": ["....nn..", "....nn..", "y...nn..", ".y..nn..", "y..nnn..", "..nnnnnn", "y.NNNNNN", "........"],
+	"c_assassinate": [".wwwww..", "wwwwwww.", "wkkwkkw.", "wkkwkkw.", "wwwkwww.", ".wwwww..", ".w.w.w..", "........"],
+	"c_drain": ["...p....", "..ppp...", ".ppppp..", ".pprpp..", "ppprrpp.", "pprrrpp.", ".ppppp..", "..ppp..."],
 	"g_armor": [".kk..kk.", "knnkknnk", "knnnnnnk", ".knnnnk.", ".knnnnk.", ".knnnnk.", ".kNNNNk.", "..kkkk.."],
 	"g_lucky_charm": [".ee.ee..", "eeeeeee.", ".eeeee..", "eeeeeee.", ".ee.ee..", "...n....", "...n....", "........"],
 	"g_sp_amulet": ["y......y", ".y....y.", "..y..y..", "...yy...", "..kbbk..", ".kbubbk.", "..kbbk..", "...kk..."],
@@ -473,6 +492,8 @@ const SPRITES := {
 # Sprites that reuse another map with a palette swap.
 const VARIANTS := {
 	"goblin_brute": {"base": "goblin", "swap": {"e": "E", "y": "r", "n": "R", "N": "k", "g": "n"}},
+	"wi_rusty_sword": {"base": "wi_iron_sword", "swap": {"g": "O", "w": "N"}},
+	"wi_bone_knife": {"base": "wi_dagger", "swap": {"g": "s", "y": "n", "n": "N"}},
 	"g_leather_vest": {"base": "g_armor", "swap": {}},
 	"g_chainmail": {"base": "g_armor", "swap": {"n": "g", "N": "G"}},
 	"g_mage_robe": {"base": "g_armor", "swap": {"n": "b", "N": "B"}},
@@ -583,18 +604,20 @@ func item_icon(id: String) -> Texture2D:
 	if Data.EQUIPMENT.has(id):
 		var e: Dictionary = Data.EQUIPMENT[id]
 		if e.slot == "weapon":
-			return sprite(e.look)
+			return sprite("wi_" + id) if SPRITES.has("wi_" + id) or VARIANTS.has("wi_" + id) else sprite(e.look)
 		return sprite("g_" + id)
 	if SPRITES.has("it_" + id):
 		return sprite("it_" + id)
 	return sprite("i_item")
 
 
-## Icon for a skill, cantrip or item.
+## Icon for a skill, cantrip or item. Cantrips have their own; skills show their effect.
 func ability_icon(id: String) -> Texture2D:
 	var a: Dictionary = Data.ability(id)
 	if a.get("kind", "") == "item":
 		return item_icon(id)
+	if a.get("kind", "") == "cantrip" and (SPRITES.has("c_" + id) or ResourceLoader.exists(SPRITE_DIR + "c_" + id + ".png")):
+		return sprite("c_" + id)
 	return sprite(FX_ICONS.get(a.get("fx", ""), "i_skill"))
 
 
