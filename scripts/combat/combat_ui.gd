@@ -156,6 +156,7 @@ func _ready() -> void:
 	_overlay_layer = Control.new()
 	_overlay_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_overlay_layer.mouse_filter = MOUSE_FILTER_IGNORE
+	_overlay_layer.z_index = 10  # above the front row of units (z 1) and floating numbers (z 2)
 	add_child(_overlay_layer)
 
 	_update_hud()
