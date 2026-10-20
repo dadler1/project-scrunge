@@ -2,7 +2,8 @@ extends "res://scripts/events/event_base.gd"
 ## Riddle / logic puzzle: every player answers the same multiple-choice question on their own.
 ## When all have answered, the host reveals the answer. Right: each of that player's heroes
 ## gets gold and a random item. Wrong: each of their heroes takes a little damage.
-## The answer stays on the host until the reveal.
+## The answer stays on the host until the reveal. Parts of some questions are written in old
+## runes ([[...]] in Data) and stay garbled unless one of your heroes has the MAG to read them.
 
 var _answer := -1  # host only
 
@@ -14,7 +15,7 @@ func host_build() -> Dictionary:
 	var options: Array = order.map(func(i): return p.options[i])
 	_answer = order.find(p.answer)
 	var intro: Dictionary = Data.PUZZLE_INTROS[p.kind]
-	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "question": p.q,
+	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "question": p.q, "req": p.get("req", {}),
 		"options": options, "answers": {}, "correct": -1, "results": []}
 
 
@@ -44,7 +45,7 @@ func _maybe_reveal() -> void:
 		var right: bool = state.answers[peer] == _answer
 		for h in heroes_of(peer):
 			if right:
-				var item: String = Data.REWARD_ITEMS.pick_random()
+				var item: String = Run.roll_item()
 				h.gold += Data.PUZZLE_REWARD_GOLD
 				h.items.append(item)
 				state.results.append("%s gains %d gold and a %s." % [h.name, Data.PUZZLE_REWARD_GOLD, Data.ability(item).name])
@@ -57,8 +58,48 @@ func can_continue(_peer: int) -> bool:
 	return state.get("correct", -1) >= 0
 
 
+## Rune text is readable if any of this player's heroes meets the requirement.
+func _can_read() -> bool:
+	var req: Dictionary = state.get("req", {})
+	return req.is_empty() or my_heroes().any(func(h): return Run.meets(h, req))
+
+
+func _garble(text: String) -> String:
+	var out := ""
+	for ch in text:
+		var c := ch.unicode_at(0)
+		if ch >= "a" and ch <= "z":
+			out += String.chr(97 + (c - 97 + 13) % 26).to_upper() if c % 3 == 0 else String.chr(97 + (c - 97 + 13) % 26)
+		elif ch >= "A" and ch <= "Z":
+			out += String.chr(65 + (c - 65 + 7) % 26)
+		elif ch >= "0" and ch <= "9":
+			out += "#"
+		else:
+			out += ch
+	return out
+
+
+func _question_text() -> String:
+	var q: String = state.question
+	var readable := _can_read()
+	var re := RegEx.create_from_string("\\[\\[(.*?)\\]\\]")
+	var out := q
+	for m in re.search_all(q):
+		var inner := m.get_string(1)
+		out = out.replace(m.get_string(), inner if readable else "<%s>" % _garble(inner))
+	return out
+
+
 func render() -> void:
-	add_text(state.question, 10, Color("7fd8e8"))
+	add_text(_question_text(), 10, Color("7fd8e8"))
+	var req: Dictionary = state.get("req", {})
+	if not req.is_empty():
+		var readers: Array = my_heroes().filter(func(h): return Run.meets(h, req))
+		if readers.is_empty():
+			add_text("Part of this is written in old runes. You need %s (%s) to read it - you'll have to guess." % [
+				Data.req_text(req), Data.STAT_HINTS.get(req.stat, "")], 8, Color("ff8a80"))
+		else:
+			add_text("%s reads the old runes (%s %d)." % [readers[0].name, Data.STAT_NAMES[req.stat], Run.stats(readers[0])[req.stat]], 8, Color("7ee081"))
 	var me := Net.my_id()
 	var mine: int = state.answers.get(me, -1)
 	var grid := GridContainer.new()

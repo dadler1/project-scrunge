@@ -17,6 +17,7 @@ extends Control
 
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 const PartyPanel = preload("res://scripts/ui/party_panel.gd")
+const Inventory = preload("res://scripts/ui/inventory.gd")
 
 var state := {}
 var body: VBoxContainer
@@ -41,6 +42,8 @@ func _ready() -> void:
 		Net.peer_scene_ready.connect(_on_peer_ready)
 		multiplayer.peer_disconnected.connect(_on_peer_left)
 	Net.report_scene_ready()
+	if Net.args.has("bag"):
+		_open_inventory.call_deferred()  # debug: screenshot the Bag
 
 
 func _build_frame() -> void:
@@ -92,16 +95,25 @@ func _build_frame() -> void:
 	party.position = Vector2(6, 4)
 	party.size = Vector2(500, 46)
 	bottom.add_child(party)
+	var bag := Button.new()
+	bag.icon = Art.icon("bag")
+	bag.text = "Bag"
+	bag.tooltip_text = "See your gear, skills, cantrips and items (I)"
+	bag.add_theme_font_size_override("font_size", 8)
+	bag.position = Vector2(516, 28)
+	bag.focus_mode = FOCUS_NONE
+	bag.pressed.connect(_open_inventory)
+	bottom.add_child(bag)
 	_continue = Button.new()
 	_continue.text = "Continue"
-	_continue.position = Vector2(516, 6)
+	_continue.position = Vector2(516, 3)
 	_continue.size = Vector2(100, 22)
 	_continue.disabled = true
 	_continue.pressed.connect(func(): send_choice({"action": "continue"}))
 	bottom.add_child(_continue)
 	_ready_label = Art.label("", 7, Color("b0a8e0"))
-	_ready_label.position = Vector2(512, 32)
-	_ready_label.size = Vector2(108, 16)
+	_ready_label.position = Vector2(566, 32)
+	_ready_label.size = Vector2(54, 16)
 	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(_ready_label)
 
@@ -109,7 +121,20 @@ func _build_frame() -> void:
 	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_overlay)
-	_desc.text = "Waiting for all players..."
+	_desc.text = "Waiting for all players..." if Net.is_online() else ""
+
+
+func _open_inventory() -> void:
+	if _overlay.find_child("Inventory", false, false) == null:
+		var inv := Inventory.new()
+		inv.name = "Inventory"
+		_overlay.add_child(inv)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
+		_open_inventory()
+		get_viewport().set_input_as_handled()
 
 
 # ================================================================ helpers for subclasses
@@ -274,10 +299,10 @@ func _check_finish() -> void:
 		if not state.ready.has(peer):
 			return
 	_finishing = true
-	Run.sync()
+	Run.next_step()
 	await get_tree().create_timer(0.4).timeout
 	if is_inside_tree():
-		Net.goto_scene(Net.MAP_SCENE)
+		Net.goto_scene(Net.PATH_SCENE)
 
 
 # ================================================================ host -> all

@@ -11,19 +11,40 @@ const PALETTE := {
 	"b": Color("3b6fd1"), "B": Color("243f86"), "n": Color("8a5a2b"), "N": Color("5a3a1a"),
 	"y": Color("f1c40f"), "w": Color("f5f5f5"), "e": Color("4caf50"), "E": Color("2e7d32"),
 	"p": Color("8e44ad"), "P": Color("5b2c6f"), "c": Color("7fd8e8"), "o": Color("3a3346"),
-	"l": Color("8fd14f"), "L": Color("4f8a2a"), "O": Color("e67e22"),
+	"l": Color("8fd14f"), "L": Color("4f8a2a"), "O": Color("e67e22"), "u": Color("a8ccff"),
+	"C": Color("3e8fa8"),
+}
+
+const HP_COLOR := Color("d83a3a")
+const SP_COLOR := Color("3d7cf0")
+const RARITY_COLORS := {"common": Color("d0c8f0"), "uncommon": Color("7ee081"), "rare": Color("7fb2ff"), "epic": Color("d08cff")}
+
+# Weapon each class holds when nothing is equipped, where its hand is (pixel in the 16x16
+# body), and each weapon sprite's grip pixel. Armor recolors the torso rows of the body.
+const CLASS_WEAPON := {"warrior": "w_iron_sword", "hunter": "w_short_bow", "mage": "w_apprentice_staff", "rogue": "w_dagger"}
+const CLASS_HAND := {"warrior": Vector2i(12, 7), "hunter": Vector2i(12, 8), "mage": Vector2i(13, 9), "rogue": Vector2i(12, 9)}
+const WEAPON_GRIPS := {
+	"w_iron_sword": Vector2i(1, 7), "w_rusty_sword": Vector2i(1, 7), "w_apprentice_staff": Vector2i(1, 4),
+	"w_oak_staff": Vector2i(1, 4), "w_short_bow": Vector2i(2, 4), "w_hunting_bow": Vector2i(2, 4), "w_dagger": Vector2i(1, 1),
+}
+const CLASS_TORSO := {
+	"warrior": {"rows": [6, 10], "light": ["r"], "dark": ["R"]},
+	"hunter": {"rows": [6, 9], "light": ["e"], "dark": ["E"]},
+	"mage": {"rows": [7, 12], "light": ["p"], "dark": ["P"]},
+	"rogue": {"rows": [6, 10], "light": ["o"], "dark": ["P"]},
 }
 
 const SPRITES := {
+	# Hero bodies have no weapon: the held weapon is a separate layer (see hero_sprite()).
 	"warrior": [
-		"..............k.",
-		".....kkkkk...kgk",
-		"....kgggggk..kgk",
-		"....kgGGGgk..kgk",
-		"....ksskssk..kgk",
-		"....kssssk...kgk",
-		"...kkrrrrkk.kyk.",
-		"..kgkrrrrrkkkyk.",
+		"................",
+		".....kkkkk......",
+		"....kgggggk.....",
+		"....kgGGGgk.....",
+		"....ksskssk.....",
+		"....kssssk......",
+		"...kkrrrrkk.....",
+		"..kgkrrrrrkk....",
 		"..kgkryyrrkssk..",
 		"..kgkrrrrrkkk...",
 		"..kgkRRRRRk.....",
@@ -38,14 +59,14 @@ const SPRITES := {
 		".....kkkkk......",
 		"....kEEEEEk.....",
 		"...kEeeeeeEk....",
-		"...kEksskskk.k..",
-		"....kssssk..knk.",
-		"...kkeeeekk.k.nk",
-		"..ksknneeekkk.nk",
-		"..kskeeeeeskw.nk",
-		"...kkeeeeekk..nk",
-		"....kNNNNNk..knk",
-		"....knnknnk..kk.",
+		"...kEksskskk....",
+		"....kssssk......",
+		"...kkeeeekk.....",
+		"..ksknneeekk....",
+		"..kskeeeeesk....",
+		"...kkeeeeekk....",
+		"....kNNNNNk.....",
+		"....knnknnk.....",
 		"....knnknnk.....",
 		"....knk.knk.....",
 		"....kNk.kNk.....",
@@ -57,17 +78,17 @@ const SPRITES := {
 		".....kPppk......",
 		"....kPpppPk.....",
 		"..kkPPyPPPPkk...",
-		"....kssksk....k.",
-		"....kssssk...kck",
-		"...kpppppkk...k.",
-		"..kppPpppskk.nk.",
-		"..kpppPppkkssnk.",
-		"..kppppPpk..knk.",
-		".kppppppppk.knk.",
-		".kpppppppppk.nk.",
-		".kkkkkkkkkkk.nk.",
-		"....knk.knk..nk.",
-		"....kkk.kkk..kk.",
+		"....kssksk......",
+		"....kssssk......",
+		"...kpppppkk.....",
+		"..kppPpppskk....",
+		"..kpppPppkkss...",
+		"..kppppPpk......",
+		".kppppppppk.....",
+		".kpppppppppk....",
+		".kkkkkkkkkkk....",
+		"....knk.knk.....",
+		"....kkk.kkk.....",
 	],
 	"rogue": [
 		"................",
@@ -79,14 +100,61 @@ const SPRITES := {
 		"...koooooook....",
 		"..ksoPooooPkk...",
 		"..kskooyoooksk..",
-		"...kkoooookkgk..",
-		"....kPPPPPk.kgk.",
-		"....kookook..kwk",
+		"...kkoooookk....",
+		"....kPPPPPk.....",
+		"....kookook.....",
 		"....kookook.....",
 		"....kok.kok.....",
 		"....kNk.kNk.....",
 		"....kkk.kkk.....",
 	],
+	# ---- held weapons (drawn into a hero's hand; grip positions in WEAPON_GRIPS)
+	"w_iron_sword": [".k.", "kgk", "kgk", "kgk", "kgk", "kwk", "kyk", ".y."],
+	"w_rusty_sword": [".k.", "kOk", "kOk", "kNk", "kOk", "kOk", "kyk", ".n."],
+	"w_apprentice_staff": [".k.", "kck", ".k.", ".n.", ".n.", ".n.", ".n.", ".n.", ".n.", ".n."],
+	"w_oak_staff": ["lkl", "kek", "lkl", ".N.", ".N.", ".N.", ".N.", ".N.", ".N.", ".N."],
+	"w_short_bow": ["nk..", "wnk.", "w.nk", "w.nk", "w.nk", "w.nk", "w.nk", "wnk.", "nk.."],
+	"w_hunting_bow": ["Nk..", "wNk.", "w.Nk", "w.Nk", "w.yk", "w.Nk", "w.Nk", "wNk.", "Nk.."],
+	"w_dagger": [".n.", "kyk", "kgk", "kgk", "kwk", ".k."],
+	# ---- 8x8 UI icons
+	"i_hp": ["........", ".rr.rr..", "rwrrrrr.", "rrrrrrr.", ".rrrrr..", "..rrr...", "...r....", "........"],
+	"i_sp": ["...b....", "...b....", "..bub...", "..bub...", ".bbubb..", ".bbbbb..", "..bbb...", "........"],
+	"i_gold": ["..kkkk..", ".kyyyyk.", "kyywyyOk", "kywyyyOk", "kyyyyyOk", "kyyyyOOk", ".kOOOOk.", "..kkkk.."],
+	"i_atk": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
+	"i_mag": ["...p....", "...p....", "..ppp...", "ppppppp.", ".ppppp..", "..ppp...", ".pp.pp..", ".p...p.."],
+	"i_def": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
+	"i_spd": ["....yy..", "...yy...", "..yy....", ".yyyyy..", "...yy...", "..yy....", ".yy.....", ".y......"],
+	"i_skill": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
+	"i_cantrip": ["...c....", "...c....", "..cwc...", "ccwwwcc.", "..cwc...", "...c....", "...c....", "........"],
+	"i_item": ["...nn...", "..kggk..", "..kggk..", ".krrrrk.", "krwrrrrk", "krrrrrRk", ".kRRRRk.", "..kkkk.."],
+	"i_meditate": ["........", "...u....", "..uuu...", "u.uuu.u.", "uu.u.uu.", ".uuuuu..", "..bbb...", "........"],
+	"i_revive": ["...yy...", "..y..y..", "..y..y..", "...yy...", "yyyyyyyy", "...yy...", "...yy...", "...yy..."],
+	"i_dodge": ["........", "...c....", "..cc....", ".ccccccc", "..cc....", "...c....", "........", "........"],
+	"i_parry": ["g......g", ".g....g.", "..g..g..", "...gg...", "...gg...", "..y..y..", ".y....y.", "y......y"],
+	"i_block": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
+	"i_counter": ["..OOOO..", ".O....O.", "O......O", "O....OOO", "O.....O.", ".O......", "..OOO...", "........"],
+	"i_bag": ["..kkkk..", ".kn..nk.", "kNNNNNNk", "knnnnnnk", "knnyynnk", "knnnnnnk", "kNNNNNNk", ".kkkkkk."],
+	"i_equipment": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
+	"i_boon": ["...y....", "...y....", "..yyy...", "yyyyyyy.", ".yyyyy..", "..yyy...", ".yy.yy..", ".y...y.."],
+	"i_curse": ["........", "..pppp..", ".pwwwwp.", "pwwPPwwp", "pwwPPwwp", ".pwwwwp.", "..pppp..", "........"],
+	# ---- status icons
+	"s_atk_up": ["...r....", "..rrr...", ".rrrrr..", "rrrrrrr.", "..rrr...", "..rrr...", "..rrr...", "........"],
+	"s_def_up": ["...b....", "..bbb...", ".bbbbb..", "bbbbbbb.", "..bbb...", "..bbb...", "..bbb...", "........"],
+	"s_weak": ["..OOO...", "..OOO...", "..OOO...", "OOOOOOO.", ".OOOOO..", "..OOO...", "...O....", "........"],
+	"s_vuln": [".pp.pp..", "pppkppp.", "ppkpppp.", "pppkppp.", ".ppkpp..", "..ppp...", "...p....", "........"],
+	"s_poison": ["...e....", "...e....", "..ele...", "..ele...", ".eelee..", ".eeeee..", "..eee...", "........"],
+	"s_stun": ["y...y...", ".y.y....", "..y.....", ".y.y..y.", "y...yyy.", "......y.", "........", "........"],
+	"s_shield": ["..cccc..", ".c....c.", "c......c", "c......c", "c......c", "c......c", ".c....c.", "..cccc.."],
+	"s_evade": ["........", "...gg...", ".ggwwg..", "gwwwwwg.", "gwwwwwwg", ".gggggg.", "........", "........"],
+	"s_regen": ["...ee...", "...ee...", "...ee...", "eeeeeeee", "eeeeeeee", "...ee...", "...ee...", "...ee..."],
+	# ---- enemy intent icons
+	"t_attack": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
+	"t_multi": ["g.....g.", ".g...g..", "..g.g...", "...g....", "..g.g...", ".n...n..", "n.....n.", "........"],
+	"t_aoe": ["O..O..O.", ".O.O.O..", "..OyO...", "OOyyyOO.", "..OyO...", ".O.O.O..", "O..O..O.", "........"],
+	"t_debuff": [".pppppp.", "pppppppp", "pkkppkkp", "pkkppkkp", "pppkkppp", ".pppppp.", ".p.pp.p.", "........"],
+	"t_buff": ["...y....", "..yyy...", ".yyyyy..", "yyyyyyy.", "..yyy...", "..yyy...", "..yyy...", "........"],
+	"t_summon": ["..pppp..", ".pwpppp.", "pwppPppp", "pppPpppp", "ppppppPp", "pppPpppp", ".pppppp.", "..pppp.."],
+	"t_defend": [".cccccc.", "cwwccccC", "cwccccCC", "cccccCCC", ".ccccCC.", ".cccCCC.", "..cCCC..", "...CC..."],
 	"slime": [
 		"................",
 		"................",
@@ -342,6 +410,19 @@ const SPRITES := {
 		".....cc....",
 		"...........",
 	],
+	"icon_unknown": [
+		"...wwwww...",
+		"..ww...ww..",
+		"..ww...ww..",
+		".......ww..",
+		"......ww...",
+		".....ww....",
+		".....ww....",
+		"...........",
+		".....ww....",
+		".....ww....",
+		"...........",
+	],
 	"icon_rest": [
 		".....y.....",
 		"....yy.....",
@@ -407,6 +488,52 @@ func _generate(id: String) -> Texture2D:
 			if PALETTE.has(ch):
 				img.set_pixel(x, y, PALETTE[ch])
 	return ImageTexture.create_from_image(img)
+
+
+## A hero wearing their gear: weapon in hand, armor recoloring the torso (trinkets don't show).
+## gear = {"weapon": equipment id or "", "armor": equipment id or ""}
+func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
+	var weapon_id: String = gear.get("weapon", "")
+	var armor_id: String = gear.get("armor", "")
+	var key := "hero_%s_%s_%s" % [cls, weapon_id, armor_id]
+	if _cache.has(key):
+		return _cache[key]
+	if ResourceLoader.exists(SPRITE_DIR + cls + ".png") or not SPRITES.has(cls):
+		return sprite(cls)  # real art replaces the composite
+	var rows: Array = SPRITES[cls]
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var torso: Dictionary = CLASS_TORSO.get(cls, {})
+	var armor: Dictionary = Data.EQUIPMENT.get(armor_id, {}).get("look", {})
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if not armor.is_empty() and y >= torso.rows[0] and y <= torso.rows[1]:
+				if torso.light.has(ch):
+					ch = armor.light
+				elif torso.dark.has(ch):
+					ch = armor.dark
+			if PALETTE.has(ch):
+				img.set_pixel(x, y, PALETTE[ch])
+	var w_sprite: String = Data.EQUIPMENT.get(weapon_id, {}).get("look", CLASS_WEAPON.get(cls, ""))
+	if SPRITES.has(w_sprite):
+		var hand: Vector2i = CLASS_HAND.get(cls, Vector2i(12, 8))
+		var origin: Vector2i = hand - WEAPON_GRIPS.get(w_sprite, Vector2i.ZERO)
+		var w_rows: Array = SPRITES[w_sprite]
+		for y in w_rows.size():
+			var row: String = w_rows[y]
+			for x in row.length():
+				var p := origin + Vector2i(x, y)
+				if PALETTE.has(row[x]) and p.x >= 0 and p.y >= 0 and p.x < 16 and p.y < 16:
+					img.set_pixel(p.x, p.y, PALETTE[row[x]])
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+func icon(id: String) -> Texture2D:
+	return sprite("i_" + id)
 
 
 ## Procedural dungeon backdrop at half resolution (shown at 2x).
@@ -490,6 +617,9 @@ func _build_theme() -> Theme:
 	t.set_stylebox("normal", "RichTextLabel", _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
 	t.set_stylebox("background", "ProgressBar", _box(Color("120f22"), Color("000000"), 1, 0))
 	t.set_stylebox("fill", "ProgressBar", _box(Color("c0392b"), Color(0, 0, 0, 0), 0, 0))
+	t.set_stylebox("panel", "TooltipPanel", _box(Color("120f22f0"), Color("f1c40f"), 1, 4))
+	t.set_font_size("font_size", "TooltipLabel", 8)
+	t.set_color("font_color", "TooltipLabel", Color("eeeaff"))
 	return t
 
 
@@ -497,7 +627,7 @@ func _build_theme() -> Theme:
 const NODE_COLORS := {
 	"combat": Color("a7b0c0"), "elite": Color("e05545"), "shop": Color("f1c40f"), "trap": Color("c98d6b"),
 	"curse": Color("b267d6"), "boon": Color("fff07a"), "puzzle": Color("7fd8e8"), "rest": Color("e67e22"),
-	"boss": Color("8fd14f"),
+	"boss": Color("8fd14f"), "unknown": Color("eeeaff"),
 }
 const BOSS_SPRITES := {1: "mire_king"}
 
@@ -519,6 +649,19 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+
+## A small icon next to a label, e.g. a heart then "40/60".
+func icon_label(icon_id: String, text: String, size := 8, color := Color("eeeaff")) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 2)
+	var tr := TextureRect.new()
+	tr.texture = sprite(icon_id)
+	tr.custom_minimum_size = Vector2(8, 8)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	hb.add_child(tr)
+	hb.add_child(label(text, size, color))
+	return hb
 
 
 func bar(fill: Color, h := 4) -> ProgressBar:

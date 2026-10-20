@@ -1,5 +1,6 @@
 extends "res://scripts/events/event_base.gd"
-## Boon: each hero picks one of a few blessings that last the whole run.
+## Boon: each hero picks one of a few blessings that last the whole run. Some blessings need
+## a stat to receive (e.g. Might needs ATK 7); every hero is offered at least one they can take.
 
 
 func host_build() -> Dictionary:
@@ -8,7 +9,12 @@ func host_build() -> Dictionary:
 	for h in Run.heroes:
 		var pool: Array = Data.BOONS.keys().filter(func(b): return not h.boons.has(b))
 		pool.shuffle()
-		offers[h.id] = pool.slice(0, Data.BOON_CHOICES)
+		var offer: Array = pool.slice(0, Data.BOON_CHOICES)
+		if not offer.is_empty() and not offer.any(func(b): return Run.meets(h, Data.BOONS[b].get("req", {}))):
+			var open: Array = pool.filter(func(b): return Run.meets(h, Data.BOONS[b].get("req", {})))
+			if not open.is_empty():
+				offer[0] = open[0]
+		offers[h.id] = offer
 	return {"title": ev.name, "desc": ev.desc, "art": ev.art, "offers": offers, "picks": {}}
 
 
@@ -17,7 +23,9 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 		return false
 	var h := Run.hero(int(p.get("hero", -1)))
 	var boon: String = p.get("boon", "")
-	if not may_act(sender, h) or state.picks.has(h.id) or not state.offers.get(h.id, []).has(boon):
+	var offer: Array = state.offers.get(h.id, [])
+	var open: Array = offer.filter(func(b): return Run.meets(h, Data.BOONS[b].get("req", {})))
+	if not may_act(sender, h) or state.picks.has(h.id) or not (open.has(boon) or (boon == "" and open.is_empty())):
 		return false
 	_pick(h, boon)
 	return true
@@ -25,7 +33,7 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 
 func host_auto(h: Dictionary) -> void:
 	if not state.picks.has(h.id):
-		var offer: Array = state.offers.get(h.id, [])
+		var offer: Array = state.offers.get(h.id, []).filter(func(b): return Run.meets(h, Data.BOONS[b].get("req", {})))
 		_pick(h, offer[0] if not offer.is_empty() else "")
 
 
@@ -56,10 +64,17 @@ func render() -> void:
 		elif h.owner == Net.my_id():
 			var offer: Array = state.offers.get(h.id, [])
 			for b in offer:
-				row.add_child(make_button("%s\n%s" % [Data.BOONS[b].name, Data.BOONS[b].desc],
-					send_choice.bind({"action": "pick", "hero": h.id, "boon": b}), false, Vector2(160, 32)))
-			if offer.is_empty():
-				row.add_child(make_button("Nothing left to ask for", send_choice.bind({"action": "pick", "hero": h.id, "boon": ""})))
+				var req: Dictionary = Data.BOONS[b].get("req", {})
+				var ok := Run.meets(h, req)
+				var label := "%s\n%s" % [Data.BOONS[b].name, Data.BOONS[b].desc]
+				if not req.is_empty():
+					label += "  (%s%s)" % ["" if ok else "needs ", Data.req_text(req)]
+				var btn := make_button(label, send_choice.bind({"action": "pick", "hero": h.id, "boon": b}), not ok, Vector2(160, 32))
+				if not req.is_empty():
+					btn.tooltip_text = "Requires %s (%s). %s has %d." % [Data.req_text(req), Data.STAT_HINTS.get(req.stat, ""), h.name, Run.stats(h)[req.stat]]
+				row.add_child(btn)
+			if not offer.any(func(b): return Run.meets(h, Data.BOONS[b].get("req", {}))):
+				row.add_child(make_button("Nothing you can take", send_choice.bind({"action": "pick", "hero": h.id, "boon": ""})))
 		else:
 			row.add_child(Art.label("Choosing...", 9, Color("b0a8e0")))
 
@@ -67,6 +82,6 @@ func render() -> void:
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.picks.has(h.id):
-			var offer: Array = state.offers.get(h.id, [])
+			var offer: Array = state.offers.get(h.id, []).filter(func(b): return Run.meets(h, Data.BOONS[b].get("req", {})))
 			auto_once("pick_%d" % h.id, send_choice.bind(
 				{"action": "pick", "hero": h.id, "boon": offer.pick_random() if not offer.is_empty() else ""}), 0.4)

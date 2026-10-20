@@ -21,6 +21,7 @@ Data="*res://scripts/autoload/data.gd"
 Art="*res://scripts/autoload/art.gd"
 Net="*res://scripts/autoload/net.gd"
 Run="*res://scripts/autoload/run.gd"
+Progress="*res://scripts/autoload/progress.gd"
 
 [display]
 
@@ -29,7 +30,6 @@ window/size/viewport_height=360
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 
 [physics]
 

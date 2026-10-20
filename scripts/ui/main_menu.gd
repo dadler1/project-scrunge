@@ -31,7 +31,7 @@ func _ready() -> void:
 	heroes_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	for c in Data.CLASS_ORDER:
 		var tr := TextureRect.new()
-		tr.texture = Art.sprite(c)
+		tr.texture = Art.hero_sprite(c)
 		tr.custom_minimum_size = Vector2(32, 32)
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

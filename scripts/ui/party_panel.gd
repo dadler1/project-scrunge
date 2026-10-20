@@ -1,8 +1,8 @@
 extends BoxContainer
-## Compact party status (portrait, HP, gold, boons and curses) shown on the map and in events.
-## Rebuilds itself whenever Run state changes.
+## Compact party status (portrait wearing their gear, HP, gold, cantrips, boons and curses)
+## shown on the door screen and in events. Rebuilds itself whenever Run state changes.
 
-var compact := false  # one-line rows for the horizontal strip in event scenes
+var compact := false  # one-line rows for the horizontal strip
 
 
 func _ready() -> void:
@@ -28,8 +28,8 @@ func _hero_row(h: Dictionary) -> Control:
 	else:
 		row.size_flags_horizontal = SIZE_EXPAND_FILL
 	var portrait := TextureRect.new()
-	portrait.texture = Art.sprite(h["class"])
-	portrait.custom_minimum_size = Vector2(24, 24)
+	portrait.texture = Art.hero_sprite(h["class"], h.equipment)
+	portrait.custom_minimum_size = Vector2(32, 32)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.flip_h = true
@@ -41,29 +41,38 @@ func _hero_row(h: Dictionary) -> Control:
 	var name_l := Art.label(h.name, 8, Color("f1c40f") if mine else Color("eeeaff"))
 	name_l.clip_text = true
 	info.add_child(name_l)
-	var hp_bar := Art.bar(Color("4caf50"), 3)
+	var hp_bar := Art.bar(Art.HP_COLOR, 3)
 	hp_bar.max_value = s.hp
 	hp_bar.value = h.hp
-	hp_bar.custom_minimum_size = Vector2(60, 3)
+	hp_bar.custom_minimum_size = Vector2(70, 3)
 	info.add_child(hp_bar)
-	info.add_child(Art.label("HP %d/%d  %dg" % [h.hp, s.hp, h.gold], 7, Color("d0c8f0")))
-	var parts: Array = []
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 4)
+	line.add_child(Art.icon_label("i_hp", "%d/%d" % [h.hp, s.hp], 7, Color("ff9a9a")))
+	line.add_child(Art.icon_label("i_gold", str(h.gold), 7, Color("f1c40f")))
+	line.add_child(Art.icon_label("i_cantrip", "%d/%d" % [h.cantrips.size(), Data.MAX_CANTRIPS], 7, Color("7fd8e8")))
+	info.add_child(line)
 	var tips: Array = []
+	var marks := HBoxContainer.new()
+	marks.add_theme_constant_override("separation", 1)
 	for id in h.get("boons", []):
-		parts.append("[color=#fff07a]%s[/color]" % Data.BOONS[id].name)
+		marks.add_child(_mark("i_boon"))
 		tips.append("Boon - %s: %s" % [Data.BOONS[id].name, Data.BOONS[id].desc])
 	for id in h.get("curses", []):
-		parts.append("[color=#c88ae8]%s[/color]" % Data.CURSES[id].name)
+		marks.add_child(_mark("i_curse"))
 		tips.append("Curse - %s: %s" % [Data.CURSES[id].name, Data.CURSES[id].desc])
-	if not parts.is_empty():
-		var tags := RichTextLabel.new()
-		tags.bbcode_enabled = true
-		tags.fit_content = true
-		tags.scroll_active = false
-		tags.autowrap_mode = TextServer.AUTOWRAP_WORD if not compact else TextServer.AUTOWRAP_OFF
-		tags.add_theme_font_size_override("normal_font_size", 7)
-		tags.custom_minimum_size = Vector2(90 if compact else 150, 0)
-		tags.text = " ".join(parts)
-		info.add_child(tags)
+	if marks.get_child_count() > 0:
+		info.add_child(marks)
+	else:
+		marks.free()
+	tips.push_front("Cantrips: " + (", ".join(h.cantrips.map(func(c): return Data.ability(c).name)) if not h.cantrips.is_empty() else "none"))
 	row.tooltip_text = "\n".join(tips)
 	return row
+
+
+func _mark(icon_id: String) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = Art.sprite(icon_id)
+	t.custom_minimum_size = Vector2(8, 8)
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	return t

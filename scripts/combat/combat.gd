@@ -3,13 +3,16 @@ extends Control
 ## renders from the state snapshots the host broadcasts. Players only send their choices
 ## and QTE results to the host.
 ##
+## Every monster always shows its next action (its intent) so players can plan. Attacks are
+## played as a rhythm defense: one note per hit; heroes send back a result for each note.
+##
 ## Host -> all  : _c_state, _c_turn, _c_intent, _c_victory, _c_end
 ## Peer -> host : _h_action, _h_defense, _h_reward
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 
-const TURN_DELAY := 1.1
+const TURN_DELAY := 1.2
 const ENEMY_WINDUP := 0.6
 
 ## Latest snapshot from the host: {"combatants": [...], "round", "active", "phase", "encounter"}
@@ -20,9 +23,11 @@ var ui: CombatUI
 var _started := false
 var _queue: Array = []
 var _intent := {}          # current enemy attack waiting for defenses
-var _defenses := {}        # target uid -> {"defense", "quality"}
+var _defenses := {}        # target uid -> {"defense", "results": [quality per hit]}
 var _intent_serial := 0
-var _rewards := {}         # hero id -> {"gold", "options"}; erased as players choose
+var _rewards := {}         # hero id -> loot; erased as players confirm
+var _next_enemy_uid := 100
+var _perfects := 0
 
 
 func _ready() -> void:
@@ -43,10 +48,6 @@ func _on_peer_ready(_id: int) -> void:
 	if not _started and Net.all_peers_ready():
 		_started = true
 		_host_setup()
-
-
-func is_mine(c: Dictionary) -> bool:
-	return c.get("owner", -1) == Net.my_id()
 
 
 func _owner_connected(c: Dictionary) -> bool:
@@ -71,46 +72,51 @@ func _host_setup() -> void:
 	var cs: Array = []
 	for h in Run.heroes:
 		var s := Run.stats(h)
-		var cls: Dictionary = Data.CLASSES[h["class"]]
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
 			"hp": h.hp, "max_hp": s.hp, "sp": int(round(s.sp * Run.start_sp_fraction(h))), "max_sp": s.sp,
 			"atk": s.atk, "mag": s.mag, "def": s.def, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
-			"skills": cls.skills.duplicate(), "cantrips": h.cantrips.duplicate(),
+			"skills": h.skills.duplicate(), "cantrips": h.cantrips.duplicate(),
 			"items": h.items.duplicate(), "cantrips_used": [],
+			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
 		})
 	var kind := Run.encounter_kind()
 	var group: Array = Data.FLOOR_ENCOUNTERS[Run.floor_num][kind].pick_random().duplicate()
 	var n := Run.heroes.size()
 	if kind == "normal" and n >= 3:
 		group.append(group.pick_random())
-	var hp_scale := 1.0 + 0.5 * (n - 1)
-	var counts := {}
-	for i in group.size():
-		var m: String = group[i]
-		var md: Dictionary = Data.MONSTERS[m]
-		counts[m] = counts.get(m, 0) + 1
-		var display_name: String = md.name
-		if group.count(m) > 1:
-			display_name += " " + "ABCD"[counts[m] - 1]
-		var hp := int(round(md.stats.hp * hp_scale))
-		var e := {
-			"uid": 100 + i, "team": "enemy", "owner": 0, "name": display_name, "kind": m,
-			"hp": hp, "max_hp": hp, "atk": md.stats.atk, "mag": md.stats.mag,
-			"def": md.stats.def, "spd": md.stats.spd, "alive": true, "status": {},
-			"elite": md.get("elite", false), "boss": md.get("boss", false),
-		}
-		if md.has("pattern"):
-			e.pattern_i = 0
-			e.next = Rules.peek_pattern_action(e).name
-		cs.append(e)
 	state = {"combatants": cs, "round": 0, "active": -1, "phase": "start", "encounter": kind}
+	for m in group:
+		state.combatants.append(_make_enemy(m))
+	for e in Rules.team(state, "enemy"):
+		Rules.roll_intent(state, e)
 	var names := ", ".join(group.map(func(m): return Data.MONSTERS[m].name))
 	var title: String = {"elite": "An elite foe appears", "boss": "The floor's guardian awakens"}.get(kind, "Enemies appear")
 	_c_state.rpc(state, [{"type": "log", "text": "%s: %s!" % [title, names]}])
 	if await _sleep(1.2):
 		_next_turn()
+
+
+func _make_enemy(m: String) -> Dictionary:
+	var md: Dictionary = Data.MONSTERS[m]
+	var hp := int(round(md.stats.hp * (1.0 + 0.5 * (Run.heroes.size() - 1))))
+	var same: Array = state.combatants.filter(func(c): return c.team == "enemy" and c.kind == m)
+	var e := {
+		"uid": _next_enemy_uid, "team": "enemy", "owner": 0, "name": md.name, "kind": m,
+		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "mag": md.stats.mag,
+		"def": md.stats.def, "spd": md.stats.spd, "alive": true, "status": {},
+		"elite": md.get("elite", false), "boss": md.get("boss", false), "intent": {},
+	}
+	_next_enemy_uid += 1
+	# Duplicates get letters: Slime A, Slime B, ...
+	if same.size() == 1:
+		same[0].name = md.name + " A"
+	if not same.is_empty():
+		e.name += " " + "ABCDEFGH"[mini(same.size(), 7)]
+	if md.has("pattern"):
+		e.pattern_i = 0
+	return e
 
 
 func _next_turn() -> void:
@@ -131,6 +137,8 @@ func _next_turn() -> void:
 	var events: Array = []
 	var can_act := Rules.tick_turn_start(c, events)
 	if not can_act:
+		if c.team == "enemy" and c.alive:
+			Rules.roll_intent(state, c)  # a stunned monster loses this action
 		state.phase = "skip"
 		_c_state.rpc(state, events)
 		if await _sleep(TURN_DELAY):
@@ -159,22 +167,35 @@ func _auto_act(c: Dictionary) -> void:
 
 
 func _enemy_act(c: Dictionary) -> void:
-	var action := Rules.pick_enemy_action(c)
-	if action.target == "self":
-		var events: Array = []
+	var action := Data.monster_action(c.kind, c.intent.get("action", ""))
+	var events: Array = []
+	if action.has("summon") or action.target == "self" or not action.has("power"):
 		Rules.log_event(events, "%s uses %s!" % [c.name, action.name])
-		for eff in action.get("effects", []):
-			Rules.add_status(c, eff, c, 1, events)
+		if action.has("summon"):
+			_summon(c, action, events)
+		elif action.target == "self":
+			events.append({"type": "act", "uid": c.uid, "targets": [c.uid], "fx": action.get("fx", "buff")})
+			for eff in action.get("effects", []):
+				Rules.add_status(c, eff, c, 1, events)
+		else:
+			# Pure debuffs can't be defended against.
+			var targets := Rules.live_targets(state, action, c.intent)
+			events.append({"type": "act", "uid": c.uid, "targets": targets, "fx": action.get("fx", "debuff")})
+			for uid in targets:
+				for eff in action.get("effects", []):
+					Rules.add_status(Rules.find(state, uid), eff, c, 1, events)
 		if action.has("telegraph"):
 			Rules.log_event(events, action.telegraph)
+		Rules.roll_intent(state, c)
 		state.phase = "resolving"
 		_c_state.rpc(state, events)
 		if await _sleep(TURN_DELAY):
 			_next_turn()
 		return
-	var targets := Rules.pick_enemy_targets(state, action)
+	var targets := Rules.live_targets(state, action, c.intent)
 	_intent_serial += 1
-	_intent = {"serial": _intent_serial, "attacker": c.uid, "action": action, "targets": targets}
+	_intent = {"serial": _intent_serial, "attacker": c.uid, "action": action, "targets": targets,
+		"beats": Rules.action_beats(action)}
 	_defenses = {}
 	state.phase = "enemy_intent"
 	_c_state.rpc(state, [])
@@ -182,15 +203,29 @@ func _enemy_act(c: Dictionary) -> void:
 	for uid in targets:
 		var t := Rules.find(state, uid)
 		if not _owner_connected(t):
-			_defenses[uid] = {"defense": "block", "quality": 1}
+			_defenses[uid] = {"defense": "block", "results": _intent.beats.map(func(_b): return 1)}
 	_maybe_resolve_intent()
 	# Safety net so a stalled client can't freeze the fight.
 	var serial := _intent_serial
-	if await _sleep(Data.DEFENSE_CHOICE_TIME + 10.0) and _intent.get("serial", -1) == serial:
+	if await _sleep(Data.DEFENSE_CHOICE_TIME + 12.0) and _intent.get("serial", -1) == serial:
 		for uid in _intent.targets:
 			if not _defenses.has(uid):
-				_defenses[uid] = {"defense": "none", "quality": 0}
+				_defenses[uid] = {"defense": "none", "results": []}
 		_maybe_resolve_intent()
+
+
+func _summon(c: Dictionary, action: Dictionary, events: Array) -> void:
+	if Rules.team(state, "enemy").size() >= Data.MAX_ENEMIES:
+		Rules.log_event(events, "...but nothing answers.")
+		return
+	var e := _make_enemy(action.summon)
+	# Summoned monsters come in at half health.
+	e.hp = int(ceil(e.max_hp * 0.5))
+	state.combatants.append(e)
+	Rules.roll_intent(state, e)
+	events.append({"type": "act", "uid": c.uid, "targets": [e.uid], "fx": "summon"})
+	events.append({"type": "summon", "uid": e.uid})
+	Rules.log_event(events, "A %s joins the fight!" % e.name)
 
 
 func _maybe_resolve_intent() -> void:
@@ -204,12 +239,16 @@ func _maybe_resolve_intent() -> void:
 	var attacker := Rules.find(state, intent.attacker)
 	var events: Array = []
 	Rules.log_event(events, "%s uses %s!" % [attacker.name, intent.action.name])
+	events.append({"type": "act", "uid": attacker.uid, "targets": intent.targets, "fx": intent.action.get("fx", "slash"),
+		"heavy": intent.action.get("heavy", false)})
 	for uid in intent.targets:
 		var d: Dictionary = _defenses[uid]
-		Rules.resolve_enemy_hit(attacker, Rules.find(state, uid), intent.action, d.defense, d.quality, events)
+		_perfects += Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, d.defense, d.results, events)
+	if attacker.alive:
+		Rules.roll_intent(state, attacker)
 	state.phase = "resolving"
 	_c_state.rpc(state, events)
-	if await _sleep(TURN_DELAY + 0.3):
+	if await _sleep(TURN_DELAY + 0.4):
 		_next_turn()
 
 
@@ -220,6 +259,7 @@ func _check_end() -> bool:
 	if Rules.team(state, "party").is_empty():
 		state.phase = "defeat"
 		_c_state.rpc(state, [{"type": "log", "text": "The party has fallen..."}])
+		Progress.add("perfect_defenses", _perfects)
 		Run.active = false
 		Run.sync()
 		_c_end.rpc(false)
@@ -229,34 +269,50 @@ func _check_end() -> bool:
 
 func _host_victory() -> void:
 	state.phase = "victory"
-	var elite: bool = state.encounter != "normal"
+	var kind: String = state.encounter
 	var gold := 0
 	for e in Rules.team(state, "enemy", false):
 		var g: Array = Data.MONSTERS[e.kind].gold
 		gold += randi_range(g[0], g[1])
-	# Persist HP/items. Heroes who are down get back up with 1 HP after the fight.
 	var events: Array = [{"type": "log", "text": "Victory! Each hero gains %d gold." % gold}]
+	_rewards = {}
 	for c in Rules.team(state, "party", false):
 		var h := Run.hero(c.uid)
+		# Heroes who are down get back up with 1 HP after the fight.
 		h.hp = c.hp if c.alive else 1
 		h.items = c.items.duplicate()
 		h.gold += gold
 		var regen := Run.post_combat_heal(h)
 		if regen > 0.0:
 			Rules.log_event(events, "%s regenerates %d HP." % [h.name, Run.heal(h, regen)])
-	if state.encounter == "boss":
-		_c_state.rpc(state, events)
-		_host_boss_defeated()
-		return
-	_rewards = {}
-	for h in Run.heroes:
-		_rewards[h.id] = {"gold": gold, "options": Rules.roll_rewards(h, elite)}
+		var loot := Rules.roll_rewards(h, kind)
+		loot.gold = gold
+		if loot.item != "":
+			h.items.append(loot.item)
+		_rewards[h.id] = loot
+	var unlocked: Array = Progress.add("combats_won")
+	unlocked += Progress.add("perfect_defenses", _perfects)
+	if kind == "elite":
+		unlocked += Progress.add("elites_won")
+	if kind == "boss":
+		unlocked += Progress.add("bosses_won")
+		unlocked += Progress.add("runs_won")
+	for name in unlocked:
+		Run.news.append("New cantrip unlocked: %s" % name)
+		Rules.log_event(events, "[color=#7fd8e8]New cantrip unlocked: %s![/color]" % name)
 	Run.sync()
 	_c_state.rpc(state, events)
 	_c_victory.rpc(_rewards)
 	for h in Run.heroes:
 		if not Net.connected_peers().has(h.owner):
-			_h_reward({"hero": h.id, "index": 0})
+			_h_reward(_auto_reward(h.id))
+
+
+func _auto_reward(hero_id: int) -> Dictionary:
+	var r: Dictionary = _rewards[hero_id]
+	var full: bool = Run.hero(hero_id).cantrips.size() >= Data.MAX_CANTRIPS
+	return {"hero": hero_id, "gear": r.gear[0] if not r.gear.is_empty() else "",
+		"cantrip": "skip" if full else "take", "evolve": r.evolve.get("options", [""])[0]}
 
 
 # ================================================================ peer -> host
@@ -292,10 +348,14 @@ func _h_defense(p: Dictionary) -> void:
 	var defense: String = p.get("defense", "none")
 	if not Data.DEFENSES.has(defense):
 		defense = "none"
-	_defenses[uid] = {"defense": defense, "quality": clampi(int(p.get("quality", 0)), 0, 2)}
+	var results: Array = []
+	for r in p.get("results", []).slice(0, _intent.beats.size()):
+		results.append(clampi(int(r), 0, 2))
+	_defenses[uid] = {"defense": defense, "results": results}
 	_maybe_resolve_intent()
 
 
+## p: {"hero", "gear": id or "", "cantrip": "take"|"skip", "replace": cantrip to forget, "evolve": id}
 @rpc("any_peer", "reliable")
 func _h_reward(p: Dictionary) -> void:
 	if not Net.is_host():
@@ -307,10 +367,16 @@ func _h_reward(p: Dictionary) -> void:
 	var sender := Net.sender_id()
 	if h.owner != sender and Net.connected_peers().has(h.owner):
 		return
-	var opts: Array = _rewards[hero_id].options
-	var idx := int(p.get("index", -1))
-	if idx >= 0 and idx < opts.size():
-		Run.apply_reward(hero_id, opts[idx])
+	var r: Dictionary = _rewards[hero_id]
+	if r.gear.has(p.get("gear", "")):
+		Run.equip(hero_id, p.gear)
+	if r.cantrip != "" and p.get("cantrip", "skip") == "take":
+		Run.add_cantrip(hero_id, r.cantrip, p.get("replace", ""))
+	if not r.evolve.is_empty():
+		var to: String = p.get("evolve", "")
+		if not r.evolve.options.has(to):
+			to = r.evolve.options[0]
+		Run.evolve_skill(hero_id, r.evolve.skill, to)
 	_rewards.erase(hero_id)
 	Run.sync()
 	if _rewards.is_empty():
@@ -320,16 +386,14 @@ func _h_reward(p: Dictionary) -> void:
 func _advance_after_victory() -> void:
 	if not await _sleep(0.6):
 		return
-	Run.sync()
-	Net.goto_scene(Net.MAP_SCENE)
-
-
-## Beating the floor boss. Floors 2-4 come later, so for now this wins the run.
-func _host_boss_defeated() -> void:
-	Run.active = false
-	Run.sync()
-	if await _sleep(1.5):
+	if state.encounter == "boss":
+		# Beating the floor boss. Floors 2-4 come later, so for now this wins the run.
+		Run.active = false
+		Run.sync()
 		_c_end.rpc(true)
+		return
+	Run.next_step()
+	Net.goto_scene(Net.PATH_SCENE)
 
 
 # ================================================================ host -> all
@@ -337,27 +401,27 @@ func _host_boss_defeated() -> void:
 @rpc("authority", "call_local", "reliable")
 func _c_state(s: Dictionary, events: Array) -> void:
 	state = s
-	ui.on_state(state, events)
+	ui.push("on_state", [s, events])
 
 
 @rpc("authority", "call_local", "reliable")
 func _c_turn(uid: int) -> void:
-	ui.on_turn(uid)
+	ui.push("on_turn", [uid])
 
 
 @rpc("authority", "call_local", "reliable")
 func _c_intent(intent: Dictionary) -> void:
-	ui.on_intent(intent)
+	ui.push("on_intent", [intent])
 
 
 @rpc("authority", "call_local", "reliable")
 func _c_victory(rewards: Dictionary) -> void:
-	ui.on_victory(rewards)
+	ui.push("on_victory", [rewards])
 
 
 @rpc("authority", "call_local", "reliable")
 func _c_end(won: bool) -> void:
-	ui.on_end(won)
+	ui.push("on_end", [won])
 
 
 # ================================================================ local UI -> host

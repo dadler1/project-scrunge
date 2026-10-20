@@ -102,7 +102,7 @@ func _hero_row(h: Dictionary) -> Control:
 	row.add_child(hb)
 
 	var portrait := TextureRect.new()
-	portrait.texture = Art.sprite(h["class"])
+	portrait.texture = Art.hero_sprite(h["class"])
 	portrait.custom_minimum_size = Vector2(32, 32)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

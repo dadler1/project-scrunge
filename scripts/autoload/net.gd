@@ -11,7 +11,8 @@ signal peer_scene_ready(id: int)
 
 const DEFAULT_PORT := 24545
 const COMBAT_SCENE := "res://scenes/combat.tscn"
-const MAP_SCENE := "res://scenes/map.tscn"
+const PATH_SCENE := "res://scenes/path.tscn"
+const DRAFT_SCENE := "res://scenes/events/draft.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const LOBBY_SCENE := "res://scenes/lobby.tscn"
 
@@ -258,14 +259,18 @@ func start_run() -> void:
 		return
 	Run.host_start(heroes)
 	# Debug: `-- --event=shop` (or trap, curse, boon, puzzle, rest, combat, elite, boss)
-	# jumps straight into a room of that kind; afterwards the run continues from the map.
-	if args.has("event"):
-		var rooms: Array = Run.map.filter(func(n): return n.type == args["event"])
-		if not rooms.is_empty():
-			Run.enter_node(rooms[0].id)
-			goto_scene(Run.node_scene())
+	# jumps straight into a room of that kind with a random starting cantrip each;
+	# afterwards the run continues from the door choice.
+	if args.has("event") and (Data.ROOM_SCENES.has(args["event"]) or args["event"] == "path"):
+		for h in Run.heroes:
+			Run.add_cantrip(h.id, Progress.cantrip_pool().pick_random())
+		if args["event"] == "path":  # straight to the first door choice
+			goto_scene(PATH_SCENE)
 			return
-	goto_scene(MAP_SCENE)
+		Run.enter_room(args["event"])
+		goto_scene(Run.room_scene())
+		return
+	goto_scene(DRAFT_SCENE)
 
 
 ## Host: move every peer to a scene.
