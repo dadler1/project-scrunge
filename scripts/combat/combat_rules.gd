@@ -422,6 +422,20 @@ static func live_targets(state: Dictionary, action: Dictionary, intent: Dictiona
 	return alive if not alive.is_empty() else pick_targets(state, action)
 
 
+## Share of a hit a blocking defense negates for a hero with this DEF, at QTE quality q.
+static func block_share(d: Dictionary, def_stat: float, q: int, dtype: String) -> float:
+	var b: Dictionary = d.block
+	var share := minf(b.cap, b.base[q] + b.per_def[q] * def_stat)
+	if d.has("vs") and d.vs != dtype:
+		share *= 0.5
+	return share
+
+
+## Whether a hero can afford a defense right now.
+static func can_defend(target: Dictionary, defense: String) -> bool:
+	return target.get("sp", 0) >= Data.DEFENSES.get(defense, {}).get("sp_cost", 0)
+
+
 ## Resolve one monster attack against one hero, hit by hit, after their defense.
 ## results: QTE quality for each note (0 Miss, 1 Good, 2 Perfect). defense "none" = braced.
 ## Returns the number of Perfect notes.
@@ -438,6 +452,9 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	var names: Array = []
 	var took := 0
 	var rolled := false
+	if d.has("sp_cost"):
+		target.sp = maxi(0, target.sp - d.sp_cost)
+		events.append({"type": "sp", "uid": target.uid, "amount": -d.sp_cost})
 	for i in hits:
 		if not target.alive:
 			break
@@ -461,11 +478,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 				dmg = 0 if q > 0 else int(round(base * d.miss_mult))
 				guard = "ROLL" if (q > 0 and defense == "combat_roll") else ("DODGE" if q > 0 else "")
 				rolled = q > 0
-		elif d.has("reduce"):
-			var eff: float = d.reduce[q]
-			if d.has("vs") and d.vs != dtype:
-				eff *= 0.5
-			dmg = maxi(0, base - int(round(stat(target, d.res) * eff)))
+		elif d.has("block"):
+			dmg = maxi(0, int(round(base * (1.0 - block_share(d, stat(target, "def"), q, dtype)))))
 			guard = {"block": "BLOCK", "shield_wall": "WALL", "ward": "WARD"}.get(defense, "") if q > 0 else ""
 		elif d.has("mult"):
 			dmg = int(round(base * d.mult[q]))

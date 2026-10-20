@@ -9,8 +9,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
 - **Stats**: POW and the weapon make up **ATK** (weapon damage + POW x the weapon's speed factor:
   light x0.6, medium x0.85, heavy x1.2). Spells use **MATK** x the spell's power. **DEF** widens
-  the timing windows of the defense minigames. **PRES / MRES** reduce physical / magical damage
-  (half the stat per hit) and power Block / Shield Wall / Ward. **SPD** sets the turn order: every
+  the timing windows of the defense minigames and raises how much Block / Shield Wall / Ward
+  negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
 - **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips from the unlocked
@@ -38,9 +38,11 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   dodges, blocks, parries or wards each one:
   - **Dodge** (everyone): press the arrow on the first note to avoid that hit completely; later
     hits land in full. Easier against heavy attacks, harder against light ones.
-  - **Block** (everyone): press on every note; each blocked hit loses PRES x0.6 (x0.9 Perfect).
-  - **Shield Wall** (Warrior): an enhanced block for physical attacks (PRES x1.2 / x1.7).
-  - **Ward** (Mage): the magical version, for magic attacks (MRES x1.2 / x1.7).
+  - **Block** (everyone): press on every note; each blocked hit loses 20% + 3% per DEF
+    (40% + 4% per DEF on Perfect, up to 85%).
+  - **Shield Wall** (Warrior, 5 SP): an enhanced block for physical attacks (30% / 50% + DEF,
+    10% even on a Miss, up to 90%).
+  - **Ward** (Mage, 5 SP): the magical version, for magic attacks.
   - **Parry** (Rogue): tight timing on every note; Perfect negates a hit.
   - **Combat Roll** (Hunter): a dodge that also Slows the attacker, pushing it later in the turns.
   - Counter stays in the data but isn't given to any class right now.

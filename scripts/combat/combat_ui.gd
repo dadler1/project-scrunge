@@ -428,7 +428,7 @@ func _play_event(e: Dictionary) -> void:
 				_float(v, "+%d" % e.amount, Color("7ee081"))
 				_fx.rise(v.center(), Color("7ee081"), 8)
 		"sp":
-			_float(v, "+%d SP" % e.amount, Color("7fb2ff"))
+			_float(v, ("+%d SP" if e.amount >= 0 else "%d SP") % e.amount, Color("7fb2ff"))
 		"shield":
 			_float(v, "(%d)" % e.amount, Color("7fd8e8"))
 			if v:
@@ -776,12 +776,14 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var key: String = options[i]
 		var d: Dictionary = Data.DEFENSES[key]
 		var desc: String = d.desc
-		if d.has("reduce"):
-			var res := Rules.stat(target, d.res)
-			var eff := 1.0 if not d.has("vs") or d.vs == dtype else 0.5
-			desc += " (Your %s %d: negates %d per hit, %d on Perfect, vs this %s attack.)" % [
-				Data.STAT_NAMES[d.res], round(res), round(res * d.reduce[1] * eff), round(res * d.reduce[2] * eff), dtype]
-		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), false, tip + "\n" + desc, "i_" + key)
+		if d.has("block"):
+			var def_stat := Rules.stat(target, "def")
+			desc += " (Your DEF %d: blocks %s per hit, %s on Perfect, vs this %s attack.)" % [def_stat,
+				Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype)), dtype]
+		var affordable := Rules.can_defend(target, key)
+		if not affordable:
+			desc += " Not enough SP."
+		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, tip + "\n" + desc, "i_" + key)
 		b.custom_minimum_size = Vector2(108, 18)
 		buttons.append(b)
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
@@ -793,9 +795,10 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	picker.ui = self
 	picker.bar = _menu_timer
 	picker.options = options
+	picker.allowed = options.filter(func(k): return Rules.can_defend(target, k))
 	add_child(picker)
 	if Net.autoplay:
-		var auto_pick: String = options.pick_random()
+		var auto_pick: String = picker.allowed.pick_random()
 		get_tree().create_timer(0.4).timeout.connect(func(): _choice_made.emit(auto_pick))
 
 	var choice: String = await _choice_made
@@ -840,6 +843,7 @@ class _DefensePicker extends Node:
 	var ui: Node
 	var bar: ProgressBar
 	var options: Array = []
+	var allowed: Array = []   # the options the hero can afford
 	var _left := Data.DEFENSE_CHOICE_TIME
 	var _done := false
 
@@ -856,7 +860,7 @@ class _DefensePicker extends Node:
 		if _done or not (event is InputEventKey) or not event.pressed or event.echo:
 			return
 		var idx: int = [KEY_1, KEY_2, KEY_3, KEY_4].find(event.keycode)
-		if idx >= 0 and idx < options.size():
+		if idx >= 0 and idx < options.size() and allowed.has(options[idx]):
 			_done = true
 			get_viewport().set_input_as_handled()
 			ui._choice_made.emit(options[idx])

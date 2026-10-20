@@ -353,7 +353,7 @@ func _h_defense(p: Dictionary) -> void:
 	if t.is_empty() or not _intent.targets.has(uid) or _defenses.has(uid) or t.owner != Net.sender_id():
 		return
 	var defense: String = p.get("defense", "none")
-	if not t.get("defenses", []).has(defense):
+	if not t.get("defenses", []).has(defense) or not Rules.can_defend(t, defense):
 		defense = "none"
 	var results: Array = []
 	for r in p.get("results", []).slice(0, _intent.beats.size()):

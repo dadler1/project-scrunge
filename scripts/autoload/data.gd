@@ -13,9 +13,9 @@ const MEDITATE_SP := [0.15, 0.30, 0.45]  # fraction of max SP restored
 # POW (physical power) and the weapon make up ATK: ATK = weapon damage + POW x the weapon's
 #   speed factor (heavy weapons get more out of POW). Physical skills deal ATK x power.
 # MATK: spells deal MATK x the spell's power.
-# DEF: widens the timing windows of the defense minigames (easier dodges, blocks, parries).
-# PRES / MRES: physical / magical resistance. Each hit loses half of it, and Block (PRES),
-#   Shield Wall (PRES) and Ward (MRES) negate more on top.
+# DEF: widens the timing windows of the defense minigames (easier dodges, blocks, parries) and
+#   raises the share of each hit Block, Shield Wall and Ward negate.
+# PRES / MRES: physical / magical resistance. Each hit loses half of it.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 const STAT_NAMES := {"hp": "HP", "sp": "SP", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
@@ -27,9 +27,9 @@ const STAT_DESCS := {
 	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
 	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
-	"def": "Defense. Widens the timing windows of dodge, block, parry and ward.",
-	"pres": "Physical resistance. Each physical hit loses half your PRES; Block and Shield Wall negate more.",
-	"mres": "Magical resistance. Each magical hit loses half your MRES; Ward negates more.",
+	"def": "Defense. Widens the timing windows of dodge, block, parry and ward, and makes Block, Shield Wall and Ward negate more.",
+	"pres": "Physical resistance. Each physical hit loses half your PRES.",
+	"mres": "Magical resistance. Each magical hit loses half your MRES.",
 	"spd": "Speed (dexterity). Higher SPD acts earlier every round. Disarms some traps.",
 }
 # What each stat stands for when an event checks it.
@@ -286,18 +286,22 @@ const STATUSES := {
 # (seconds). Heavy attacks are big, slow notes. Each defense is played on those notes.
 # window = [Good, Perfect] timing window in seconds; DEF widens it, attack speed shrinks it.
 # first_only: only the first note matters (dodges); dodges are harder against light attacks.
-# res/reduce: flat damage negated per hit = resistance x reduce[quality]; vs: the damage type
-# it is built for (half as effective against the other type).
+# block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
+# cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
+# the other type). sp_cost: SP spent to use it.
 # Everyone has Dodge and Block; each class adds its own (CLASSES.defense).
 const DEFENSES := {
 	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "miss_mult": 1.25,
 		"desc": "Press the arrow on the FIRST note to avoid that hit completely; later hits land in full. Miss: 125%. Easier against heavy attacks, harder against light ones."},
-	"block": {"name": "Block", "window": [0.14, 0.06], "res": "pres", "reduce": [0.0, 0.6, 0.9],
-		"desc": "Press on every note. Each blocked hit loses PRES x0.6 (x0.9 on Perfect) on top of normal resistance. Best vs many small hits."},
-	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "res": "pres", "reduce": [0.3, 1.2, 1.7], "vs": "physical",
-		"desc": "Warrior. An enhanced block for PHYSICAL attacks: each hit loses PRES x1.2 (x1.7 Perfect, x0.3 even on a Miss). Half as good vs magic."},
-	"ward": {"name": "Ward", "window": [0.14, 0.06], "res": "mres", "reduce": [0.3, 1.2, 1.7], "vs": "magic",
-		"desc": "Mage. A magical shield wall for MAGIC attacks: each hit loses MRES x1.2 (x1.7 Perfect, x0.3 on a Miss). Half as good vs physical."},
+	"block": {"name": "Block", "window": [0.14, 0.06],
+		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
+		"desc": "Press on every note. Each blocked hit loses 20% + 3% per DEF (40% + 4% per DEF on Perfect, up to 85%) on top of normal resistance. Best vs many small hits."},
+	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
+		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"desc": "Warrior, 5 SP. An enhanced block for PHYSICAL attacks: each hit loses 30% + 3% per DEF (50% + 4% per DEF on Perfect, up to 90%, 10% even on a Miss). Half as good vs magic."},
+	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
+		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"desc": "Mage, 5 SP. A magical shield wall for MAGIC attacks: each hit loses 30% + 3% per DEF (50% + 4% per DEF on Perfect, up to 90%, 10% on a Miss). Half as good vs physical."},
 	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.25, 0.5, 0.0], "sp_on_perfect": 5,
 		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it, Miss takes 125%. All Perfect: +5 SP."},
 	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "miss_mult": 1.25,
