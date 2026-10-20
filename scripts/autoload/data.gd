@@ -87,7 +87,7 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # target: enemy | all_enemies | ally | all_allies | self
 # stat/power: damage per hit = stat x power (hits: number of hits). stat atk = physical damage
 # (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
-# heal: fraction of target max HP. sp_restore: fraction of max SP. lifesteal: heal self for a
+# heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). sp_restore: fraction of max SP. lifesteal: heal self for a
 # fraction of damage dealt. sp_gain: flat SP for the user.
 # effects: applied to targets (min_quality = QTE quality needed). self_effects: applied to the user.
 # qte: timing | sequence | mash | direction ; qte_speed scales difficulty. fx: combat animation.
@@ -198,7 +198,7 @@ const ABILITIES := {
 		"desc": "Catch your breath."},
 	"hunters_mark": {"name": "Hunter's Mark", "kind": "cantrip", "cost": 0, "target": "enemy", "qte": "direction", "fx": "debuff",
 		"effects": [{"type": "vuln", "turns": 3, "amount": 0.3, "min_quality": 1}], "desc": "Mark a weak spot."},
-	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.3, "qte": "timing", "fx": "heal",
+	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.1, "heal_fixed": true, "qte": "timing", "fx": "heal",
 		"desc": "Patch up an ally."},
 	"barrier": {"name": "Barrier", "kind": "cantrip", "cost": 0, "target": "all_allies", "qte": "sequence", "fx": "shield",
 		"effects": [{"type": "shield", "turns": 99, "amount": 1.2, "scale": "matk"}], "desc": "A shimmering ward around the party."},

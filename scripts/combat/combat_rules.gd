@@ -317,7 +317,7 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			for tid in targets:
 				var t := find(state, tid)
 				if a.has("heal"):
-					heal(t, int(round(t.max_hp * a.heal * mult)), events)
+					heal(t, int(round(t.max_hp * a.heal * (1.0 if a.get("heal_fixed", false) else mult))), events)
 				if a.has("sp_restore"):
 					restore_sp(t, int(round(t.max_sp * a.sp_restore * mult)), events)
 				for eff in a.get("effects", []):
@@ -565,7 +565,10 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		var hp_txt := ""
 		if a.target == "self" and user.has("max_hp"):
 			hp_txt = " (~%d HP)" % round(user.max_hp * a.heal)
-		lines.append("Heals %s for %s of max HP%s (Miss %s, Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 0.5), pct(a.heal * 1.5)])
+		if a.get("heal_fixed", false):
+			lines.append("Heals %s for %s of max HP%s, whatever the QTE result." % [who, pct(a.heal), hp_txt])
+		else:
+			lines.append("Heals %s for %s of max HP%s (Miss %s, Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 0.5), pct(a.heal * 1.5)])
 	if a.has("sp_restore"):
 		lines.append("Restores %s of max SP (Miss %s, Perfect %s)." % [pct(a.sp_restore), pct(a.sp_restore * 0.5), pct(a.sp_restore * 1.5)])
 	if a.has("lifesteal"):
