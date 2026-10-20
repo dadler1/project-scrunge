@@ -7,13 +7,22 @@ var _zone := 0.5
 var _good := 0.12
 var _perfect := 0.035
 var _passes := 0
+# Where the previous timing bar put its zone, so the next one lands somewhere visibly different.
+static var _last_zone := -1.0
 
 
 func _begin() -> void:
 	hint = "Press SPACE / click when the marker is in the zone"
-	_zone = randf_range(0.3, 0.8)
 	_good = 0.12 / speed
 	_perfect = 0.035 / speed
+	# Anywhere along the bar (zone fully on it), and at least a fifth of the bar away from last time.
+	var edge := minf(_good + 0.02, 0.4)
+	_zone = randf_range(edge, 1.0 - edge)
+	for i in 8:
+		if absf(_zone - _last_zone) >= 0.2:
+			break
+		_zone = randf_range(edge, 1.0 - edge)
+	_last_zone = _zone
 	_t = 0.0
 
 
