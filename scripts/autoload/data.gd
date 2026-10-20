@@ -328,7 +328,7 @@ const DODGE_FORCE_WINDOW := {"light": 0.65, "normal": 1.0, "heavy": 1.5}
 # effects land on heroes who take damage (or on the monster itself for target self);
 # self_effects always apply to the monster. summon: monster id to call in (when there's room).
 # Normal monsters pick by weight; bosses loop their pattern. Everyone sees each monster's
-# next action (its intent). passives: always-on traits.
+# next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
 const MONSTERS := {
 	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "matk": 5, "pres": 1, "mres": 2, "spd": 3}, "gold": [4, 8],
 		"passives": [{"trigger": "struck_physical", "target": "attacker", "effect": {"type": "slow", "turns": 2, "amount": 0.25},
@@ -341,7 +341,7 @@ const MONSTERS := {
 				"effects": [{"type": "def_up", "turns": 3, "amount": 0.6}]},
 			{"id": "bud_off", "name": "Bud Off", "target": "self", "summon": "slime", "weight": 1, "fx": "summon"},
 		]},
-	"cave_bat": {"name": "Cave Bat", "stats": {"hp": 18, "atk": 5, "matk": 2, "pres": 0, "mres": 1, "spd": 9}, "gold": [3, 6],
+	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "matk": 2, "pres": 0, "mres": 1, "spd": 9}, "gold": [3, 6],
 		"actions": [
 			{"id": "bite_flurry", "name": "Bite Flurry", "target": "single", "power": 0.45, "hits": 3, "force": "light", "beats": [0.8, 1.05, 1.3], "speed": 1.1, "weight": 6, "fx": "slash"},
 			{"id": "frenzy", "name": "Frenzy", "target": "single", "power": 0.35, "hits": 4, "force": "light", "beats": [0.7, 0.85, 1.1, 1.25], "speed": 1.2, "weight": 3, "fx": "slash"},

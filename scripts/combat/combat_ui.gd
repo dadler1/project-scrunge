@@ -21,15 +21,19 @@ const QTE_SCRIPTS := {
 }
 const PANEL_Y := 262.0
 const UNIT_W := 84.0
-# Top-center of each enemy unit by group size (party is mirrored on the right).
+# Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
+const BACK_FEET := 152.0
+const FRONT_FEET := 222.0
+const FLY_HEIGHT := 40.0  # flyers hover this far above their spot on the floor
+# Where each enemy stands by group size: x center, feet y (the party is mirrored on the right).
 const SLOTS := {
-	1: [Vector2(160, 80)],
-	2: [Vector2(190, 50), Vector2(100, 140)],
-	3: [Vector2(195, 42), Vector2(105, 104), Vector2(195, 166)],
-	4: [Vector2(195, 42), Vector2(105, 92), Vector2(195, 142), Vector2(105, 186)],
+	1: [Vector2(200, FRONT_FEET)],
+	2: [Vector2(120, BACK_FEET), Vector2(225, FRONT_FEET)],
+	3: [Vector2(80, BACK_FEET), Vector2(160, FRONT_FEET), Vector2(240, BACK_FEET)],
+	4: [Vector2(50, BACK_FEET), Vector2(125, FRONT_FEET), Vector2(200, BACK_FEET), Vector2(270, FRONT_FEET)],
 }
-const BOSS_SLOT := Vector2(190, 40)
-const BOSS_SIDE_SLOTS := [Vector2(70, 46), Vector2(70, 120), Vector2(70, 186)]
+const BOSS_SLOT := Vector2(230, FRONT_FEET)
+const BOSS_SIDE_SLOTS := [Vector2(60, BACK_FEET), Vector2(110, FRONT_FEET), Vector2(140, BACK_FEET)]
 const FX_COLORS := {
 	"slash": Color.WHITE, "smash": Color("c9b48a"), "arrow": Color("e8d8a0"), "magic": Color("c18cff"),
 	"fire": Color("ff9a3c"), "frost": Color("8fe3ff"), "poison": Color("8fd14f"), "heal": Color("7ee081"),
@@ -96,9 +100,9 @@ func _ready() -> void:
 	_turn_bar.add_theme_constant_override("separation", 1)
 	add_child(_turn_bar)
 	_banner = Art.label("", 10, Color("f1c40f"))
-	# Alerts sit in the gap between the two sides.
-	_banner.position = Vector2(244, 104)
-	_banner.size = Vector2(152, 40)
+	# Alerts sit on the wall, above both sides.
+	_banner.position = Vector2(170, 28)
+	_banner.size = Vector2(300, 36)
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -171,6 +175,7 @@ func _make_view(c: Dictionary) -> UnitView:
 	var tex: Texture2D = Art.hero_sprite(c.kind, c.get("gear", {})) if c.team == "party" else Art.sprite(c.kind)
 	var v := UnitView.new()
 	v.ui = self
+	v.flying = c.team == "enemy" and Data.MONSTERS.get(c.kind, {}).get("flying", false)
 	v.build(c, tex, px)
 	v.clicked.connect(_on_unit_clicked)
 	_units_layer.add_child(v)
@@ -204,7 +209,9 @@ func _layout(animate: bool) -> void:
 			var v: UnitView = _views.get(c.uid)
 			if v == null:
 				continue
-			var target := pos - Vector2(UNIT_W / 2.0, 0)
+			var target := Vector2(pos.x - UNIT_W / 2.0, pos.y - v.feet_y())
+			# The front row draws over the back row.
+			v.z_index = 1 if pos.y == FRONT_FEET else 0
 			if v.home == target:
 				continue
 			if animate and v.home != Vector2.ZERO:
@@ -1054,6 +1061,7 @@ func _float(v: Control, text: String, color: Color) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(UNIT_W, 16)
 	l.position = v.position + Vector2(0, 8 + randf_range(-4, 4))
+	l.z_index = 2
 	_units_layer.add_child(l)
 	var tw := l.create_tween().set_parallel()
 	tw.tween_property(l, "position:y", l.position.y - 22, 0.9)
@@ -1153,6 +1161,7 @@ class UnitView extends Control:
 	var ui  # combat_ui (untyped: reads its `state`)
 	var uid := -1
 	var home := Vector2.ZERO
+	var flying := false  # hovers FLY_HEIGHT above the floor and swoops down to attack
 	var shown_hp := 0
 	var active := false:
 		set(v):
@@ -1376,6 +1385,11 @@ class UnitView extends Control:
 				create_tween().tween_property(self, "_pose_color", Color.WHITE, 0.3)
 
 	# ---- animations
+	## y of the unit's feet within the view (where it stands on the floor; flyers hover above it).
+	func feet_y() -> float:
+		return _px + (FLY_HEIGHT if flying else 0.0)
+
+	## Lunges stay level along the floor; flyers swoop down to strike and fly back up.
 	func lunge(dx: float, heavy := false) -> void:
 		_busy = true
 		var out_t := 0.16 if heavy else 0.1
@@ -1383,7 +1397,13 @@ class UnitView extends Control:
 		if heavy:
 			tw.tween_property(_sprite, "position:x", _sprite.position.x - dx * 0.25, 0.12)  # wind back
 		tw.tween_property(_sprite, "position:x", _sprite.position.x + dx, out_t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if flying:
+			tw.parallel().tween_property(_sprite, "position:y", FLY_HEIGHT * 0.7, out_t).set_trans(Tween.TRANS_QUAD)
+		else:
+			tw.parallel().tween_property(_sprite, "position:y", 0.0, out_t)
 		tw.tween_property(_sprite, "position:x", (84 - _px) / 2.0, 0.14).set_trans(Tween.TRANS_QUAD)
+		if flying:
+			tw.parallel().tween_property(_sprite, "position:y", 0.0, 0.2).set_trans(Tween.TRANS_QUAD)
 		await get_tree().create_timer(out_t + (0.12 if heavy else 0.0)).timeout
 		_busy = false
 
@@ -1412,6 +1432,8 @@ class UnitView extends Control:
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_sprite, "modulate", Color(0.35, 0.35, 0.45, 0.6), 0.5)
 		tw.tween_property(_sprite, "rotation", 0.25 if _sprite.flip_h else -0.25, 0.4)
+		if flying:
+			tw.tween_property(_sprite, "position:y", FLY_HEIGHT, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		if _intent_box:
 			# Fallen monsters fade away completely.
 			tw.tween_property(self, "modulate:a", 0.0, 0.8).set_delay(0.4)
@@ -1432,14 +1454,19 @@ class UnitView extends Control:
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _dead and not _busy:
-			# Idle breathing bob.
-			_sprite.position.y = sin(_t * 2.6 + _phase) * 1.2
+			# Idle breathing bob (flyers flap up and down more).
+			_sprite.position.y = sin(_t * (5.0 if flying else 2.6) + _phase) * (3.0 if flying else 1.2)
 		if targetable or active or pose != "":
 			queue_redraw()
 		if is_instance_valid(_pose_icon) and pose == "item":
 			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
 
 	func _draw() -> void:
+		if not (_dead and _intent_box):
+			# Shadow on the floor, under the feet (or under a flyer, smaller the higher it is).
+			draw_set_transform(Vector2(42, feet_y() - 1), 0.0, Vector2(1.0, 0.3))
+			draw_circle(Vector2.ZERO, _px * (0.26 if flying else 0.36), Color(0, 0, 0, 0.3 if flying else 0.4))
+			draw_set_transform(Vector2.ZERO)
 		var feet := Vector2(42, _px - 2)
 		match pose:
 			"cast":

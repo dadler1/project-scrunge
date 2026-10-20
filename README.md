@@ -29,6 +29,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   Slimes slow heroes who hit them with physical attacks (and rarely bud off more slimes);
   bats favour fast multi-hit attacks and keep re-applying Evade (which only stops one hit, so
   multi-hit attacks beat it); the Goblin Brute makes a heavy attack AND gains Rage every turn.
+- **Battlefield**: everyone stands on the floor in two staggered rows (front row nearer the
+  camera); flying monsters (Cave Bats) hover above it with a shadow below and swoop down to bite.
 - **Animations**: idle bobbing, a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.

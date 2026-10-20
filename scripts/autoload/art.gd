@@ -617,7 +617,7 @@ func backdrop(floor_num: int = 1) -> Texture2D:
 	var mortar := Color("17132a")
 	var floor_a := Color("3b3149")
 	var floor_b := Color("2f2740")
-	var horizon := 95
+	var horizon := 58  # wall above, floor below (a deep floor for combat to stand on)
 	for y in h:
 		for x in w:
 			var c: Color
