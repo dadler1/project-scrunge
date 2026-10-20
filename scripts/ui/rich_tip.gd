@@ -19,6 +19,24 @@ static func attach(c: Control, text: String) -> void:
 		c.set_script(load("res://scripts/ui/rich_tip.gd"))
 
 
+## An icon tile: a button with a big icon and a short caption under it, showing `tip` (RichTip
+## markup) on hover. Callers connect `pressed` themselves.
+static func tile(tex: Texture2D, caption: String, tip: String, min_size := Vector2(64, 50)) -> Button:
+	var b := Button.new()
+	b.icon = tex
+	b.text = caption
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", 7)
+	b.add_theme_constant_override("icon_max_width", 24)
+	if tip != "":
+		attach(b, tip)
+	return b
+
+
 func _make_custom_tooltip(for_text: String) -> Object:
 	return build(for_text)
 

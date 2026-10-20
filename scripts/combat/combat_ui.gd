@@ -906,7 +906,11 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	head.add_child(Art.icon_label("i_gold", "+%d gold" % r.gold, 9, Color("f1c40f")))
 	if r.item != "":
 		var rarity: String = Data.ITEM_RARITY.get(r.item, "common")
-		head.add_child(Art.icon_label("i_item", "Found %s (%s)" % [Data.ability(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity]))
+		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.ability(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])
+		found.get_child(0).texture = Art.item_icon(r.item)
+		found.mouse_filter = MOUSE_FILTER_STOP
+		RichTip.attach(found, Rules.ability_tooltip(r.item, Run.stats(h)))
+		head.add_child(found)
 	else:
 		head.add_child(Art.label("No item dropped.", 8, Color("8a80c0")))
 	box.add_child(head)
@@ -914,9 +918,8 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	var needs := []  # choices that must be made before Done
 	if not r.gear.is_empty():
 		box.add_child(Art.label("Gear drop - pick one (or skip):", 8, Color("b0a8e0")))
-		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": "%s (%s)\n%s" % [
-			Data.EQUIPMENT[id].name, Data.EQUIPMENT[id].slot, Data.equip_desc(id)], "tip": Rules.gear_tooltip(id)}),
-			func(id): choice.gear = id, true, Vector2(200, 40)))
+		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": Data.EQUIPMENT[id].name,
+			"icon": Art.item_icon(id), "tip": Rules.gear_tooltip(id)}), func(id): choice.gear = id, true, Vector2(80, 46)))
 	if r.cantrip != "":
 		var a := Data.ability(r.cantrip)
 		var full: bool = h.cantrips.size() >= Data.MAX_CANTRIPS
@@ -925,13 +928,15 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 		if full:
 			box.add_child(Art.label("Cantrip found: %s. You hold %d already - forget one to learn it, or skip:" % [a.name, Data.MAX_CANTRIPS], 8, Color("7fd8e8")))
 			for old in h.cantrips:
-				opts.append({"id": old, "text": "Forget %s" % Data.ability(old).name, "tip": Rules.ability_tooltip(old, stats)})
+				opts.append({"id": old, "text": "Forget %s" % Data.ability(old).name, "icon": Art.ability_icon(old),
+					"tip": Rules.ability_tooltip(old, stats)})
 		else:
 			box.add_child(Art.label("Cantrip found: %s" % a.name, 8, Color("7fd8e8")))
-			opts.append({"id": "", "text": "Learn %s" % a.name, "tip": Rules.ability_tooltip(r.cantrip, stats)})
+			opts.append({"id": "", "text": "Learn %s" % a.name, "icon": Art.ability_icon(r.cantrip),
+				"tip": Rules.ability_tooltip(r.cantrip, stats)})
 		var row := _choice_row(opts, func(id):
 			choice.cantrip = "take"
-			choice.replace = id, true)
+			choice.replace = id, true, Vector2(80, 46))
 		RichTip.attach(row, Rules.ability_tooltip(r.cantrip, stats))
 		box.add_child(row)
 	if not r.evolve.is_empty():
@@ -939,11 +944,11 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 		box.add_child(Art.label("Evolve %s into:" % from.name, 9, Color("d08cff")))
 		var user := Run.stats(h)
 		user.max_hp = user.hp
-		box.add_child(_choice_row(r.evolve.options.map(func(id): return {"id": id, "text": "%s\n%s" % [
-			Data.ability(id).name, Rules.describe_ability(id, user).get_slice("\n", 0)], "tip": Rules.ability_tooltip(id, user)}),
+		box.add_child(_choice_row(r.evolve.options.map(func(id): return {"id": id, "text": Data.ability(id).name,
+			"icon": Art.ability_icon(id), "tip": Rules.ability_tooltip(id, user)}),
 			func(id):
 				choice.evolve = id
-				done.disabled = false, false, Vector2(220, 46)))
+				done.disabled = false, false, Vector2(96, 46)))
 		needs.append("evolve")
 	done.text = "Done"
 	done.disabled = not needs.is_empty()
@@ -987,16 +992,20 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 	row.add_theme_constant_override("separation", 4)
 	var group := ButtonGroup.new()
 	for o in opts:
-		var b := Button.new()
-		b.text = o.text
+		var b: Button
+		if o.has("icon"):
+			b = RichTip.tile(o.icon, o.text, o.get("tip", ""), min_size)
+		else:
+			b = Button.new()
+			b.text = o.text
+			b.custom_minimum_size = min_size
+			b.add_theme_font_size_override("font_size", 8)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD
+			if o.has("tip"):
+				RichTip.attach(b, o.tip)
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = min_size
-		b.add_theme_font_size_override("font_size", 8)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD
 		b.pressed.connect(func(): on_pick.call(o.id))
-		if o.has("tip"):
-			RichTip.attach(b, o.tip)
 		row.add_child(b)
 	if skippable:
 		var s := Button.new()

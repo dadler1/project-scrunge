@@ -53,21 +53,20 @@ func render() -> void:
 		row.add_child(name_l)
 		if state.picks.has(h.id):
 			var a := Data.ability(state.picks[h.id])
-			row.add_child(Art.icon_label("i_cantrip", "Starts with %s." % a.name, 9, Color("7fd8e8")))
+			var picked := Art.icon_label("i_cantrip", "Starts with %s." % a.name, 9, Color("7fd8e8"))
+			picked.get_child(0).texture = Art.ability_icon(state.picks[h.id])
+			row.add_child(picked)
 		elif h.owner == Net.my_id():
 			var user := Run.stats(h)
 			user.max_hp = user.hp
 			user.max_sp = user.sp
 			for id in state.offers.get(h.id, []):
-				var a := Data.ability(id)
-				var b := make_button("%s\n%s" % [a.name, Rules.describe_ability(id, user).get_slice("\n", 0)],
-					send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}), false, Vector2(170, 40))
-				b.autowrap_mode = TextServer.AUTOWRAP_WORD
-				b.icon = Art.icon("cantrip")
-				RichTip.attach(b, Rules.ability_tooltip(id, user))
+				var b := RichTip.tile(Art.ability_icon(id), Data.ability(id).name, Rules.ability_tooltip(id, user), Vector2(76, 46))
+				b.pressed.connect(send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}))
 				row.add_child(b)
 		else:
 			row.add_child(Art.label("Choosing...", 9, Color("b0a8e0")))
+	add_text("Hover a cantrip to see exactly what it does.", 7, Color("8a80c0"))
 	if not state.locked.is_empty():
 		add_text("Locked: " + ";  ".join(state.locked), 7, Color("8a80c0"))
 

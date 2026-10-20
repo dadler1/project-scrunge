@@ -89,21 +89,23 @@ func _entry_name(entry: Dictionary) -> String:
 	return Data.ability(entry.id).name
 
 
-func _entry_text(entry: Dictionary, user: Dictionary) -> String:
-	if entry.type in ["item", "cantrip"]:
-		# First sentence of the generated description: the real numbers.
-		var effect: String = Rules.describe_ability(entry.id, user).get_slice("\n", 0).get_slice(". ", 0).trim_suffix(".")
-		var kind: String = "%s item" % Data.ITEM_RARITY.get(entry.id, "common") if entry.type == "item" else "cantrip"
-		return "%s (%s)\n%s." % [Data.ability(entry.id).name, kind, effect]
+func _entry_icon(entry: Dictionary) -> Texture2D:
 	match entry.type:
-		"cleanse":
-			return "Cleanse Curse (service)\nRemove your oldest curse."
+		"equipment", "item": return Art.item_icon(entry.id)
+		"cantrip": return Art.ability_icon(entry.id)
+	return Art.icon("curse")
+
+
+## The organized details shown next to a piece of stock (RichTip markup).
+func _entry_tip(entry: Dictionary, buyer: Dictionary, user: Dictionary) -> String:
+	match entry.type:
+		"item", "cantrip":
+			return Rules.ability_tooltip(entry.id, user)
 		"equipment":
-			var e: Dictionary = Data.EQUIPMENT[entry.id]
-			return "%s (%s)\n%s" % [e.name, e.slot, Data.equip_desc(entry.id)]
-		"item":
-			return "%s (%s item)\n%s" % [Data.ability(entry.id).name, Data.ITEM_RARITY.get(entry.id, "common"), Data.ability(entry.id).desc]
-	return "%s (cantrip)\n%s" % [Data.ability(entry.id).name, Data.ability(entry.id).desc]
+			var slot: String = Data.EQUIPMENT[entry.id].slot
+			var cur: String = buyer.equipment.get(slot, "")
+			return Rules.gear_tooltip(entry.id) + "\n~" + ("Replaces your %s." % Data.EQUIPMENT[cur].name if cur != "" else "Fills your empty %s slot." % slot)
+	return "Cleanse Curse\tService\n~Removes your oldest curse."
 
 
 func render() -> void:
@@ -156,23 +158,26 @@ func render() -> void:
 	var user := Run.stats(buyer)
 	user.max_hp = user.hp
 	user.max_sp = user.sp
+	# Each piece of stock: an icon tile (click to buy, price under it) with its details always shown.
 	for i in state.stock.size():
 		var entry: Dictionary = state.stock[i]
 		var why := _blocked(buyer, entry)
-		var label := "%s\n%dg%s" % [_entry_text(entry, user), entry.price, ("  - " + why) if why != "" else ""]
-		var b := make_button(label, _buy.bind(i), why != "", Vector2(198, 46))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD
-		b.add_theme_font_size_override("font_size", 7)
-		if entry.type in ["item", "cantrip"]:
-			RichTip.attach(b, Rules.ability_tooltip(entry.id, user))
-		elif entry.type == "equipment":
-			var slot: String = Data.EQUIPMENT[entry.id].slot
-			var cur: String = buyer.equipment.get(slot, "")
-			RichTip.attach(b, Rules.gear_tooltip(entry.id) + "\n~" + ("Replaces your %s." % Data.EQUIPMENT[cur].name if cur != "" else "Fills your empty %s slot." % slot))
-		grid.add_child(b)
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 3)
+		cell.custom_minimum_size = Vector2(198, 0)
+		var b := RichTip.tile(_entry_icon(entry), "%dg" % entry.price, "", Vector2(40, 42))
+		b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		b.disabled = why != ""
+		b.tooltip_text = why if why != "" else "Buy for %d gold" % entry.price
+		b.pressed.connect(_buy.bind(i))
+		cell.add_child(b)
+		var details := _entry_tip(entry, buyer, user)
+		if why != "":
+			details += "\n~" + why
+		cell.add_child(RichTip.build(details, 152.0))
+		grid.add_child(cell)
 	var log_lines: Array = state.log.slice(maxi(0, state.log.size() - 2))
-	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Hover an item for exact numbers.", 8, Color("b0a8e0"))
+	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Click an icon to buy it.", 8, Color("b0a8e0"))
 
 
 func _buy(i: int) -> void:
