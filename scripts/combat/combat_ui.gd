@@ -359,13 +359,23 @@ func on_victory(rewards: Dictionary) -> void:
 	var panel := _make_overlay_panel(Vector2(460, 0))
 	var box: VBoxContainer = panel.get_child(0)
 	box.add_child(Art.label("VICTORY!", 18, Color("f1c40f")))
+	# Several local heroes' loot can be taller than the screen: scroll instead of spilling off it.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var blocks := VBoxContainer.new()
+	blocks.size_flags_horizontal = SIZE_EXPAND_FILL
+	blocks.add_theme_constant_override("separation", 5)
+	scroll.add_child(blocks)
+	blocks.minimum_size_changed.connect(func():
+		scroll.custom_minimum_size.y = minf(blocks.get_combined_minimum_size().y, 296.0))
 	var any_mine := false
 	for hero_id in rewards:
 		var h := Run.hero(hero_id)
 		if h.is_empty() or h.owner != Net.my_id():
 			continue
 		any_mine = true
-		box.add_child(_reward_block(h, rewards[hero_id]))
+		blocks.add_child(_reward_block(h, rewards[hero_id]))
 	if not any_mine and Net.is_online():
 		box.add_child(Art.label("Waiting for the other players to collect their loot...", 9, Color("b0a8e0")))
 
