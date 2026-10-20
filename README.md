@@ -5,7 +5,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 
 ## Current state: floor 1 (doors, events, boss)
 
-- **4 classes**: Warrior, Hunter, Mage, Rogue, each with 3 skills and starting items.
+- **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: 2 from the class and
+  2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
+- **Stats**: POW and the weapon make up **ATK** (weapon damage + POW x the weapon's speed factor:
+  light x0.6, medium x0.85, heavy x1.2). Spells use **MATK** x the spell's power. **DEF** widens
+  the timing windows of the defense minigames. **PRES / MRES** reduce physical / magical damage
+  (half the stat per hit) and power Block / Shield Wall / Ward. **SPD** sets the turn order: every
+  pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
+  mid-round. A bar at the top of combat shows the upcoming turns, split by round.
 - **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips from the unlocked
   pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
@@ -18,16 +25,25 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **QTEs** decide how well every action lands (Miss / Good / Perfect).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
   multi-hit, hit everyone, debuff, buff, defend, summon) with the damage. Hover it for the
-  exact ability, its targets, damage after DEF, effects and rhythm. Monsters poison, weaken
-  and mark heroes, buff and shield themselves, and some call in allies.
+  exact ability, its targets, damage after resistance, effects, rhythm and passives.
+  Slimes slow heroes who hit them with physical attacks (and rarely bud off more slimes);
+  bats favour fast multi-hit attacks and keep re-applying Evade (which only stops one hit, so
+  multi-hit attacks beat it); the Goblin Brute makes a heavy attack AND gains Rage every turn.
+- **Animations**: idle bobbing, a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
+  look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
+  stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
 - **Rhythm defenses**: each hit of an attack is a note that slides to a strike line; heavy
-  hits are big, slow notes. Pick a defense, then play it on the notes:
-  - **Dodge**: press the arrow on the first note to avoid that hit completely. Later hits
-    land in full. Best against one big hit.
-  - **Block**: press on every note. Each blocked hit loses a flat amount based on DEF.
-    Best against many small hits.
-  - **Parry**: tight timing on every note; Perfect negates a hit, all Perfect restores SP.
-  - **Counter**: take 75% of each hit; every timed note strikes back.
+  hits are big, slow notes, light hits small and quick. You get 30 seconds to pick a defense,
+  then play it on the notes while the monster swings on every beat and your hero visibly
+  dodges, blocks, parries or wards each one:
+  - **Dodge** (everyone): press the arrow on the first note to avoid that hit completely; later
+    hits land in full. Easier against heavy attacks, harder against light ones.
+  - **Block** (everyone): press on every note; each blocked hit loses PRES x0.6 (x0.9 Perfect).
+  - **Shield Wall** (Warrior): an enhanced block for physical attacks (PRES x1.2 / x1.7).
+  - **Ward** (Mage): the magical version, for magic attacks (MRES x1.2 / x1.7).
+  - **Parry** (Rogue): tight timing on every note; Perfect negates a hit.
+  - **Combat Roll** (Hunter): a dodge that also Slows the attacker, pushing it later in the turns.
+  - Counter stays in the data but isn't given to any class right now.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero
   **evolve** one random basic skill into one of two stronger versions.
@@ -46,9 +62,13 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   - **Rest Site**: heal or cleanse a curse.
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
-- **Bag** (button or I): every hero's look, stats, gear, skills, cantrips, items, boons and
-  curses. Equipped weapons and armor show on the hero's sprite (trinkets don't).
-- **Stats in events**: MAG stands for intellect and SPD for dexterity when an event checks them.
+- **Bag** (button or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of
+  combat, drag to rearrange, drag gear onto its slot to equip (or back to unequip), drag an item
+  onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
+  only at a merchant, for half the price). Skills and cantrips show as icons with full
+  tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
+- **Stats in events**: MATK stands for intellect, SPD for dexterity and POW for strength when
+  an event checks them.
 
 Not built yet: floors 2–4 (new monsters, items, events and bosses per floor), real art and sound.
 

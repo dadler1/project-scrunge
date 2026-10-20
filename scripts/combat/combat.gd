@@ -21,7 +21,6 @@ var ui: CombatUI
 
 # ---- host only
 var _started := false
-var _queue: Array = []
 var _intent := {}          # current enemy attack waiting for defenses
 var _defenses := {}        # target uid -> {"defense", "results": [quality per hit]}
 var _intent_serial := 0
@@ -75,10 +74,11 @@ func _host_setup() -> void:
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
 			"hp": h.hp, "max_hp": s.hp, "sp": int(round(s.sp * Run.start_sp_fraction(h))), "max_sp": s.sp,
-			"atk": s.atk, "mag": s.mag, "def": s.def, "spd": s.spd,
+			"atk": s.atk, "pow": s.pow, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
-			"skills": h.skills.duplicate(), "cantrips": h.cantrips.duplicate(),
-			"items": h.items.duplicate(), "cantrips_used": [],
+			"skills": Run.skills(h), "cantrips": h.cantrips.duplicate(),
+			"items": Run.items(h), "cantrips_used": [],
+			"defenses": Data.defenses_for(h["class"]),
 			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
 		})
 	var kind := Run.encounter_kind()
@@ -86,7 +86,7 @@ func _host_setup() -> void:
 	var n := Run.heroes.size()
 	if kind == "normal" and n >= 3:
 		group.append(group.pick_random())
-	state = {"combatants": cs, "round": 0, "active": -1, "phase": "start", "encounter": kind}
+	state = {"combatants": cs, "round": 1, "acted": [], "active": -1, "phase": "start", "encounter": kind}
 	for m in group:
 		state.combatants.append(_make_enemy(m))
 	for e in Rules.team(state, "enemy"):
@@ -104,8 +104,8 @@ func _make_enemy(m: String) -> Dictionary:
 	var same: Array = state.combatants.filter(func(c): return c.team == "enemy" and c.kind == m)
 	var e := {
 		"uid": _next_enemy_uid, "team": "enemy", "owner": 0, "name": md.name, "kind": m,
-		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "mag": md.stats.mag,
-		"def": md.stats.def, "spd": md.stats.spd, "alive": true, "status": {},
+		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "matk": md.stats.matk,
+		"pres": md.stats.pres, "mres": md.stats.mres, "spd": md.stats.spd, "alive": true, "status": {},
 		"elite": md.get("elite", false), "boss": md.get("boss", false), "intent": {},
 	}
 	_next_enemy_uid += 1
@@ -113,7 +113,7 @@ func _make_enemy(m: String) -> Dictionary:
 	if same.size() == 1:
 		same[0].name = md.name + " A"
 	if not same.is_empty():
-		e.name += " " + "ABCDEFGH"[mini(same.size(), 7)]
+		e.name += " " + ("ABCDEFGH"[same.size()] if same.size() < 8 else str(same.size() + 1))
 	if md.has("pattern"):
 		e.pattern_i = 0
 	return e
@@ -122,17 +122,13 @@ func _make_enemy(m: String) -> Dictionary:
 func _next_turn() -> void:
 	if _check_end():
 		return
-	var c := {}
-	while c.is_empty():
-		if _queue.is_empty():
-			state.round += 1
-			var alive: Array = state.combatants.filter(func(x): return x.alive)
-			alive.shuffle()  # random tie-break before the stable sort on speed
-			alive.sort_custom(func(a, b): return Rules.stat(a, "spd") > Rules.stat(b, "spd"))
-			_queue = alive.map(func(x): return x.uid)
-		var candidate := Rules.find(state, _queue.pop_front())
-		if not candidate.is_empty() and candidate.alive:
-			c = candidate
+	# Speed decides every pick, so haste/slow applied mid-round changes who goes next.
+	var c := Rules.next_actor(state)
+	if c.is_empty():
+		state.round += 1
+		state.acted = []
+		c = Rules.next_actor(state)
+	state.acted.append(c.uid)
 	state.active = c.uid
 	var events: Array = []
 	var can_act := Rules.tick_turn_start(c, events)
@@ -186,6 +182,7 @@ func _enemy_act(c: Dictionary) -> void:
 					Rules.add_status(Rules.find(state, uid), eff, c, 1, events)
 		if action.has("telegraph"):
 			Rules.log_event(events, action.telegraph)
+		_self_effects(c, action, events)
 		Rules.roll_intent(state, c)
 		state.phase = "resolving"
 		_c_state.rpc(state, events)
@@ -195,7 +192,7 @@ func _enemy_act(c: Dictionary) -> void:
 	var targets := Rules.live_targets(state, action, c.intent)
 	_intent_serial += 1
 	_intent = {"serial": _intent_serial, "attacker": c.uid, "action": action, "targets": targets,
-		"beats": Rules.action_beats(action)}
+		"beats": Rules.action_beats(action), "force": Rules.action_force(action)}
 	_defenses = {}
 	state.phase = "enemy_intent"
 	_c_state.rpc(state, [])
@@ -214,11 +211,19 @@ func _enemy_act(c: Dictionary) -> void:
 		_maybe_resolve_intent()
 
 
+## Buffs a monster gives itself as part of an action (e.g. the Goblin Brute's Rage).
+func _self_effects(c: Dictionary, action: Dictionary, events: Array) -> void:
+	for eff in action.get("self_effects", []):
+		Rules.add_status(c, eff, c, 1, events)
+
+
 func _summon(c: Dictionary, action: Dictionary, events: Array) -> void:
-	if Rules.team(state, "enemy").size() >= Data.MAX_ENEMIES:
+	if Rules.team(state, "enemy").size() >= Data.MAX_ENEMIES or state.get("summons", 0) >= Data.MAX_SUMMONS:
 		Rules.log_event(events, "...but nothing answers.")
 		return
+	state.summons = state.get("summons", 0) + 1
 	var e := _make_enemy(action.summon)
+	e.summoned = true
 	# Summoned monsters come in at half health.
 	e.hp = int(ceil(e.max_hp * 0.5))
 	state.combatants.append(e)
@@ -240,11 +245,12 @@ func _maybe_resolve_intent() -> void:
 	var events: Array = []
 	Rules.log_event(events, "%s uses %s!" % [attacker.name, intent.action.name])
 	events.append({"type": "act", "uid": attacker.uid, "targets": intent.targets, "fx": intent.action.get("fx", "slash"),
-		"heavy": intent.action.get("heavy", false)})
+		"hits": intent.beats.size(), "heavy": intent.force == "heavy"})
 	for uid in intent.targets:
 		var d: Dictionary = _defenses[uid]
 		_perfects += Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, d.defense, d.results, events)
 	if attacker.alive:
+		_self_effects(attacker, intent.action, events)
 		Rules.roll_intent(state, attacker)
 	state.phase = "resolving"
 	_c_state.rpc(state, events)
@@ -280,15 +286,16 @@ func _host_victory() -> void:
 		var h := Run.hero(c.uid)
 		# Heroes who are down get back up with 1 HP after the fight.
 		h.hp = c.hp if c.alive else 1
-		h.items = c.items.duplicate()
+		Run.set_items_after_combat(h, c.items)
 		h.gold += gold
 		var regen := Run.post_combat_heal(h)
 		if regen > 0.0:
 			Rules.log_event(events, "%s regenerates %d HP." % [h.name, Run.heal(h, regen)])
 		var loot := Rules.roll_rewards(h, kind)
 		loot.gold = gold
-		if loot.item != "":
-			h.items.append(loot.item)
+		if loot.item != "" and not Run.give_item(h, loot.item):
+			h.gold += Data.sell_price(loot.item)
+			Rules.log_event(events, "%s's bag is full: %s sold for %dg." % [h.name, Data.ability(loot.item).name, Data.sell_price(loot.item)])
 		_rewards[h.id] = loot
 	var unlocked: Array = Progress.add("combats_won")
 	unlocked += Progress.add("perfect_defenses", _perfects)
@@ -346,7 +353,7 @@ func _h_defense(p: Dictionary) -> void:
 	if t.is_empty() or not _intent.targets.has(uid) or _defenses.has(uid) or t.owner != Net.sender_id():
 		return
 	var defense: String = p.get("defense", "none")
-	if not Data.DEFENSES.has(defense):
+	if not t.get("defenses", []).has(defense):
 		defense = "none"
 	var results: Array = []
 	for r in p.get("results", []).slice(0, _intent.beats.size()):
@@ -369,7 +376,7 @@ func _h_reward(p: Dictionary) -> void:
 		return
 	var r: Dictionary = _rewards[hero_id]
 	if r.gear.has(p.get("gear", "")):
-		Run.equip(hero_id, p.gear)
+		Run.add_gear(hero_id, p.gear)
 	if r.cantrip != "" and p.get("cantrip", "skip") == "take":
 		Run.add_cantrip(hero_id, r.cantrip, p.get("replace", ""))
 	if not r.evolve.is_empty():

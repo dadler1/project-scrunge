@@ -1,63 +1,88 @@
 extends "res://scripts/qte/qte.gd"
 ## Defense rhythm. Each hit of the enemy attack is a note that slides toward the strike line
-## and lands on the attack's beat. Heavy attacks are big, slow notes.
-##   Dodge: press the arrow shown on the FIRST note as it lands (later notes can't be dodged).
-##   Block / Parry / Counter: press on every note. Pressing off-beat fumbles the next note.
-## `results` holds the quality of each note (0 Miss, 1 Good, 2 Perfect).
+## and lands on the attack's beat. Heavy attacks are big, slow notes; light ones are small.
+##   Dodge / Combat Roll: press the arrow shown on the FIRST note as it lands (later notes
+##     can't be dodged). Light attacks give a smaller window, heavy attacks a bigger one.
+##   Block / Shield Wall / Ward / Parry / Counter: press on every note. Pressing off-beat
+##     fumbles the next note.
+## The hero's DEF widens every window. `results` holds each note's quality (0 Miss, 1 Good,
+## 2 Perfect). Emits beat(i) when a note reaches the line and judged(i, q) as it is scored, so
+## the battlefield can animate the attacker and the hero in time with the minigame.
+
+signal beat(index: int)
+signal judged(index: int, quality: int)
 
 const LEAD_IN := 0.55     # extra time before the first beat
 const PX_PER_SEC := 150.0
 
 var defense := "block"
 var beats: Array = [1.0]
-var heavy := false
+var force := "normal"
+var def_stat := 0.0
 var results: Array = []
 var _times: Array = []
 var _judged := 0          # notes judged so far
-var _to_judge := 1        # dodge only judges the first note
+var _beat_sent := 0       # notes whose beat signal has fired
+var _to_judge := 1        # dodges only judge the first note
+var _first_only := false
 var _dir := ""
 var _good := 0.14
 var _perfect := 0.06
-var _marks: Array = []    # [{"x", "q", "t"}] result flashes at the strike line
+var _marks: Array = []    # [{"q", "t"}] result flashes at the strike line
 
 
-func configure(defense_id: String, beat_list: Array, is_heavy: bool) -> Control:
+func configure(defense_id: String, beat_list: Array, attack_force: String, hero_def: float) -> Control:
 	defense = defense_id
 	beats = beat_list
-	heavy = is_heavy
+	force = attack_force
+	def_stat = hero_def
 	return self
 
 
 func _begin() -> void:
-	var window: Array = Data.DEFENSES.get(defense, Data.DEFENSES.block).window
-	_good = window[0] / speed
-	_perfect = window[1] / speed
+	var d: Dictionary = Data.DEFENSES.get(defense, Data.DEFENSES.block)
+	_first_only = d.get("first_only", false)
+	var widen := (1.0 + def_stat * Data.DEF_WINDOW_BONUS) / speed
+	if _first_only:
+		widen *= Data.DODGE_FORCE_WINDOW.get(force, 1.0)
+	_good = d.window[0] * widen
+	_perfect = d.window[1] * widen
 	_times = beats.map(func(b): return LEAD_IN + b)
-	_to_judge = 1 if defense == "dodge" else _times.size()
+	_to_judge = 1 if _first_only else _times.size()
 	_dir = DIRS[randi() % 4]
-	match defense:
-		"dodge": hint = "Press the ARROW on the first note as it hits the line!"
-		"block": hint = "Press SPACE on every note (%d hit%s)" % [_times.size(), "" if _times.size() == 1 else "s"]
-		"parry": hint = "Tight! Press SPACE exactly on every note"
-		"counter": hint = "Press SPACE on every note to strike back"
+	var n := _times.size()
+	var hits := "%d hit%s" % [n, "" if n == 1 else "s"]
+	if _first_only:
+		hint = "Press the ARROW on the first note! (%s attack)" % force
+	elif defense == "parry":
+		hint = "Tight! Press SPACE exactly on every note (%s)" % hits
+	else:
+		hint = "Press SPACE on every note (%s)" % hits
 
 
 func _autoplay() -> void:
 	# Debug: --auto_delay=<seconds> holds autoplayed QTEs on screen (for screenshots).
-	await get_tree().create_timer(float(Net.args.get("auto_delay", randf_range(0.4, 0.9)))).timeout
-	if done:
+	var delay := float(Net.args.get("auto_delay", "-1"))
+	if delay < 0.0:
+		# Play along in real time so the battlefield animations line up.
+		for i in _times.size():
+			await get_tree().create_timer(maxf(0.0, _times[i] - elapsed)).timeout
+			if done or not is_inside_tree():
+				return
+			if i < _to_judge and _judged == i:
+				var roll := randf()
+				_judge(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
 		return
-	results = []
-	for i in _times.size():
+	await get_tree().create_timer(delay).timeout
+	while not done and _judged < _to_judge:
 		var roll := randf()
-		results.append(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
-	_finish(_overall())
+		_judge(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
 
 
 func _overall() -> int:
 	if results.is_empty():
 		return 0
-	if defense == "dodge":
+	if _first_only:
 		return results[0]
 	var total := 0
 	for r in results:
@@ -66,8 +91,12 @@ func _overall() -> int:
 
 
 func _tick(_delta: float) -> void:
-	# Notes that pass the line unanswered are misses.
-	while _judged < _to_judge and elapsed > _times[_judged] + _good:
+	while _beat_sent < _times.size() and elapsed >= _times[_beat_sent]:
+		beat.emit(_beat_sent)
+		_beat_sent += 1
+	# Notes that pass the line unanswered are misses (autoplay with a hold delay excepted).
+	var holding: bool = Net.autoplay and float(Net.args.get("auto_delay", "-1")) >= 0.0
+	while not holding and _judged < _to_judge and elapsed > _times[_judged] + _good:
 		_judge(0)
 	if _judged >= _to_judge and elapsed > _times[-1] + 0.15 and not done:
 		while results.size() < _times.size():
@@ -78,6 +107,7 @@ func _tick(_delta: float) -> void:
 func _judge(q: int) -> void:
 	results.append(q)
 	_marks.append({"q": q, "t": elapsed})
+	judged.emit(_judged, q)
 	_judged += 1
 
 
@@ -86,7 +116,7 @@ func _qte_input(event: InputEvent) -> bool:
 		return false
 	var t: float = _times[_judged]
 	var dt := absf(elapsed - t)
-	if defense == "dodge":
+	if _first_only:
 		var d := dir_of(event)
 		if d == "":
 			return false
@@ -102,7 +132,7 @@ func _finish(quality: int) -> void:
 	if done:
 		return
 	done = true
-	if defense == "dodge":
+	if _first_only:
 		_result_text = ["HIT!", "DODGED", "DODGED!"][quality]
 	else:
 		var landed := results.filter(func(r): return r > 0).size()
@@ -131,14 +161,14 @@ func _draw_qte() -> void:
 		var x: float = strike_x + (_times[i] - elapsed) * PX_PER_SEC
 		if x > lane.end.x + 12:
 			continue
-		var r := 9.0 if heavy else 6.0
-		var dodgeable := defense != "dodge" or i == 0
-		var col := Color("ff8a5c") if heavy else Color("e0d8ff")
-		if not dodgeable:
+		var r: float = {"heavy": 9.0, "normal": 6.5, "light": 5.0}.get(force, 6.5)
+		var judged_note := not _first_only or i == 0
+		var col := Color("ff8a5c") if force == "heavy" else Color("e0d8ff")
+		if not judged_note:
 			col = Color(0.5, 0.3, 0.35, 0.8)  # later hits can't be dodged
 		draw_circle(Vector2(x, cy), r, Color.BLACK)
 		draw_circle(Vector2(x, cy), r - 1.5, col)
-		if defense == "dodge" and i == 0:
+		if _first_only and i == 0:
 			draw_arrow(Vector2(x, cy), _dir, r - 2.0, Color("1b1830"))
 	for m in _marks:
 		var age: float = elapsed - m.t
@@ -147,5 +177,8 @@ func _draw_qte() -> void:
 			c.a = 1.0 - age / 0.5
 			draw_arc(Vector2(strike_x, cy), 8.0 + age * 20.0, 0, TAU, 16, c, 2.0)
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(AREA.position.x, AREA.end.y + 8), "%d hit%s%s" % [_times.size(), "" if _times.size() == 1 else "s",
-		"  HEAVY" if heavy else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("b0a8e0"))
+	var note := "%d hit%s - %s" % [_times.size(), "" if _times.size() == 1 else "s", force.to_upper()]
+	if _first_only:
+		note += " (dodge window x%s)" % str(Data.DODGE_FORCE_WINDOW.get(force, 1.0))
+	note += "   DEF %d widens timing" % int(def_stat)
+	draw_string(font, Vector2(AREA.position.x, AREA.end.y + 8), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("b0a8e0"))

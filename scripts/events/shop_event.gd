@@ -13,7 +13,7 @@ func host_build() -> Dictionary:
 	var intro: Dictionary = Data.SHOP_INTROS.pick_random()
 	var stock: Array = []
 	var pools := {
-		"equipment": Data.EQUIPMENT.keys(),
+		"equipment": Data.LOOT_GEAR.duplicate(),
 		"item": Data.ITEMS.duplicate(),
 		"cantrip": Progress.cantrip_pool(),
 	}
@@ -32,10 +32,14 @@ func _blocked(h: Dictionary, entry: Dictionary) -> String:
 		return "Sold to %s" % entry.sold_to
 	if h.gold < entry.price:
 		return "Not enough gold"
+	if entry.type == "item" and not h.bag.has(""):
+		return "Bag full"
+	if entry.type == "equipment" and not h.bag.has("") and h.equipment.get(Data.EQUIPMENT[entry.id].slot, "") != "":
+		return "Bag full"
 	match entry.type:
 		"equipment":
-			if h.equipment.values().has(entry.id):
-				return "Already equipped"
+			if h.equipment.values().has(entry.id) or h.bag.has(entry.id):
+				return "Already owned"
 		"cantrip":
 			if h.cantrips.has(entry.id):
 				return "Already known"
@@ -60,9 +64,9 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 		"cleanse":
 			what = "a cleansing (%s lifted)" % Data.CURSES[Run.remove_curse(h.id)].name
 		"equipment":
-			Run.equip(h.id, entry.id)
+			what += " (%s)" % Run.add_gear(h.id, entry.id)
 		"item":
-			h.items.append(entry.id)
+			Run.give_item(h, entry.id)
 		"cantrip":
 			var forget: String = p.get("replace", "")
 			if not Run.add_cantrip(h.id, entry.id, forget):
@@ -95,7 +99,7 @@ func _entry_text(entry: Dictionary, user: Dictionary) -> String:
 			return "Cleanse Curse (service)\nRemove your oldest curse."
 		"equipment":
 			var e: Dictionary = Data.EQUIPMENT[entry.id]
-			return "%s (%s)\n%s" % [e.name, e.slot, e.desc]
+			return "%s (%s)\n%s" % [e.name, e.slot, Data.equip_desc(entry.id)]
 		"item":
 			return "%s (%s item)\n%s" % [Data.ability(entry.id).name, Data.ITEM_RARITY.get(entry.id, "common"), Data.ability(entry.id).desc]
 	return "%s (cantrip)\n%s" % [Data.ability(entry.id).name, Data.ability(entry.id).desc]
@@ -123,6 +127,10 @@ func render() -> void:
 		b.button_pressed = h.id == _buyer
 		b.icon = Art.icon("gold")
 		top.add_child(b)
+	var sell := make_button("Sell from your Bag", _open_inventory)
+	sell.icon = Art.icon("bag")
+	sell.tooltip_text = "Open the Bag: select an item and press Sell. The merchant pays %d%% of the price." % int(Data.SELL_RATIO * 100)
+	top.add_child(sell)
 	if _replacing >= 0:
 		var entry: Dictionary = state.stock[_replacing]
 		add_text("%s already knows %d cantrips. Forget one to learn %s:" % [buyer.name, Data.MAX_CANTRIPS, Data.ability(entry.id).name], 9, Color("7fd8e8"))

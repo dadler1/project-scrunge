@@ -46,6 +46,7 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: HBoxContainer
+var _turn_bar: HBoxContainer
 var _log: RichTextLabel
 var _menu_title: Label
 var _menu_grid: GridContainer
@@ -88,10 +89,20 @@ func _ready() -> void:
 	_hud.position = Vector2(6, 3)
 	_hud.add_theme_constant_override("separation", 6)
 	add_child(_hud)
-	_banner = Art.label("", 11, Color("f1c40f"))
-	_banner.position = Vector2(150, 3)
-	_banner.size = Vector2(340, 16)
+	# Turn order: everyone's upcoming turns by SPD, split by round.
+	_turn_bar = HBoxContainer.new()
+	_turn_bar.position = Vector2(150, 1)
+	_turn_bar.size = Vector2(436, 20)
+	_turn_bar.add_theme_constant_override("separation", 1)
+	add_child(_turn_bar)
+	_banner = Art.label("", 10, Color("f1c40f"))
+	# Alerts sit in the gap between the two sides.
+	_banner.position = Vector2(244, 104)
+	_banner.size = Vector2(152, 40)
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	_banner.add_theme_constant_override("outline_size", 3)
 	add_child(_banner)
 	var bag := Button.new()
 	bag.icon = Art.icon("bag")
@@ -247,6 +258,7 @@ func on_state(s: Dictionary, events: Array) -> void:
 			v.active = c.uid == state.active and c.alive
 			v.refresh(c)
 	_layout(true)
+	_refresh_turn_bar()
 	var actor := Rules.find(state, state.get("active", -1))
 	match state.phase:
 		"player_turn", "enemy_turn":
@@ -261,6 +273,51 @@ func on_state(s: Dictionary, events: Array) -> void:
 		if state.phase in ["enemy_turn", "resolving", "skip"]:
 			_set_waiting("")
 	_update_hud()
+
+
+func _refresh_turn_bar() -> void:
+	for c in _turn_bar.get_children():
+		c.queue_free()
+	var last_round := -1
+	var shown := 0
+	for t in Rules.turn_order(state, 2):
+		if shown >= 14:
+			break
+		if t.round != last_round:
+			var sep := Art.label("R%d" % t.round, 7, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
+			sep.custom_minimum_size = Vector2(14, 18)
+			sep.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_turn_bar.add_child(sep)
+			last_round = t.round
+		var c := Rules.find(state, t.uid)
+		var slot := TurnSlot.new()
+		slot.setup(c, c.uid == state.get("active", -1) and t.round == state.round,
+			Art.hero_sprite(c.kind, c.get("gear", {})) if c.team == "party" else Art.sprite(c.kind))
+		slot.tooltip_text = "%s - SPD %d%s" % [c.name, round(Rules.stat(c, "spd")),
+			"  (slowed)" if c.status.has("slow") else ("  (hasted)" if c.status.has("haste") else "")]
+		_turn_bar.add_child(slot)
+		shown += 1
+
+
+## One portrait in the turn order bar (gold frame = acting now, red = enemy, blue = hero).
+class TurnSlot extends Control:
+	var _tex: Texture2D
+	var _now := false
+	var _enemy := false
+
+	func setup(c: Dictionary, now: bool, tex: Texture2D) -> void:
+		_tex = tex
+		_now = now
+		_enemy = c.team == "enemy"
+		custom_minimum_size = Vector2(20, 20) if now else Vector2(17, 18)
+		mouse_filter = MOUSE_FILTER_STOP
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color("120f22"))
+		draw_texture_rect(_tex, r.grow(-1), false)
+		var col := Color("f1c40f") if _now else (Color("c0392b") if _enemy else Color("3d7cf0"))
+		draw_rect(r, col, false, 2.0 if _now else 1.0)
 
 
 func on_turn(uid: int) -> void:
@@ -337,8 +394,8 @@ func on_end(won: bool) -> void:
 		var hp: Array = state.get("combatants", []).map(func(c): return "%s %d/%d" % [c.name, c.hp, c.max_hp])
 		print("AUTOPLAY_FINAL_HP: ", ", ".join(hp))
 		for h in Run.heroes:
-			print("AUTOPLAY_HERO: %s skills=%s cantrips=%s items=%s gear=%s boons=%s curses=%s gold=%d" % [
-				h.name, h.skills, h.cantrips, h.items, h.equipment, h.boons, h.curses, h.gold])
+			print("AUTOPLAY_HERO: %s skills=%s cantrips=%s bag=%s gear=%s boons=%s curses=%s gold=%d" % [
+				h.name, Run.skills(h), h.cantrips, h.bag.filter(func(i): return i != ""), h.equipment, h.boons, h.curses, h.gold])
 		print("AUTOPLAY_RESULT: ", "WIN" if won else "LOSS")
 		await get_tree().create_timer(1.0).timeout
 		get_tree().quit()
@@ -355,6 +412,8 @@ func _play_event(e: Dictionary) -> void:
 			await _wait(e.t)
 		"act":
 			await _play_act(e)
+		"strike":
+			await _play_strike(e)
 		"damage":
 			if v:
 				v.shown_hp -= e.amount
@@ -400,6 +459,8 @@ func _play_event(e: Dictionary) -> void:
 				await _wait(0.3)
 
 
+## The start of an action: wind-up for attacks, the whole effect for buffs, heals and debuffs.
+## Damaging actions then play one "strike" per hit.
 func _play_act(e: Dictionary) -> void:
 	var actor: UnitView = _views.get(e.uid)
 	var fx: String = e.get("fx", "slash")
@@ -407,22 +468,51 @@ func _play_act(e: Dictionary) -> void:
 	var targets: Array = e.get("targets", []).map(func(uid): return _views.get(uid)).filter(func(t): return t != null)
 	if actor == null:
 		return
+	if e.get("hits", 0) > 0:
+		actor.windup()
+		if Rules.find(state, e.uid).get("team", "") == "party" and fx in ["magic", "fire", "frost"]:
+			actor.cast_glow(color)
+		await _wait(0.12)
+		return
 	var self_cast: bool = targets.size() == 1 and targets[0] == actor
 	var friendly: bool = fx in ["heal", "buff", "shield", "sp", "smoke"] or self_cast
 	if not friendly and fx != "summon":
-		var dir := 1.0 if actor.position.x < 320.0 else -1.0
-		await actor.lunge(dir * (26.0 if fx in ["slash", "smash"] else 10.0))
+		await actor.lunge(actor.face_dir() * 10.0)
 	else:
 		actor.cast_glow(color)
 		await _wait(0.12)
-	if fx in PROJECTILE_FX and not friendly:
+	for t in targets:
+		match fx:
+			"poison", "debuff":
+				_fx.rise(t.center(), color, 10)
+			"heal", "buff", "sp":
+				_fx.rise(t.center(), color, 12)
+			"shield":
+				_fx.ring(t.center(), color)
+			"smoke":
+				_fx.puff(t.center(), color)
+	await _wait(0.08)
+
+
+## One hit of an attack: a lunge (or shot) per hit, so 1, 2 or 3 hits look different.
+func _play_strike(e: Dictionary) -> void:
+	var actor: UnitView = _views.get(e.uid)
+	var fx: String = e.get("fx", "slash")
+	var color: Color = FX_COLORS.get(fx, Color.WHITE)
+	var targets: Array = e.get("targets", []).map(func(uid): return _views.get(uid)).filter(func(t): return t != null)
+	if actor == null:
+		return
+	var melee: bool = fx in ["slash", "smash"]
+	var heavy: bool = e.get("heavy", false)
+	await actor.lunge(actor.face_dir() * ((34.0 if heavy else 24.0) if melee else 8.0), heavy)
+	if fx in PROJECTILE_FX:
 		for t in targets:
-			_fx.projectile(actor.center(), t.center(), color, 0.2, fx)
-		await _wait(0.2)
+			_fx.projectile(actor.center(), t.center(), color, 0.16, fx)
+		await _wait(0.16)
 	for t in targets:
 		match fx:
 			"slash":
-				_fx.slash(t.center())
+				_fx.slash(t.center(), e.get("hit", 0))
 			"smash":
 				_fx.burst(t.center() + Vector2(0, 14), Color("c9b48a"), 14, 70.0, 0.45)
 			"fire":
@@ -430,19 +520,10 @@ func _play_act(e: Dictionary) -> void:
 				_fx.burst(t.center(), Color("f1c40f"), 8, 50.0, 0.4)
 			"frost":
 				_fx.burst(t.center(), Color("8fe3ff"), 12, 70.0, 0.45)
-			"poison", "debuff":
-				_fx.rise(t.center(), color, 10)
-			"magic", "arrow":
+			_:
 				_fx.burst(t.center(), color, 8, 60.0, 0.35)
-			"heal", "buff", "sp":
-				_fx.rise(t.center(), color, 12)
-			"shield":
-				_fx.ring(t.center(), color)
-			"smoke":
-				_fx.puff(t.center(), color)
-	if fx == "smash" or e.get("heavy", false):
-		_shake(4.0)
-	await _wait(0.08)
+	if heavy or fx == "smash":
+		_shake(4.0 if heavy else 2.5)
 
 
 func _shake(amount: float) -> void:
@@ -470,14 +551,16 @@ func _clear_menu() -> void:
 		v.targetable = false
 
 
-func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "") -> Button:
+func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "", icon_tex: Texture2D = null) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
 	b.custom_minimum_size = Vector2(110, 18)
 	b.clip_text = true
 	b.add_theme_font_size_override("font_size", 9)
-	if icon_id != "":
+	if icon_tex:
+		b.icon = icon_tex
+	elif icon_id != "":
 		b.icon = Art.sprite(icon_id)
 	b.tooltip_text = desc
 	b.pressed.connect(cb)
@@ -537,7 +620,7 @@ func _show_list(kind: String) -> void:
 			label += " %dSP" % a.cost
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			label += " (used)"
-		_add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "i_" + kind)
+		_add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
 	_add_button("< Back", _show_root_menu)
 	_focus_first()
 
@@ -578,22 +661,45 @@ func _commit_ability(target: int, id: String) -> void:
 	var actor := _acting
 	_pending_target_pick = Callable()
 	_set_waiting("%s: %s!" % [actor.name, a.name])
+	var v: UnitView = _views.get(actor.uid)
+	if v:
+		v.set_pose(_pose_for(a), Art.ability_icon(id) if a.kind == "item" else null, FX_COLORS.get(a.get("fx", ""), Color.WHITE))
 	var q := await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid)
+	if is_instance_valid(v):
+		v.clear_pose()
 	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q})
+
+
+## How a hero stands while playing an ability's QTE.
+func _pose_for(a: Dictionary) -> String:
+	match a.kind:
+		"item": return "item"
+		"cantrip": return "cantrip"
+	return "cast" if a.get("stat", "") == "matk" or a.get("fx", "") in ["magic", "fire", "frost"] else "ready"
 
 
 func _commit_revive(target: int) -> void:
 	var actor := _acting
 	_pending_target_pick = Callable()
 	_set_waiting("%s attempts a revive!" % actor.name)
+	var v: UnitView = _views.get(actor.uid)
+	if v:
+		v.set_pose("cantrip", null, Color("f1c40f"))
 	var q := await _run_qte("mash", 1.0, "%s - Revive %s" % [actor.name, Rules.find(state, target).name], actor.uid)
+	if is_instance_valid(v):
+		v.clear_pose()
 	action_chosen.emit({"uid": actor.uid, "action": "revive", "target": target, "quality": q})
 
 
 func _do_meditate() -> void:
 	var actor := _acting
 	_set_waiting("%s meditates..." % actor.name)
+	var v: UnitView = _views.get(actor.uid)
+	if v:
+		v.set_pose("cast", null, Color("7fb2ff"))
 	var q := await _run_qte("timing", 0.8, "%s - Meditate" % actor.name, actor.uid)
+	if is_instance_valid(v):
+		v.clear_pose()
 	action_chosen.emit({"uid": actor.uid, "action": "meditate", "quality": q})
 
 
@@ -645,42 +751,51 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var attacker := Rules.find(state, intent.attacker)
 	var action: Dictionary = intent.action
 	var hits: int = intent.beats.size()
+	var force: String = intent.get("force", "normal")
+	var dtype: String = action.get("dtype", "physical")
+	var options: Array = target.get("defenses", Data.BASE_DEFENSES)
 	# The reaction prompt lives in the bottom action panel so the battlefield stays visible.
 	_clear_menu()
 	_menu_grid.columns = 4
-	var shape := "%d hit%s" % [hits, "" if hits == 1 else "s"]
-	if action.get("heavy", false):
-		shape = "HEAVY " + shape
+	var shape := "%d %s %s hit%s" % [hits, force, dtype, "" if hits == 1 else "s"]
 	if action.target == "all":
 		shape += ", hits everyone"
-	_menu_title.text = "!! %s: %s on %s (%s)! React (1-4):" % [attacker.name, action.name, target.name, shape]
+	_menu_title.text = "!! %s: %s on %s (%s)! React (1-%d):" % [attacker.name, action.name, target.name, shape, options.size()]
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
-	var per := int(round(Rules.expected_damage(attacker, target, "atk", action.get("power", 1.0), 1.0)))
+	var per := int(round(Rules.expected_damage(attacker, target, Rules.action_stat(action), action.get("power", 1.0), 1.0)))
 	var tip := "About %d damage per hit%s. " % [per, " x%d" % hits if hits > 1 else ""]
-	tip += "Block is great vs many small hits." if hits > 1 else ("Dodge is great vs one big hit." if action.get("heavy", false) else "")
-	_menu_desc.text = tip
+	if hits > 1:
+		tip += "Many hits: blocking beats dodging (a dodge only stops the first). "
+	elif force == "heavy":
+		tip += "Heavy: easy to dodge. "
+	elif force == "light":
+		tip += "Light and quick: hard to dodge. "
+	_menu_desc.text = tip + "You have %d seconds to decide." % int(Data.DEFENSE_CHOICE_TIME)
 	var buttons := []
-	for i in Data.DEFENSE_ORDER.size():
-		var key: String = Data.DEFENSE_ORDER[i]
+	for i in options.size():
+		var key: String = options[i]
 		var d: Dictionary = Data.DEFENSES[key]
 		var desc: String = d.desc
-		if key == "block":
-			desc += " (Your DEF %d: blocks %d per hit, %d on Perfect.)" % [round(Rules.stat(target, "def")),
-				round(Rules.stat(target, "def") * d.reduce[1]), round(Rules.stat(target, "def") * d.reduce[2])]
+		if d.has("reduce"):
+			var res := Rules.stat(target, d.res)
+			var eff := 1.0 if not d.has("vs") or d.vs == dtype else 0.5
+			desc += " (Your %s %d: negates %d per hit, %d on Perfect, vs this %s attack.)" % [
+				Data.STAT_NAMES[d.res], round(res), round(res * d.reduce[1] * eff), round(res * d.reduce[2] * eff), dtype]
 		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), false, tip + "\n" + desc, "i_" + key)
-		b.custom_minimum_size = Vector2(82, 18)
+		b.custom_minimum_size = Vector2(108, 18)
 		buttons.append(b)
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.visible = true
-	buttons[2 if hits > 1 else 0].grab_focus.call_deferred()
+	buttons[1 if hits > 1 else 0].grab_focus.call_deferred()
 
 	var picker := _DefensePicker.new()
 	picker.ui = self
 	picker.bar = _menu_timer
+	picker.options = options
 	add_child(picker)
 	if Net.autoplay:
-		var auto_pick: String = Data.DEFENSE_ORDER.pick_random()
+		var auto_pick: String = options.pick_random()
 		get_tree().create_timer(0.4).timeout.connect(func(): _choice_made.emit(auto_pick))
 
 	var choice: String = await _choice_made
@@ -691,14 +806,31 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_set_waiting("%s: %s!" % [target.name, Data.DEFENSES[choice].name if choice != "none" else "Brace"])
 	var results: Array = []
 	if choice != "none":
+		var hero_v: UnitView = _views.get(uid)
+		var foe_v: UnitView = _views.get(attacker.uid)
+		if hero_v:
+			hero_v.set_pose(choice)
 		var q: Control = RhythmQTE.new()
-		q.configure(choice, intent.beats, action.get("heavy", false))
-		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - %s %s!" % [target.name, Data.DEFENSES[choice].name, action.name])
+		q.configure(choice, intent.beats, force, Rules.stat(target, "def"))
+		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - %s vs %s!" % [target.name, Data.DEFENSES[choice].name, action.name])
 		q.position = Vector2(4.0, PANEL_Y + 1.0)
+		# The attacker swings on every beat and the hero reacts to every judged note.
+		q.beat.connect(func(_i):
+			if is_instance_valid(foe_v):
+				foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
+		q.judged.connect(func(_i, quality):
+			if is_instance_valid(hero_v):
+				hero_v.react(choice, quality)
+				if quality > 0 and choice in ["parry", "block", "shield_wall"]:
+					_fx.burst(hero_v.center() + Vector2(hero_v.face_dir() * 14.0, 0), Color.WHITE, 6, 50.0, 0.25)
+				elif quality > 0 and choice == "ward":
+					_fx.ring(hero_v.center(), Color("b267d6")))
 		_overlay_layer.add_child(q)
 		await q.finished
 		results = q.results
 		q.queue_free()
+		if is_instance_valid(hero_v):
+			hero_v.clear_pose()
 	defense_chosen.emit({"serial": intent.serial, "uid": uid, "defense": choice, "results": results})
 	_set_waiting("Bracing...")
 
@@ -707,6 +839,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 class _DefensePicker extends Node:
 	var ui: Node
 	var bar: ProgressBar
+	var options: Array = []
 	var _left := Data.DEFENSE_CHOICE_TIME
 	var _done := false
 
@@ -723,10 +856,10 @@ class _DefensePicker extends Node:
 		if _done or not (event is InputEventKey) or not event.pressed or event.echo:
 			return
 		var idx: int = [KEY_1, KEY_2, KEY_3, KEY_4].find(event.keycode)
-		if idx >= 0:
+		if idx >= 0 and idx < options.size():
 			_done = true
 			get_viewport().set_input_as_handled()
-			ui._choice_made.emit(Data.DEFENSE_ORDER[idx])
+			ui._choice_made.emit(options[idx])
 
 	func _exit_tree() -> void:
 		_done = true
@@ -753,7 +886,7 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	if not r.gear.is_empty():
 		box.add_child(Art.label("Gear drop - pick one (or skip):", 8, Color("b0a8e0")))
 		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": "%s (%s)\n%s" % [
-			Data.EQUIPMENT[id].name, Data.EQUIPMENT[id].slot, Data.EQUIPMENT[id].desc]}), func(id): choice.gear = id, true))
+			Data.EQUIPMENT[id].name, Data.EQUIPMENT[id].slot, Data.equip_desc(id)]}), func(id): choice.gear = id, true, Vector2(200, 40)))
 	if r.cantrip != "":
 		var a := Data.ability(r.cantrip)
 		var full: bool = h.cantrips.size() >= Data.MAX_CANTRIPS
@@ -936,8 +1069,8 @@ class FxLayer extends Control:
 	func ring(pos: Vector2, color: Color) -> void:
 		_rings.append({"p": pos, "t": 0.0, "c": color})
 
-	func slash(pos: Vector2) -> void:
-		_slashes.append({"p": pos, "t": 0.0})
+	func slash(pos: Vector2, variant := 0) -> void:
+		_slashes.append({"p": pos, "t": 0.0, "flip": variant % 2 == 1})
 
 	func projectile(a: Vector2, b: Vector2, color: Color, dur: float, kind: String) -> void:
 		_shots.append({"a": a, "b": b, "t": 0.0, "dur": dur, "c": color, "kind": kind})
@@ -978,8 +1111,11 @@ class FxLayer extends Control:
 		for s in _slashes:
 			var k: float = s.t / 0.25
 			var c := Color(1, 1, 1, 1.0 - k)
-			draw_arc(s.p, 16.0, -2.4 + k * 1.2, -0.6 + k * 1.2, 10, c, 3.0)
-			draw_arc(s.p + Vector2(3, 3), 12.0, -2.4 + k * 1.2, -0.6 + k * 1.2, 10, Color(1, 0.9, 0.6, 1.0 - k), 1.5)
+			var a0 := -2.4 + k * 1.2
+			if s.flip:
+				a0 = 0.6 - k * 1.2
+			draw_arc(s.p, 16.0, a0, a0 + 1.8, 10, c, 3.0)
+			draw_arc(s.p + Vector2(3, 3), 12.0, a0, a0 + 1.8, 10, Color(1, 0.9, 0.6, 1.0 - k), 1.5)
 		for r in _rings:
 			var k: float = r.t / 0.4
 			var c: Color = r.c
@@ -1023,6 +1159,9 @@ class UnitView extends Control:
 	var _phase := randf() * TAU
 	var _dead := false
 	var _busy := false  # lunging etc.
+	var pose := ""
+	var _pose_color := Color.WHITE
+	var _pose_icon: TextureRect
 
 	func build(c: Dictionary, tex: Texture2D, px: int) -> void:
 		uid = c.uid
@@ -1063,16 +1202,22 @@ class UnitView extends Control:
 		_status_row.add_theme_constant_override("separation", 1)
 		_status_row.position = Vector2(0, -10)
 		_status_row.size = Vector2(84, 9)
+		if c.team == "enemy":
+			# Enemies share the line above the sprite: intent on the left, statuses on the right.
+			_status_row.position = Vector2(36, -10)
+			_status_row.size = Vector2(48, 9)
+			_status_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 		add_child(_status_row)
 		if c.team == "enemy":
 			_intent_box = HBoxContainer.new()
 			_intent_box.alignment = BoxContainer.ALIGNMENT_CENTER
 			_intent_box.add_theme_constant_override("separation", 2)
-			_intent_box.position = Vector2(0, -28)
-			_intent_box.size = Vector2(84, 16)
+			_intent_box.position = Vector2(0, -13)
+			_intent_box.size = Vector2(36, 12)
+			_intent_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 			add_child(_intent_box)
 			_intent_icon = TextureRect.new()
-			_intent_icon.custom_minimum_size = Vector2(16, 16)
+			_intent_icon.custom_minimum_size = Vector2(12, 12)
 			_intent_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_intent_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_intent_icon.mouse_filter = MOUSE_FILTER_STOP
@@ -1139,13 +1284,87 @@ class UnitView extends Control:
 		_sprite.modulate = Color.WHITE if c.alive else Color(0.35, 0.35, 0.45, 0.6)
 		threatened = false
 
+	## +1 = facing right (enemies), -1 = facing left (heroes).
+	func face_dir() -> float:
+		return -1.0 if position.x > 320.0 else 1.0
+
+	# ---- poses while a QTE is being played
+	func set_pose(p: String, icon: Texture2D = null, color := Color.WHITE) -> void:
+		clear_pose()
+		pose = p
+		_pose_color = color
+		var base := (84 - _px) / 2.0
+		match p:
+			"ready":
+				create_tween().tween_property(_sprite, "position:x", base + face_dir() * 4.0, 0.15)
+				_sprite.rotation = face_dir() * 0.08
+			"dodge", "combat_roll":
+				_sprite.scale = Vector2(1.08, 0.9)
+		var tex: Texture2D = icon
+		if tex == null:
+			tex = {"block": Art.sprite("i_block"), "shield_wall": Art.sprite("i_shield_wall"),
+				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry")}.get(p, null)
+		if tex:
+			_pose_icon = TextureRect.new()
+			_pose_icon.texture = tex
+			_pose_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_pose_icon.size = Vector2(16, 16)
+			_pose_icon.mouse_filter = MOUSE_FILTER_IGNORE
+			if p == "item":
+				_pose_icon.position = Vector2(34, -20)
+			else:
+				_pose_icon.position = Vector2(34 + face_dir() * 22.0, _px * 0.35)
+			add_child(_pose_icon)
+		queue_redraw()
+
+	func clear_pose() -> void:
+		pose = ""
+		_sprite.rotation = 0.0 if not _dead else _sprite.rotation
+		_sprite.scale = Vector2.ONE
+		create_tween().tween_property(_sprite, "position:x", (84 - _px) / 2.0, 0.1)
+		if is_instance_valid(_pose_icon):
+			_pose_icon.queue_free()
+		_pose_icon = null
+		queue_redraw()
+
+	## React to one judged defense note.
+	func react(defense: String, q: int) -> void:
+		var base := (84 - _px) / 2.0
+		if q == 0:
+			hit_flash()
+			return
+		match defense:
+			"dodge", "combat_roll":
+				# Hop back out of the way (a roll spins too).
+				var tw := create_tween()
+				tw.tween_property(_sprite, "position:x", base - face_dir() * 18.0, 0.1).set_trans(Tween.TRANS_QUAD)
+				tw.parallel().tween_property(_sprite, "position:y", -8.0, 0.1)
+				if defense == "combat_roll":
+					tw.parallel().tween_property(_sprite, "rotation", -face_dir() * TAU, 0.2)
+				tw.tween_property(_sprite, "position:x", base, 0.18)
+				tw.parallel().tween_property(_sprite, "position:y", 0.0, 0.18)
+				tw.tween_callback(func(): _sprite.rotation = 0.0)
+			"block", "shield_wall", "parry", "counter":
+				var tw := create_tween()
+				tw.tween_property(_sprite, "position:x", base - face_dir() * 4.0, 0.05)
+				tw.tween_property(_sprite, "position:x", base, 0.1)
+				if is_instance_valid(_pose_icon):
+					_pose_icon.modulate = Color(3, 3, 2)
+					create_tween().tween_property(_pose_icon, "modulate", Color.WHITE, 0.25)
+			"ward":
+				_pose_color = Color(2, 1.5, 2.5)
+				create_tween().tween_property(self, "_pose_color", Color.WHITE, 0.3)
+
 	# ---- animations
-	func lunge(dx: float) -> void:
+	func lunge(dx: float, heavy := false) -> void:
 		_busy = true
+		var out_t := 0.16 if heavy else 0.1
 		var tw := create_tween()
-		tw.tween_property(_sprite, "position:x", _sprite.position.x + dx, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_sprite, "position:x", (84 - _px) / 2.0, 0.16).set_trans(Tween.TRANS_QUAD)
-		await get_tree().create_timer(0.12).timeout
+		if heavy:
+			tw.tween_property(_sprite, "position:x", _sprite.position.x - dx * 0.25, 0.12)  # wind back
+		tw.tween_property(_sprite, "position:x", _sprite.position.x + dx, out_t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_sprite, "position:x", (84 - _px) / 2.0, 0.14).set_trans(Tween.TRANS_QUAD)
+		await get_tree().create_timer(out_t + (0.12 if heavy else 0.0)).timeout
 		_busy = false
 
 	func windup() -> void:
@@ -1195,13 +1414,38 @@ class UnitView extends Control:
 		if not _dead and not _busy:
 			# Idle breathing bob.
 			_sprite.position.y = sin(_t * 2.6 + _phase) * 1.2
-		if targetable or active:
+		if targetable or active or pose != "":
 			queue_redraw()
+		if is_instance_valid(_pose_icon) and pose == "item":
+			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
 
 	func _draw() -> void:
+		var feet := Vector2(42, _px - 2)
+		match pose:
+			"cast":
+				# Rotating magic circle under the feet with orbiting sparks.
+				draw_set_transform(feet, 0.0, Vector2(1.0, 0.35))
+				draw_arc(Vector2.ZERO, 22.0, _t * 2.0, _t * 2.0 + TAU * 0.8, 24, _pose_color, 2.0)
+				draw_arc(Vector2.ZERO, 15.0, -_t * 3.0, -_t * 3.0 + TAU * 0.6, 18, _pose_color.lightened(0.4), 1.0)
+				draw_set_transform(Vector2.ZERO)
+				for i in 4:
+					var a := _t * 3.0 + i * TAU / 4.0
+					draw_rect(Rect2(feet + Vector2(cos(a) * 20.0, -_px * 0.5 + sin(a) * 8.0), Vector2(2, 2)), _pose_color)
+			"cantrip":
+				for i in 6:
+					var a := _t * 1.5 + i * TAU / 6.0
+					var tw := 0.5 + 0.5 * sin(_t * 8.0 + i)
+					var c := _pose_color
+					c.a = tw
+					draw_rect(Rect2(Vector2(42, _px * 0.45) + Vector2(cos(a) * 26.0, sin(a) * 20.0), Vector2(2, 2)), c)
+			"ward":
+				var c := Color("b267d6") * _pose_color
+				c.a = 0.35 + 0.15 * sin(_t * 6.0)
+				draw_circle(Vector2(42, _px * 0.5), _px * 0.62, c)
+				draw_arc(Vector2(42, _px * 0.5), _px * 0.62, 0, TAU, 32, Color("e0c0ff"), 1.0)
 		if active:
 			var x := size.x / 2.0
-			var y := -38.0 + sin(_t * 6.0) * 2.0 if _intent_box else -18.0 + sin(_t * 6.0) * 2.0
+			var y := -20.0 + sin(_t * 6.0) * 2.0
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y), Vector2(x + 5, y), Vector2(x, y + 6)]), Color("f1c40f"))
 		if targetable:
 			var a := 0.5 + 0.5 * sin(_t * 8.0)

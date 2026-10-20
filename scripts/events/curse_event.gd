@@ -63,8 +63,8 @@ func _accept(h: Dictionary, curse: String) -> void:
 		Run.add_curse(h.id, curse)
 	if ev.has("gift_gold"):
 		h.gold += ev.gift_gold
-	if ev.has("gift_item"):
-		h.items.append(ev.gift_item)
+	if ev.has("gift_item") and not Run.give_item(h, ev.gift_item):
+		h.gold += Data.sell_price(ev.gift_item)  # full bag: take the value instead
 	if curse != "":
 		state.outcome = "%s accepts %s (%s) and receives %s." % [h.name, Data.CURSES[curse].name, Data.CURSES[curse].desc, _gift_text(ev)]
 	else:

@@ -26,6 +26,7 @@ const CLASS_HAND := {"warrior": Vector2i(12, 7), "hunter": Vector2i(12, 8), "mag
 const WEAPON_GRIPS := {
 	"w_iron_sword": Vector2i(1, 7), "w_rusty_sword": Vector2i(1, 7), "w_apprentice_staff": Vector2i(1, 4),
 	"w_oak_staff": Vector2i(1, 4), "w_short_bow": Vector2i(2, 4), "w_hunting_bow": Vector2i(2, 4), "w_dagger": Vector2i(1, 1),
+	"w_bone_knife": Vector2i(1, 1), "w_war_axe": Vector2i(1, 7),
 }
 const CLASS_TORSO := {
 	"warrior": {"rows": [6, 10], "light": ["r"], "dark": ["R"]},
@@ -116,6 +117,35 @@ const SPRITES := {
 	"w_short_bow": ["nk..", "wnk.", "w.nk", "w.nk", "w.nk", "w.nk", "w.nk", "wnk.", "nk.."],
 	"w_hunting_bow": ["Nk..", "wNk.", "w.Nk", "w.Nk", "w.yk", "w.Nk", "w.Nk", "wNk.", "Nk.."],
 	"w_dagger": [".n.", "kyk", "kgk", "kgk", "kwk", ".k."],
+	"w_bone_knife": [".N.", "kyk", "kwk", "kwk", "kwk", ".k."],
+	"w_war_axe": ["kkk.", "kggk", "kgnk", "kkn.", ".n..", ".n..", ".n..", ".n..", ".N.."],
+	# ---- ability icons (by animation type)
+	"a_slash": ["......w.", ".....ww.", "....ww..", "...ww...", "..ww....", ".ww.....", "ww......", "w......."],
+	"a_smash": [".nnnnnn.", ".nNNNNn.", ".nnnnnn.", "...nn...", "...nn...", "...nn...", "...NN...", "........"],
+	"a_arrow": ["......ww", ".....nww", "....n.w.", "...n....", "..n.....", ".n......", "cc......", "c......."],
+	"a_magic": ["..pppp..", ".pwpppp.", "pwppppPp", "pppppPPp", "ppppPPPp", "pppPPPPp", ".pPPPPp.", "..pppp.."],
+	"a_fire": ["...y....", "..yy....", "..yOy.y.", ".yOOyyy.", ".yOrOOy.", "yOrrrOy.", "yOrrrOy.", ".yOOOy.."],
+	"a_frost": ["...c....", ".c.c.c..", "..ccc...", "ccwwwcc.", "..ccc...", ".c.c.c..", "...c....", "........"],
+	"a_poison": ["...e....", "..eee...", ".eeeee..", ".elele..", ".eeeee..", "..eee...", "........", "........"],
+	# ---- item icons
+	"it_health_potion": ["...nn...", "..kggk..", "..kggk..", ".krrrrk.", "krwrrrrk", "krrrrrRk", ".kRRRRk.", "..kkkk.."],
+	"it_elixir": ["...nn...", "..kggk..", "..kggk..", ".keeeek.", "kewlleek", "keeeeeEk", ".kEEEEk.", "..kkkk.."],
+	"it_smelling_salts": ["...kk...", "..kggk..", "...bb...", "..kbbk..", "..kuuk..", "..kbbk..", "..kbbk..", "...kk..."],
+	"it_throwing_knife": ["......kw", ".....kwk", "....kwk.", "...kwk..", "..kwk...", ".nyk....", "nnk.....", "n......."],
+	"it_bomb": [".....y..", "....nO..", "...kk...", "..kkkk..", ".kkgkkk.", ".kgkkkk.", ".kkkkkk.", "..kkkk.."],
+	# ---- gear icons (weapons use their held sprite)
+	"g_armor": [".kk..kk.", "knnkknnk", "knnnnnnk", ".knnnnk.", ".knnnnk.", ".knnnnk.", ".kNNNNk.", "..kkkk.."],
+	"g_lucky_charm": [".ee.ee..", "eeeeeee.", ".eeeee..", "eeeeeee.", ".ee.ee..", "...n....", "...n....", "........"],
+	"g_sp_amulet": ["y......y", ".y....y.", "..y..y..", "...yy...", "..kbbk..", ".kbubbk.", "..kbbk..", "...kk..."],
+	"g_giants_belt": ["........", "........", "nnnnnnnn", "NNkyykNN", "NNkykkNN", "nnnnnnnn", "........", "........"],
+	"g_focus_ring": ["...pp...", "..pwwp..", "..yppy..", ".y....y.", ".y....y.", ".y....y.", "..yyyy..", "........"],
+	# ---- class defenses and new statuses
+	"i_shield_wall": ["gggggggg", "gwnnnnng", "gnnyynng", "gnyyyyng", "gnnyynng", ".gnnnng.", "..gnng..", "...gg..."],
+	"i_ward": ["..pppp..", ".pwc..p.", "pwc...cp", "pc....cp", "p.....cp", "p....ccp", ".pccccp.", "..pppp.."],
+	"i_combat_roll": ["..eeee..", ".e....e.", "e..ee..e", "e.e..e.e", "e.e.ee.e", "e..e...e", ".e....e.", "..eeee.."],
+	"s_rage": ["r.r..r.r", ".rrrrrr.", "rrwrrwrr", "rrrrrrrr", "rrkkkkrr", ".rrrrrr.", "..r..r..", "........"],
+	"s_haste": ["y...y...", ".y...y..", "..y...y.", "...y...y", "..y...y.", ".y...y..", "y...y...", "........"],
+	"s_slow": ["cccccc..", ".cwwc...", "..cc....", "..cc....", ".c..c...", "cwwwwc..", "cccccc..", "........"],
 	# ---- 8x8 UI icons
 	"i_hp": ["........", ".rr.rr..", "rwrrrrr.", "rrrrrrr.", ".rrrrr..", "..rrr...", "...r....", "........"],
 	"i_sp": ["...b....", "...b....", "..bub...", "..bub...", ".bbubb..", ".bbbbb..", "..bbb...", "........"],
@@ -441,6 +471,10 @@ const SPRITES := {
 # Sprites that reuse another map with a palette swap.
 const VARIANTS := {
 	"goblin_brute": {"base": "goblin", "swap": {"e": "E", "y": "r", "n": "R", "N": "k", "g": "n"}},
+	"g_leather_vest": {"base": "g_armor", "swap": {}},
+	"g_chainmail": {"base": "g_armor", "swap": {"n": "g", "N": "G"}},
+	"g_mage_robe": {"base": "g_armor", "swap": {"n": "b", "N": "B"}},
+	"g_warding_charm": {"base": "g_sp_amulet", "swap": {"b": "p", "u": "w"}},
 }
 
 var _cache := {}
@@ -516,7 +550,8 @@ func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 					ch = armor.dark
 			if PALETTE.has(ch):
 				img.set_pixel(x, y, PALETTE[ch])
-	var w_sprite: String = Data.EQUIPMENT.get(weapon_id, {}).get("look", CLASS_WEAPON.get(cls, ""))
+	# No gear given at all (menus): show the class's starting weapon. An empty slot: bare hands.
+	var w_sprite: String = CLASS_WEAPON.get(cls, "") if not gear.has("weapon") else Data.EQUIPMENT.get(weapon_id, {}).get("look", "")
 	if SPRITES.has(w_sprite):
 		var hand: Vector2i = CLASS_HAND.get(cls, Vector2i(12, 8))
 		var origin: Vector2i = hand - WEAPON_GRIPS.get(w_sprite, Vector2i.ZERO)
@@ -534,6 +569,31 @@ func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 
 func icon(id: String) -> Texture2D:
 	return sprite("i_" + id)
+
+
+const FX_ICONS := {"slash": "a_slash", "smash": "a_smash", "arrow": "a_arrow", "magic": "a_magic", "fire": "a_fire",
+	"frost": "a_frost", "poison": "a_poison", "heal": "s_regen", "buff": "t_buff", "shield": "t_defend",
+	"smoke": "s_evade", "sp": "i_sp", "debuff": "t_debuff"}
+
+
+## Icon for a bag entry: a consumable item or a piece of gear.
+func item_icon(id: String) -> Texture2D:
+	if Data.EQUIPMENT.has(id):
+		var e: Dictionary = Data.EQUIPMENT[id]
+		if e.slot == "weapon":
+			return sprite(e.look)
+		return sprite("g_" + id)
+	if SPRITES.has("it_" + id):
+		return sprite("it_" + id)
+	return sprite("i_item")
+
+
+## Icon for a skill, cantrip or item.
+func ability_icon(id: String) -> Texture2D:
+	var a: Dictionary = Data.ability(id)
+	if a.get("kind", "") == "item":
+		return item_icon(id)
+	return sprite(FX_ICONS.get(a.get("fx", ""), "i_skill"))
 
 
 ## Procedural dungeon backdrop at half resolution (shown at 2x).

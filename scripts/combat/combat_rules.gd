@@ -1,9 +1,13 @@
 extends RefCounted
-## Pure combat math, run only on the host (the describe_* helpers also run on clients).
-## Mutates combatant dictionaries in `state` and appends UI events:
-## {"type": "act"|"damage"|"heal"|"sp"|"log"|"down"|"revive"|"status"|"guard"|"pause"|"summon", ...}
+## Pure combat math, run only on the host (the describe_* and turn order helpers also run on
+## clients). Mutates combatant dictionaries in `state` and appends UI events:
+## {"type": "act"|"strike"|"damage"|"heal"|"sp"|"log"|"down"|"revive"|"status"|"guard"|"pause"|"summon", ...}
+##
+## Damage: physical = ATK x power, minus half the target's PRES; magic = MATK x power, minus half
+## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
+## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
 
-const STATUS_ORDER := ["atk_up", "def_up", "shield", "evade", "weak", "vuln", "poison", "stun"]
+const STATUS_ORDER := ["atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "weak", "vuln", "poison", "stun"]
 const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit attack", "aoe": "Attack all heroes",
 	"debuff": "Debuff", "buff": "Buff", "summon": "Summon", "defend": "Defend"}
 
@@ -19,23 +23,40 @@ static func team(state: Dictionary, team_name: String, alive_only := true) -> Ar
 	return state.combatants.filter(func(c): return c.team == team_name and (c.alive or not alive_only))
 
 
+## A stat with statuses applied.
 static func stat(c: Dictionary, key: String) -> float:
 	var v: float = c.get(key, 0)
 	var st: Dictionary = c.get("status", {})
-	if (key == "atk" or key == "mag") and st.has("atk_up"):
-		v *= 1.0 + st.atk_up.amount
-	if key == "def" and st.has("def_up"):
+	if key == "atk" or key == "matk":
+		if st.has("atk_up"):
+			v *= 1.0 + st.atk_up.amount
+		if key == "atk" and st.has("rage"):
+			v *= 1.0 + st.rage.amount
+	if (key == "pres" or key == "mres") and st.has("def_up"):
 		v *= 1.0 + st.def_up.amount
+	if key == "spd":
+		if st.has("haste"):
+			v *= 1.0 + st.haste.amount
+		if st.has("slow"):
+			v *= 1.0 - st.slow.amount
 	return v
 
 
+static func dtype_of_stat(stat_key: String) -> String:
+	return "magic" if stat_key == "matk" else "physical"
+
+
+static func res_key(dtype: String) -> String:
+	return "mres" if dtype == "magic" else "pres"
+
+
 ## Damage before randomness: attacker stat x power x mult, Weakened/Vulnerable applied,
-## minus half the defender's DEF (at least 1).
+## minus half the defender's matching resistance (at least 1).
 static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key: String, power: float, mult: float) -> float:
 	var raw := stat(attacker, stat_key) * power * mult
 	if attacker.get("status", {}).has("weak"):
 		raw *= 1.0 - attacker.status.weak.amount
-	var dmg := maxf(1.0, raw - stat(defender, "def") * 0.5)
+	var dmg := maxf(1.0, raw - stat(defender, res_key(dtype_of_stat(stat_key))) * 0.5)
 	if defender.get("status", {}).has("vuln"):
 		dmg *= 1.0 + defender.status.vuln.amount
 	return dmg
@@ -72,6 +93,16 @@ static func apply_damage(target: Dictionary, amount: int, events: Array) -> void
 		log_event(events, "%s falls!" % target.name)
 
 
+## Evade negates exactly one hit (the first hit of a multi-hit attack). Returns true if it did.
+static func try_evade(target: Dictionary, events: Array) -> bool:
+	if not target.status.has("evade"):
+		return false
+	target.status.erase("evade")
+	events.append({"type": "guard", "uid": target.uid, "text": "EVADE"})
+	log_event(events, "%s evades the hit!" % target.name)
+	return true
+
+
 static func heal(target: Dictionary, amount: int, events: Array) -> void:
 	if not target.alive:
 		return
@@ -90,7 +121,7 @@ static func restore_sp(target: Dictionary, amount: int, events: Array) -> void:
 
 static func effect_turns(eff: Dictionary, quality: int) -> int:
 	var turns: int = eff.get("turns", 1)
-	if quality == 2 and eff.type in ["atk_up", "def_up", "vuln", "poison", "weak"]:
+	if quality == 2 and eff.type in ["atk_up", "def_up", "vuln", "poison", "weak", "slow", "haste"]:
 		turns += 1
 	return turns
 
@@ -105,9 +136,27 @@ static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> 
 static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, quality: int, events: Array) -> void:
 	if not target.alive:
 		return
-	target.status[eff.type] = {"turns": effect_turns(eff, quality), "amount": effect_amount(eff, source, quality)}
+	var amount := effect_amount(eff, source, quality)
+	var info: Dictionary = Data.STATUSES.get(eff.type, {})
+	if info.get("stack", false) and target.status.has(eff.type):
+		amount += target.status[eff.type].amount
+	target.status[eff.type] = {"turns": effect_turns(eff, quality), "amount": amount}
 	events.append({"type": "status", "uid": target.uid, "status": eff.type})
-	log_event(events, "%s is %s." % [target.name, Data.STATUSES.get(eff.type, {}).get("name", eff.type).to_lower()])
+	var name: String = info.get("name", eff.type)
+	if info.get("stack", false):
+		log_event(events, "%s's %s grows (+%d%%)." % [target.name, name.to_lower(), round(amount * 100)])
+	else:
+		log_event(events, "%s is %s." % [target.name, name.to_lower()])
+
+
+## A monster's passive traits reacting to being hit.
+static func on_struck(target: Dictionary, attacker: Dictionary, dtype: String, events: Array) -> void:
+	if target.team != "enemy" or not attacker.alive:
+		return
+	for pas in Data.MONSTERS.get(target.kind, {}).get("passives", []):
+		if pas.trigger == "struck_" + dtype:
+			log_event(events, "%s's %s!" % [target.name, pas.name])
+			add_status(attacker if pas.target == "attacker" else target, pas.effect, target, 1, events)
 
 
 ## Start of a combatant's own turn. Returns false if they lose the turn (stunned or died).
@@ -122,12 +171,49 @@ static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 		log_event(events, "%s is stunned!" % c.name)
 		can_act = false
 	for key in c.status.keys():
-		if key == "shield" or key == "evade":
-			continue
+		if c.status[key].turns >= 90:
+			continue  # lasts until used up (shield, evade) or for the whole fight (rage)
 		c.status[key].turns -= 1
 		if c.status[key].turns <= 0:
 			c.status.erase(key)
 	return can_act
+
+
+# ================================================================ turn order
+
+static func _by_speed(a: Dictionary, b: Dictionary) -> bool:
+	var sa := stat(a, "spd")
+	var sb := stat(b, "spd")
+	if sa != sb:
+		return sa > sb
+	return a.uid < b.uid
+
+
+## Who acts next this round: the fastest living combatant who hasn't acted yet ({} = round over).
+static func next_actor(state: Dictionary) -> Dictionary:
+	var acted: Array = state.get("acted", [])
+	var pending: Array = state.combatants.filter(func(c): return c.alive and not acted.has(c.uid))
+	if pending.is_empty():
+		return {}
+	pending.sort_custom(_by_speed)
+	return pending[0]
+
+
+## Predicted turn order for the UI: [{"uid", "round"}], the rest of this round, then the next.
+static func turn_order(state: Dictionary, rounds := 2) -> Array:
+	var acted: Array = state.get("acted", [])
+	var alive: Array = state.combatants.filter(func(c): return c.alive)
+	alive.sort_custom(_by_speed)
+	var out: Array = []
+	var active: int = state.get("active", -1)
+	var r: int = state.get("round", 1)
+	for c in alive:
+		if c.uid == active or not acted.has(c.uid):
+			out.append({"uid": c.uid, "round": r})
+	for i in rounds - 1:
+		for c in alive:
+			out.append({"uid": c.uid, "round": r + 1 + i})
+	return out
 
 
 ## Which combatants an ability may target (by uid). Used by both host validation and UI.
@@ -202,22 +288,34 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			elif a.kind == "item":
 				actor.items.erase(id)
 			log_event(events, "%s uses %s (%s)." % [actor.name, a.name, qname])
-			events.append({"type": "act", "uid": actor.uid, "targets": targets, "fx": a.get("fx", "slash")})
+			var fx: String = a.get("fx", "slash")
+			var hits: int = a.get("hits", 1)
+			var damaging := a.has("power") or a.has("flat")
+			events.append({"type": "act", "uid": actor.uid, "targets": targets, "fx": fx, "hits": hits if damaging else 0})
 			var mult: float = Data.OFFENSE_MULT[q]
 			var dealt := 0
-			for tid in targets:
-				var t := find(state, tid)
-				for i in a.get("hits", 1):
-					if not t.alive:
-						break
-					if i > 0:
-						events.append({"type": "pause", "t": 0.14})
+			var dtype := dtype_of_stat(a.get("stat", "atk"))
+			for i in (hits if damaging else 1):
+				if i > 0:
+					events.append({"type": "pause", "t": 0.1})
+				if damaging:
+					# One strike animation per hit, hitting every target at once.
+					events.append({"type": "strike", "uid": actor.uid, "targets": targets, "fx": fx, "hit": i})
+				for tid in targets:
+					var t := find(state, tid)
+					if not t.alive or not damaging:
+						continue
+					if try_evade(t, events):
+						continue
 					var before: int = t.hp
 					if a.has("power"):
 						apply_damage(t, calc_damage(actor, t, a.stat, a.power, mult), events)
+						on_struck(t, actor, dtype, events)
 					if a.has("flat"):
 						apply_damage(t, int(round(a.flat * mult)), events)
 					dealt += before - t.hp
+			for tid in targets:
+				var t := find(state, tid)
 				if a.has("heal"):
 					heal(t, int(round(t.max_hp * a.heal * mult)), events)
 				if a.has("sp_restore"):
@@ -242,7 +340,7 @@ static func intent_kind(action: Dictionary) -> String:
 	if action.has("summon"):
 		return "summon"
 	if action.target == "self":
-		return "defend" if action.get("effects", []).any(func(e): return e.type == "shield") else "buff"
+		return "defend" if action.get("effects", []).any(func(e): return e.type in ["shield", "evade"]) else "buff"
 	if not action.has("power"):
 		return "debuff"
 	if action.target == "all":
@@ -262,6 +360,17 @@ static func action_beats(action: Dictionary) -> Array:
 	return out
 
 
+static func action_force(action: Dictionary) -> String:
+	if action.has("force"):
+		return action.force
+	return "light" if action.get("hits", 1) > 1 else "normal"
+
+
+## Attack stat a monster action uses.
+static func action_stat(action: Dictionary) -> String:
+	return "matk" if action.get("dtype", "physical") == "magic" else "atk"
+
+
 ## Pick a monster's next action and its targets (shown to everyone as its intent).
 static func roll_intent(state: Dictionary, monster: Dictionary) -> void:
 	var md: Dictionary = Data.MONSTERS[monster.kind]
@@ -271,7 +380,7 @@ static func roll_intent(state: Dictionary, monster: Dictionary) -> void:
 		action = Data.monster_action(monster.kind, md.pattern[i % md.pattern.size()])
 		monster.pattern_i = i + 1
 	else:
-		var room := team(state, "enemy").size() < Data.MAX_ENEMIES
+		var room: bool = team(state, "enemy").size() < Data.MAX_ENEMIES and state.get("summons", 0) < Data.MAX_SUMMONS 			and not monster.get("summoned", false)
 		var actions: Array = md.actions.filter(func(a):
 			if a.has("summon"):
 				return room
@@ -312,49 +421,55 @@ static func live_targets(state: Dictionary, action: Dictionary, intent: Dictiona
 
 
 ## Resolve one monster attack against one hero, hit by hit, after their defense.
-## results: QTE quality for each hit (0 Miss, 1 Good, 2 Perfect). defense "none" = braced.
+## results: QTE quality for each note (0 Miss, 1 Good, 2 Perfect). defense "none" = braced.
+## Returns the number of Perfect notes.
 static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, action: Dictionary,
 		defense: String, results: Array, events: Array) -> int:
 	if not target.alive:
 		return 0
-	if target.status.has("evade"):
-		target.status.erase("evade")
-		log_event(events, "%s vanishes in smoke and evades %s!" % [target.name, action.name])
-		events.append({"type": "guard", "uid": target.uid, "text": "EVADE"})
-		return 0
 	var d: Dictionary = Data.DEFENSES.get(defense, {})
 	var hits: int = action.get("hits", 1)
-	var took := 0
+	var dtype: String = action.get("dtype", "physical")
+	var key := action_stat(action)
 	var counter_power := 0.0
 	var perfects := 0
 	var names: Array = []
+	var took := 0
+	var rolled := false
 	for i in hits:
 		if not target.alive:
 			break
 		if i > 0:
-			events.append({"type": "pause", "t": 0.16})
+			events.append({"type": "pause", "t": 0.14})
+		events.append({"type": "strike", "uid": attacker.uid, "targets": [target.uid], "fx": action.get("fx", "slash"), "hit": i,
+			"heavy": action_force(action) == "heavy"})
 		var q: int = clampi(int(results[i]) if i < results.size() else 0, 0, 2)
-		var base := calc_damage(attacker, target, "atk", action.get("power", 1.0), 1.0)
-		var dmg := base
-		var guard := ""
-		match defense:
-			"dodge":
-				if i == 0:
-					dmg = 0 if q > 0 else int(round(base * 1.25))
-					guard = "DODGE" if q > 0 else ""
-			"block":
-				dmg = maxi(0, base - int(round(stat(target, "def") * d.reduce[q])))
-				guard = "BLOCK" if q > 0 else ""
-			"parry":
-				dmg = int(round(base * d.mult[q]))
-				guard = "PARRY" if q == 2 else ""
-			"counter":
-				dmg = int(round(base * d.mult[q]))
-				counter_power += d.counter[q]
-		if defense != "none" and not (defense == "dodge" and i > 0):
+		var judged: bool = not d.is_empty() and not (d.get("first_only", false) and i > 0)
+		if judged:
 			names.append(Data.QUALITY_NAMES[q])
 			if q == 2:
 				perfects += 1
+		if try_evade(target, events):
+			continue
+		var base := calc_damage(attacker, target, key, action.get("power", 1.0), 1.0)
+		var dmg := base
+		var guard := ""
+		if d.get("first_only", false):
+			if i == 0:
+				dmg = 0 if q > 0 else int(round(base * d.miss_mult))
+				guard = "ROLL" if (q > 0 and defense == "combat_roll") else ("DODGE" if q > 0 else "")
+				rolled = q > 0
+		elif d.has("reduce"):
+			var eff: float = d.reduce[q]
+			if d.has("vs") and d.vs != dtype:
+				eff *= 0.5
+			dmg = maxi(0, base - int(round(stat(target, d.res) * eff)))
+			guard = {"block": "BLOCK", "shield_wall": "WALL", "ward": "WARD"}.get(defense, "") if q > 0 else ""
+		elif d.has("mult"):
+			dmg = int(round(base * d.mult[q]))
+			guard = "PARRY" if defense == "parry" and q == 2 else ""
+			if d.has("counter"):
+				counter_power += d.counter[q]
 		if guard != "":
 			events.append({"type": "guard", "uid": target.uid, "text": guard})
 		if dmg > 0:
@@ -364,17 +479,18 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if d.is_empty():
 		log_event(events, "%s braces for %s." % [target.name, action.name])
 	else:
-		log_event(events, "%s tries to %s: %s." % [target.name, d.name.to_lower(), ", ".join(names)])
+		log_event(events, "%s uses %s: %s." % [target.name, d.name, ", ".join(names)])
 	if took > 0:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
+	if rolled and d.has("on_success") and attacker.alive:
+		add_status(attacker, d.on_success, target, 1, events)
 	if defense == "parry" and perfects == hits and target.alive:
 		restore_sp(target, d.sp_on_perfect, events)
-	if defense == "counter" and counter_power > 0.0 and target.alive and attacker.alive:
-		var key := "atk" if target.atk >= target.mag else "mag"
+	if counter_power > 0.0 and target.alive and attacker.alive:
 		log_event(events, "%s counters!" % target.name)
-		events.append({"type": "act", "uid": target.uid, "targets": [attacker.uid], "fx": "slash"})
-		apply_damage(attacker, calc_damage(target, attacker, key, counter_power, 1.0), events)
+		events.append({"type": "strike", "uid": target.uid, "targets": [attacker.uid], "fx": "slash", "hit": 0})
+		apply_damage(attacker, calc_damage(target, attacker, "atk", counter_power, 1.0), events)
 	return perfects
 
 
@@ -392,12 +508,13 @@ static func roll_rewards(h: Dictionary, kind: String) -> Dictionary:
 		if not pool.is_empty():
 			r.cantrip = pool.pick_random()
 	if d.has("gear"):
-		var equipped: Array = h.equipment.values()
-		var eq_pool: Array = Data.EQUIPMENT.keys().filter(func(e): return not equipped.has(e))
+		var owned: Array = h.equipment.values() + h.bag
+		var eq_pool: Array = Data.LOOT_GEAR.filter(func(e): return not owned.has(e))
 		eq_pool.shuffle()
 		r.gear = eq_pool.slice(0, d.gear)
 	if kind == "boss":
-		var evolvable: Array = h.skills.filter(func(s): return Data.ability(s).has("evolves"))
+		var evolved: Dictionary = h.get("evolved", {})
+		var evolvable: Array = Run.base_skills(h).filter(func(s): return Data.ability(s).has("evolves") and not evolved.has(s))
 		if not evolvable.is_empty():
 			var skill: String = evolvable.pick_random()
 			r.evolve = {"skill": skill, "options": Data.ability(skill).evolves}
@@ -415,7 +532,7 @@ static func status_text(type: String, amount: float, turns: int) -> String:
 	var s: Dictionary = Data.STATUSES.get(type, {"name": type, "desc": ""})
 	var desc: String = s.desc.replace("{pct}", str(int(round(amount * 100)))).replace("{amt}", str(int(amount)))
 	var t := ""
-	if type not in ["shield", "evade"] and turns < 90:
+	if turns < 90:
 		t = " for %d turn%s" % [turns, "" if turns == 1 else "s"]
 	return "%s (%s)%s" % [s.name, desc.trim_suffix("."), t]
 
@@ -424,7 +541,7 @@ static func status_tooltip(type: String, st: Dictionary) -> String:
 	return status_text(type, st.get("amount", 0.0), st.get("turns", 1))
 
 
-## Full description of an ability with real numbers for this user (stats: atk, mag, max_hp, max_sp).
+## Full description of an ability with real numbers for this user (stats: atk, matk, max_hp, max_sp).
 static func describe_ability(id: String, user: Dictionary) -> String:
 	var a := Data.ability(id)
 	if a.is_empty():
@@ -435,13 +552,15 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 	if a.has("power"):
 		var base: float = user.get(a.stat, 0) * a.power
 		var hits: int = a.get("hits", 1)
+		var kind := "magic" if a.stat == "matk" else "physical"
+		var res := "MRES" if a.stat == "matk" else "PRES"
 		var amounts := "%d (Miss %d, Perfect %d)" % [round(base), round(base * 0.5), round(base * 1.5)]
 		if hits > 1:
-			lines.append("Hits %s %d times for %s each, minus half its DEF." % [who, hits, amounts])
+			lines.append("Hits %s %d times for %s %s damage each (%s x%s), minus half its %s." % [who, hits, amounts, kind, Data.STAT_NAMES[a.stat], str(a.power), res])
 		else:
-			lines.append("Deals %s damage to %s, minus half its DEF." % [amounts, who])
+			lines.append("Deals %s %s damage to %s (%s x%s), minus half its %s." % [amounts, kind, who, Data.STAT_NAMES[a.stat], str(a.power), res])
 	if a.has("flat"):
-		lines.append("Deals %d damage to %s (Miss %d, Perfect %d). Ignores DEF." % [a.flat, who, round(a.flat * 0.5), round(a.flat * 1.5)])
+		lines.append("Deals %d damage to %s (Miss %d, Perfect %d). Ignores resistance." % [a.flat, who, round(a.flat * 0.5), round(a.flat * 1.5)])
 	if a.has("heal"):
 		var hp_txt := ""
 		if a.target == "self" and user.has("max_hp"):
@@ -478,9 +597,10 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 		amount_txt = " (Miss %d, Perfect %d)" % [maxf(1.0, round(base * 0.5)), maxf(1.0, round(base * 1.5))]
 	var text := status_text(eff.type, amount, eff.get("turns", 1))
 	var bonus := ""
-	if eff.type in ["atk_up", "def_up", "vuln", "poison", "weak"] and eff.get("min_quality", 0) < 2:
+	if eff.type in ["atk_up", "def_up", "vuln", "poison", "weak", "slow", "haste"] and eff.get("min_quality", 0) < 2:
 		bonus = ", +1 turn on Perfect"
-	return "%s%s: %s%s%s." % [when, who.left(1).to_upper() + who.substr(1), text, amount_txt, bonus]
+	var target := who.left(1).to_upper() + who.substr(1) if when == "" else who
+	return "%s%s: %s%s%s." % [when, target, text, amount_txt, bonus]
 
 
 ## What a monster will do next, for its intent tooltip: {"kind", "value", "text"}.
@@ -495,24 +615,39 @@ static func describe_intent(state: Dictionary, m: Dictionary) -> Dictionary:
 	var targets: Array = intent.get("targets", []).map(func(uid): return find(state, uid)).filter(func(c): return not c.is_empty())
 	var names := ", ".join(targets.map(func(c): return c.name)) if action.target != "all" else "every hero"
 	if action.has("power"):
+		var key := action_stat(action)
+		var dtype: String = action.get("dtype", "physical")
 		var hits: int = action.get("hits", 1)
 		var per := []
 		for t in (targets if action.target != "all" else team(state, "party")):
-			per.append("%d to %s" % [round(expected_damage(m, t, "atk", action.power, 1.0)), t.name])
-		var raw := int(round(stat(m, "atk") * action.power * (1.0 - m.status.get("weak", {}).get("amount", 0.0))))
+			per.append("%d to %s" % [round(expected_damage(m, t, key, action.power, 1.0)), t.name])
+		var raw := int(round(stat(m, key) * action.power * (1.0 - m.status.get("weak", {}).get("amount", 0.0))))
 		value = "%d" % raw if hits == 1 else "%dx%d" % [raw, hits]
-		lines.append("%s %s: %d power per hit%s." % [
-			"Hits" if hits == 1 else "Hits %d times," % hits, names, raw,
+		lines.append("%s %s: %d %s power per hit%s." % [
+			"Hits" if hits == 1 else "Hits %d times," % hits, names, raw, dtype,
 			"" if hits == 1 else " (%d total)" % (raw * hits)])
-		lines.append("After DEF, about %s per hit." % ", ".join(per))
-		var beats: Array = action_beats(action)
-		lines.append("Rhythm: %d %snote%s%s." % [beats.size(), "big slow " if action.get("heavy", false) else "",
-			"" if beats.size() == 1 else "s", " - Block shines" if hits > 1 else (" - Dodge shines" if action.get("heavy", false) else "")])
+		lines.append("After %s, about %s per hit." % ["MRES" if dtype == "magic" else "PRES", ", ".join(per)])
+		var force := action_force(action)
+		var tip := ""
+		if hits > 1:
+			tip = " Block shines; only its first hit can be dodged."
+		elif force == "heavy":
+			tip = " Big and slow: easy to dodge."
+		elif force == "light":
+			tip = " Quick: hard to dodge."
+		if dtype == "magic":
+			tip += " Magic: Ward is strong, Shield Wall weak."
+		lines.append("Rhythm: %d %snote%s.%s" % [hits, "big slow " if force == "heavy" else ("quick " if force == "light" else ""),
+			"" if hits == 1 else "s", tip])
 	for eff in action.get("effects", []):
 		var amount := effect_amount(eff, m, 1)
 		var on := "itself" if action.target == "self" else names
-		var cond := " if the hit lands" if action.has("power") else ""
+		var cond := " if a hit lands" if action.has("power") else ""
 		lines.append("Applies %s to %s%s." % [status_text(eff.type, amount, eff.get("turns", 1)), on, cond])
+	for eff in action.get("self_effects", []):
+		lines.append("Then gains %s." % status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1)))
 	if action.has("summon"):
 		lines.append("Calls a %s into the fight." % Data.MONSTERS[action.summon].name)
+	for pas in Data.MONSTERS[m.kind].get("passives", []):
+		lines.append("Passive - %s: %s" % [pas.name, pas.desc])
 	return {"kind": kind, "value": value, "text": "\n".join(lines)}

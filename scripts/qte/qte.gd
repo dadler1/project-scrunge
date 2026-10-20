@@ -38,7 +38,7 @@ func _ready() -> void:
 
 
 func _autoplay() -> void:
-	await get_tree().create_timer(randf_range(0.3, 0.8)).timeout
+	await get_tree().create_timer(float(Net.args.get("auto_delay", randf_range(0.3, 0.8)))).timeout
 	if not done:
 		var roll := randf()
 		_finish(2 if roll < 0.3 else (1 if roll < 0.8 else 0))

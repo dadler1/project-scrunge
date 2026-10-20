@@ -1,14 +1,17 @@
 extends Node
-## Persistent state for the current run (hero HP, gold, gear, skills, items, cantrips, boons,
-## curses) and where the party is on the floor (which step, which doors are on offer).
-## Only the host mutates it; every change is pushed to all peers with _sync.
+## Persistent state for the current run (hero HP, gold, equipped gear, bag, cantrips,
+## evolved skills, boons, curses) and where the party is on the floor (which step, which
+## doors are on offer). Only the host mutates it; every change is pushed to all peers with
+## _sync. Players change their bags through request_bag(), which the host validates.
 
 signal changed
 
 var active := false
 var floor_num := 1
-## [{"id", "owner", "name", "class", "hp", "gold", "equipment": {slot: id}, "skills": [],
-##   "items": [], "cantrips": [], "boons": [], "curses": []}]
+## [{"id", "owner", "name", "class", "hp", "gold", "equipment": {slot: id},
+##   "bag": [Data.BAG_SIZE item/gear ids, "" = empty], "cantrips": [], "evolved": {skill: evolved},
+##   "boons": [], "curses": []}]
+## Skills aren't stored: two come from the class and two from the equipped weapon (skills()).
 var heroes: Array = []
 ## Rooms entered so far this floor (0 = at the floor entrance).
 var floor_step := 0
@@ -29,10 +32,13 @@ func host_start(roster: Array) -> void:
 		var h := {
 			"id": r.id, "owner": r.owner, "name": r.name, "class": r["class"],
 			"hp": 0, "gold": 0,
-			"equipment": {"weapon": "", "armor": "", "trinket": ""},
-			"skills": cls.skills.duplicate(), "items": cls.items.duplicate(), "cantrips": [],
-			"boons": [], "curses": [],
+			"equipment": {"weapon": cls.weapon, "armor": "", "trinket": ""},
+			"bag": [], "cantrips": [], "evolved": {}, "boons": [], "curses": [],
 		}
+		for i in Data.BAG_SIZE:
+			h.bag.append("")
+		for item in cls.items:
+			give_item(h, item)
 		h.hp = stats(h).hp
 		heroes.append(h)
 	if Net.args.has("seed"):
@@ -158,7 +164,8 @@ func modifiers(h: Dictionary) -> Array:
 	return out
 
 
-## Class base stats plus equipment, boons and curses.
+## Class base stats plus equipment, boons and curses, and the derived ATK:
+## weapon damage + POW x the weapon's speed factor (bare hands: POW x0.5).
 func stats(h: Dictionary) -> Dictionary:
 	var s: Dictionary = Data.CLASSES[h["class"]].stats.duplicate()
 	for slot in h.equipment:
@@ -175,9 +182,35 @@ func stats(h: Dictionary) -> Dictionary:
 		for k in m.get("stat_mult", {}):
 			s[k] = int(round(s.get(k, 0) * m.stat_mult[k]))
 	s.hp = maxi(1, s.hp)
-	s.def = maxi(0, s.def)
+	for k in ["def", "pres", "mres", "pow", "matk"]:
+		s[k] = maxi(0, s[k])
 	s.spd = maxi(1, s.spd)
+	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.get("weapon", ""), {})
+	if w.is_empty():
+		s.atk = int(round(s.pow * 0.5))
+	else:
+		s.atk = int(round(w.dmg + s.pow * Data.WEAPON_SPEEDS[w.speed]))
 	return s
+
+
+func weapon_type(h: Dictionary) -> String:
+	return Data.EQUIPMENT.get(h.equipment.get("weapon", ""), {}).get("type", "unarmed")
+
+
+## Unevolved skill ids: the class's two plus the weapon's two.
+func base_skills(h: Dictionary) -> Array:
+	var wt: Dictionary = Data.WEAPON_TYPES.get(weapon_type(h), Data.WEAPON_TYPES.unarmed)
+	return Data.CLASSES[h["class"]].skills + wt.skills
+
+
+## The skills a hero can use right now, with evolutions applied.
+func skills(h: Dictionary) -> Array:
+	return base_skills(h).map(func(sk): return h.get("evolved", {}).get(sk, sk))
+
+
+## Consumable items in the bag (combat's "Items" menu).
+func items(h: Dictionary) -> Array:
+	return h.bag.filter(func(id): return id != "" and not Data.is_gear(id))
 
 
 func meets(h: Dictionary, req: Dictionary) -> bool:
@@ -214,10 +247,115 @@ func _change_max_hp(h: Dictionary, change: Callable) -> void:
 	h.hp = clampi(h.hp + maxi(0, new_max - old_max), 1, new_max)
 
 
-func equip(hero_id: int, eq_id: String) -> void:
+## Put an item or piece of gear into the first free bag slot. Returns false if the bag is full.
+func give_item(h: Dictionary, id: String) -> bool:
+	var i: int = h.bag.find("")
+	if i < 0:
+		return false
+	h.bag[i] = id
+	return true
+
+
+## New gear (loot, shop): wear it if that slot is free, otherwise it goes in the bag. A full bag
+## sells it on the spot. Returns a short note for logs.
+func add_gear(hero_id: int, eq_id: String) -> String:
 	var h := hero(hero_id)
-	if not h.is_empty() and Data.EQUIPMENT.has(eq_id):
-		_change_max_hp(h, func(): h.equipment[Data.EQUIPMENT[eq_id].slot] = eq_id)
+	if h.is_empty() or not Data.EQUIPMENT.has(eq_id):
+		return ""
+	var slot: String = Data.EQUIPMENT[eq_id].slot
+	if h.equipment.get(slot, "") == "":
+		_change_max_hp(h, func(): h.equipment[slot] = eq_id)
+		return "equipped"
+	if give_item(h, eq_id):
+		return "in the bag"
+	h.gold += Data.sell_price(eq_id)
+	return "bag full, sold for %dg" % Data.sell_price(eq_id)
+
+
+## After a fight: keep only the consumables that weren't used.
+func set_items_after_combat(h: Dictionary, remaining: Array) -> void:
+	var left := remaining.duplicate()
+	for i in h.bag.size():
+		var id: String = h.bag[i]
+		if id == "" or Data.is_gear(id):
+			continue
+		if left.has(id):
+			left.erase(id)
+		else:
+			h.bag[i] = ""
+
+
+# ---------------------------------------------------------------- bag management (host)
+
+func bag_locked() -> bool:
+	return room in ["combat", "elite", "boss"]
+
+
+## Any peer: ask the host to change a bag.
+## p: {"action": "swap"|"equip"|"unequip"|"give"|"sell", "hero", "from", "to", "slot", "to_hero"}
+func request_bag(p: Dictionary) -> void:
+	if Net.is_host():
+		_h_bag(p)
+	else:
+		_h_bag.rpc_id(1, p)
+
+
+@rpc("any_peer", "reliable")
+func _h_bag(p: Dictionary) -> void:
+	if not Net.is_host() or bag_locked():
+		return
+	var h := hero(int(p.get("hero", -1)))
+	var sender := Net.sender_id()
+	if h.is_empty() or (h.owner != sender and Net.connected_peers().has(h.owner)):
+		return
+	var from := int(p.get("from", -1))
+	var valid_from: bool = from >= 0 and from < h.bag.size()
+	match p.get("action", ""):
+		"swap":
+			var to := int(p.get("to", -1))
+			if not valid_from or to < 0 or to >= h.bag.size():
+				return
+			var t: String = h.bag[to]
+			h.bag[to] = h.bag[from]
+			h.bag[from] = t
+		"equip":
+			if not valid_from or not Data.is_gear(h.bag[from]):
+				return
+			var id: String = h.bag[from]
+			var slot: String = Data.EQUIPMENT[id].slot
+			_change_max_hp(h, func():
+				h.bag[from] = h.equipment.get(slot, "")
+				h.equipment[slot] = id)
+		"unequip":
+			var slot: String = p.get("slot", "")
+			if h.equipment.get(slot, "") == "":
+				return
+			var to := int(p.get("to", -1))
+			if to < 0 or to >= h.bag.size() or h.bag[to] != "":
+				to = h.bag.find("")
+			if to < 0:
+				return
+			_change_max_hp(h, func():
+				h.bag[to] = h.equipment[slot]
+				h.equipment[slot] = "")
+		"give":
+			var other := hero(int(p.get("to_hero", -1)))
+			if not valid_from or h.bag[from] == "" or other.is_empty() or other == h:
+				return
+			if give_item(other, h.bag[from]):
+				h.bag[from] = ""
+		"sell":
+			if room != "shop" or not valid_from or h.bag[from] == "":
+				return
+			h.gold += Data.sell_price(h.bag[from])
+			h.bag[from] = ""
+		_:
+			return
+	sync()
+
+
+func equip(hero_id: int, eq_id: String) -> void:
+	add_gear(hero_id, eq_id)
 
 
 ## Learn a cantrip. Heroes hold at most Data.MAX_CANTRIPS: when full, `replace` names the one
@@ -235,12 +373,13 @@ func add_cantrip(hero_id: int, id: String, replace := "") -> bool:
 	return true
 
 
-## Replace a basic skill with one of its evolutions.
+## Evolve a basic skill. Remembered per skill, so an evolved weapon skill returns whenever a
+## weapon of that type is equipped again.
 func evolve_skill(hero_id: int, from: String, to: String) -> bool:
 	var h := hero(hero_id)
-	if h.is_empty() or not h.skills.has(from) or not Data.ability(from).get("evolves", []).has(to):
+	if h.is_empty() or not base_skills(h).has(from) or not Data.ability(from).get("evolves", []).has(to):
 		return false
-	h.skills[h.skills.find(from)] = to
+	h.evolved[from] = to
 	return true
 
 

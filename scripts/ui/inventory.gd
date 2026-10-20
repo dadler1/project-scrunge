@@ -1,14 +1,22 @@
 extends Control
-## Bag / character sheet overlay: a hero's look (wearing their gear), stats, equipment,
-## skills, cantrips, items, boons and curses. Read-only; opened with the Bag button or I.
-## Shows your own heroes first, and lets you peek at allies.
+## Bag / character screen. Shows a hero wearing their gear, their stats, equipment slots and a
+## 12-slot bag, plus their skills, cantrips, boons and curses as icons with tooltips.
+## Out of combat you can manage your own heroes' bags:
+##   drag between bag slots to rearrange, drag gear onto its equipment slot to equip (or back
+##   into the bag to unequip), drag an item onto another hero's tab to give it to them,
+##   or click a slot and use the buttons (Equip, Unequip, Give, and Sell at a merchant).
+## Every change is a request to the host (Run.request_bag), which validates and syncs it.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
+const SLOT_SIZE := Vector2(30, 30)
 
 var _hero_id := -1
+var _selected := {}  # {"kind": "bag"|"equip", "index": int, "slot": String}
 var _tabs: HBoxContainer
 var _left: VBoxContainer
+var _mid: VBoxContainer
 var _right: VBoxContainer
+var _details: VBoxContainer
 
 
 func _ready() -> void:
@@ -19,37 +27,39 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(dim)
 	var panel := Panel.new()
-	panel.position = Vector2(16, 10)
-	panel.size = Vector2(608, 340)
+	panel.position = Vector2(12, 8)
+	panel.size = Vector2(616, 344)
 	add_child(panel)
 	var title := Art.icon_label("i_bag", "Bag", 12, Color("f1c40f"))
 	title.position = Vector2(10, 6)
 	panel.add_child(title)
 	_tabs = HBoxContainer.new()
-	_tabs.position = Vector2(70, 5)
+	_tabs.position = Vector2(66, 5)
 	_tabs.add_theme_constant_override("separation", 3)
 	panel.add_child(_tabs)
 	var close := Button.new()
 	close.text = "Close"
-	close.position = Vector2(548, 5)
+	close.position = Vector2(556, 5)
 	close.pressed.connect(queue_free)
 	panel.add_child(close)
 	_left = VBoxContainer.new()
 	_left.position = Vector2(10, 30)
-	_left.size = Vector2(150, 300)
-	_left.add_theme_constant_override("separation", 2)
+	_left.size = Vector2(140, 306)
+	_left.add_theme_constant_override("separation", 1)
 	panel.add_child(_left)
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(168, 30)
-	scroll.size = Vector2(432, 302)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
+	_mid = VBoxContainer.new()
+	_mid.position = Vector2(158, 30)
+	_mid.size = Vector2(226, 306)
+	_mid.add_theme_constant_override("separation", 3)
+	panel.add_child(_mid)
 	_right = VBoxContainer.new()
-	_right.custom_minimum_size = Vector2(420, 0)
-	_right.add_theme_constant_override("separation", 2)
-	scroll.add_child(_right)
+	_right.position = Vector2(394, 30)
+	_right.size = Vector2(212, 306)
+	_right.add_theme_constant_override("separation", 3)
+	panel.add_child(_right)
 	var mine: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id())
-	_hero_id = (mine[0] if not mine.is_empty() else Run.heroes[0]).id if not Run.heroes.is_empty() else -1
+	if not Run.heroes.is_empty():
+		_hero_id = (mine[0] if not mine.is_empty() else Run.heroes[0]).id
 	Run.changed.connect(_refresh)
 	_refresh()
 	close.grab_focus.call_deferred()
@@ -61,110 +71,364 @@ func _unhandled_input(event: InputEvent) -> void:
 		queue_free()
 
 
+func editable(h: Dictionary) -> bool:
+	return not h.is_empty() and h.owner == Net.my_id() and not Run.bag_locked()
+
+
 func _refresh() -> void:
-	for box in [_tabs, _left, _right]:
+	if not is_inside_tree():
+		return
+	for box in [_tabs, _left, _mid, _right]:
 		for c in box.get_children():
 			c.queue_free()
 	var ordered: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id()) + Run.heroes.filter(func(h): return h.owner != Net.my_id())
 	for h in ordered:
-		var b := Button.new()
-		b.text = h.name
-		b.toggle_mode = true
-		b.button_pressed = h.id == _hero_id
-		b.add_theme_font_size_override("font_size", 8)
-		b.pressed.connect(func():
+		var t := HeroTab.new()
+		t.inv = self
+		t.hero_id = h.id
+		t.text = h.name
+		t.toggle_mode = true
+		t.button_pressed = h.id == _hero_id
+		t.add_theme_font_size_override("font_size", 8)
+		t.tooltip_text = "Drop an item here to give it to %s." % h.name
+		t.pressed.connect(func():
 			_hero_id = h.id
+			_selected = {}
 			_refresh())
-		_tabs.add_child(b)
+		_tabs.add_child(t)
 	var h := Run.hero(_hero_id)
 	if h.is_empty():
 		return
+	_build_left(h)
+	_build_mid(h)
+	_build_right(h)
+
+
+# ---------------------------------------------------------------- left: look and stats
+
+func _build_left(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var base: Dictionary = Data.CLASSES[h["class"]].stats
-	# ---- left: portrait and stats
 	var portrait := TextureRect.new()
 	portrait.texture = Art.hero_sprite(h["class"], h.equipment)
-	portrait.custom_minimum_size = Vector2(150, 80)
+	portrait.custom_minimum_size = Vector2(140, 64)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.flip_h = true
 	_left.add_child(portrait)
 	_left.add_child(Art.label("%s the %s" % [h.name, Data.CLASSES[h["class"]].name], 9, Color("f1c40f")))
-	_left.add_child(Art.icon_label("i_hp", "HP %d / %d" % [h.hp, s.hp], 9, Art.HP_COLOR.lightened(0.3)))
-	_left.add_child(Art.icon_label("i_gold", "%d gold" % h.gold, 9, Color("f1c40f")))
-	var stat_icons := {"sp": "i_sp", "atk": "i_atk", "mag": "i_mag", "def": "i_def", "spd": "i_spd"}
-	for k in ["sp", "atk", "mag", "def", "spd"]:
-		var diff: int = s[k] - base[k]
+	var hp := Art.icon_label("i_hp", "HP %d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3))
+	hp.tooltip_text = Data.STAT_DESCS.hp
+	_left.add_child(hp)
+	_left.add_child(Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f")))
+	var icons := {"sp": "i_sp", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	for k in ["sp", "atk", "pow", "matk", "def", "pres", "mres", "spd"]:
 		var txt := "%s %d" % [Data.STAT_NAMES[k], s[k]]
-		if diff != 0:
+		var color := Color("eeeaff")
+		if base.has(k) and s[k] != base[k]:
+			var diff: int = s[k] - base[k]
 			txt += "  (%s%d)" % ["+" if diff > 0 else "", diff]
-		var row := Art.icon_label(stat_icons[k], txt, 9, Color("eeeaff") if diff == 0 else (Color("7ee081") if diff > 0 else Color("ff8a80")))
-		row.tooltip_text = _stat_tip(k)
+			color = Color("7ee081") if diff > 0 else Color("ff8a80")
+		var row := Art.icon_label(icons[k], txt, 8, color)
+		row.tooltip_text = Data.STAT_DESCS[k]
+		row.mouse_filter = MOUSE_FILTER_STOP
 		_left.add_child(row)
-	# ---- right: everything they carry
-	_section("Equipment", "i_equipment")
+	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
+	var formula := "ATK = %d weapon + %d POW x %s (%s)" % [w.get("dmg", 0), s.pow, str(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)),
+		w.get("speed", "bare hands")]
+	var f := Art.label(formula, 7, Color("8a80c0"))
+	f.autowrap_mode = TextServer.AUTOWRAP_WORD
+	f.custom_minimum_size = Vector2(140, 0)
+	_left.add_child(f)
+
+
+# ---------------------------------------------------------------- middle: gear and bag
+
+func _build_mid(h: Dictionary) -> void:
+	var can := editable(h)
+	_mid.add_child(Art.label("Equipment", 9, Color("f1c40f")))
+	var eq_row := HBoxContainer.new()
+	eq_row.add_theme_constant_override("separation", 6)
+	_mid.add_child(eq_row)
 	for slot in Data.SLOTS:
-		var id: String = h.equipment.get(slot, "")
-		if id == "":
-			_line("%s: (empty)" % slot.capitalize(), Color("6a6590"))
-		else:
-			var eq: Dictionary = Data.EQUIPMENT[id]
-			_line("%s: %s - %s%s" % [slot.capitalize(), eq.name, eq.desc, "  (not visible)" if slot == "trinket" else ""], Color("eeeaff"))
-	_section("Skills", "i_skill")
-	for id in h.skills:
-		_ability_line(id, s, h)
-	_section("Cantrips %d/%d" % [h.cantrips.size(), Data.MAX_CANTRIPS], "i_cantrip")
-	if h.cantrips.is_empty():
-		_line("None yet.", Color("6a6590"))
-	for id in h.cantrips:
-		_ability_line(id, s, h)
-	_section("Items", "i_item")
-	if h.items.is_empty():
-		_line("None.", Color("6a6590"))
-	var seen := {}
-	for id in h.items:
-		if seen.has(id):
-			continue
-		seen[id] = true
-		var rarity: String = Data.ITEM_RARITY.get(id, "common")
-		_ability_line(id, s, h, "x%d  (%s)" % [h.items.count(id), rarity], Art.RARITY_COLORS[rarity])
-	if not h.boons.is_empty() or not h.curses.is_empty():
-		_section("Boons & Curses", "i_boon")
-		for id in h.boons:
-			_line("%s - %s" % [Data.BOONS[id].name, Data.BOONS[id].desc], Color("fff07a"))
-		for id in h.curses:
-			_line("%s (curse) - %s" % [Data.CURSES[id].name, Data.CURSES[id].desc], Color("c88ae8"))
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		var sl := Slot.new()
+		sl.setup(self, h.id, "equip", -1, slot, h.equipment.get(slot, ""), can)
+		col.add_child(sl)
+		col.add_child(Art.label(slot.capitalize(), 7, Color("8a80c0")))
+		eq_row.add_child(col)
+	var used: int = h.bag.filter(func(id): return id != "").size()
+	_mid.add_child(Art.label("Bag %d/%d%s" % [used, Data.BAG_SIZE, "" if can else ("  (view only)" if h.owner != Net.my_id() else "  (locked in combat)")], 9, Color("f1c40f")))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	_mid.add_child(grid)
+	for i in h.bag.size():
+		var sl := Slot.new()
+		sl.setup(self, h.id, "bag", i, "", h.bag[i], can)
+		grid.add_child(sl)
+	_details = VBoxContainer.new()
+	_details.add_theme_constant_override("separation", 2)
+	_mid.add_child(_details)
+	_show_details(h)
 
 
-func _stat_tip(k: String) -> String:
-	match k:
-		"sp": return "Skill points. Skills and items cost SP; Meditate restores it."
-		"atk": return "Physical power (strength). Scales weapon skills and counters."
-		"mag": return "Magic power (intellect). Scales spells; needed to read old runes."
-		"def": return "Toughness. Reduces every hit by half your DEF; Block removes more."
-		"spd": return "Speed (dexterity). Acts earlier in a round; needed to disarm some traps."
+func select(kind: String, index: int, slot: String) -> void:
+	_selected = {"kind": kind, "index": index, "slot": slot}
+	_refresh()
+
+
+func _selected_id(h: Dictionary) -> String:
+	match _selected.get("kind", ""):
+		"bag":
+			var i: int = _selected.index
+			return h.bag[i] if i >= 0 and i < h.bag.size() else ""
+		"equip":
+			return h.equipment.get(_selected.slot, "")
 	return ""
 
 
-func _section(text: String, icon_id: String) -> void:
-	var l := Art.icon_label(icon_id, text, 10, Color("f1c40f"))
-	_right.add_child(l)
+func _show_details(h: Dictionary) -> void:
+	var id := _selected_id(h)
+	if id == "":
+		var hint := "Click a slot for details. Drag to rearrange, equip, unequip, or onto a hero's tab to give."
+		if Run.room == "shop":
+			hint += " The merchant buys at %d%% of the price." % int(Data.SELL_RATIO * 100)
+		var l := Art.label(hint, 7, Color("8a80c0"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.custom_minimum_size = Vector2(224, 0)
+		_details.add_child(l)
+		return
+	var name_l := Art.label(item_name(id), 9, Color("eeeaff"))
+	_details.add_child(name_l)
+	var d := Art.label(item_desc(id, h), 7, Color("b0a8e0"))
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD
+	d.custom_minimum_size = Vector2(224, 0)
+	_details.add_child(d)
+	if not editable(h):
+		return
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 3)
+	row.add_theme_constant_override("v_separation", 3)
+	_details.add_child(row)
+	if _selected.kind == "bag":
+		var i: int = _selected.index
+		if Data.is_gear(id):
+			row.add_child(_btn("Equip", {"action": "equip", "hero": h.id, "from": i}))
+		for other in Run.heroes:
+			if other.id != h.id:
+				row.add_child(_btn("Give to %s" % other.name, {"action": "give", "hero": h.id, "from": i, "to_hero": other.id}))
+		if Run.room == "shop":
+			row.add_child(_btn("Sell for %dg" % Data.sell_price(id), {"action": "sell", "hero": h.id, "from": i}))
+	else:
+		row.add_child(_btn("Unequip", {"action": "unequip", "hero": h.id, "slot": _selected.slot}, not h.bag.has("")))
 
 
-func _line(text: String, color: Color) -> void:
-	var l := Art.label(text, 8, color)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size = Vector2(416, 0)
-	_right.add_child(l)
+func _btn(text: String, payload: Dictionary, disabled := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.add_theme_font_size_override("font_size", 8)
+	b.pressed.connect(func():
+		if payload.action in ["sell", "give"]:
+			_selected = {}
+		Run.request_bag(payload))
+	return b
 
 
-func _ability_line(id: String, s: Dictionary, h: Dictionary, suffix := "", color := Color("eeeaff")) -> void:
-	var a := Data.ability(id)
+func item_name(id: String) -> String:
+	if Data.is_gear(id):
+		return Data.EQUIPMENT[id].name
+	return "%s (%s)" % [Data.ability(id).name, Data.ITEM_RARITY.get(id, "common")]
+
+
+func item_desc(id: String, h: Dictionary) -> String:
+	var price := "  Sells for %dg." % Data.sell_price(id)
+	if Data.is_gear(id):
+		var e: Dictionary = Data.EQUIPMENT[id]
+		return "%s: %s.%s%s" % [e.slot.capitalize(), Data.equip_desc(id), "  (Trinkets aren't visible on the hero.)" if e.slot == "trinket" else "", price]
+	var user := Run.stats(h)
+	user.max_hp = user.hp
+	user.max_sp = user.sp
+	return Rules.describe_ability(id, user) + price
+
+
+## Host-side check mirrors these: what a drag from `data` onto a slot would do.
+func drop_action(data: Dictionary, target_hero: int, kind: String, index: int, slot: String) -> Dictionary:
+	var src := Run.hero(data.hero)
+	if not editable(src) or data.hero != target_hero:
+		return {}
+	if data.kind == "bag" and kind == "bag" and data.index != index:
+		return {"action": "swap", "hero": data.hero, "from": data.index, "to": index}
+	if data.kind == "bag" and kind == "equip" and Data.is_gear(data.id) and Data.EQUIPMENT[data.id].slot == slot:
+		return {"action": "equip", "hero": data.hero, "from": data.index}
+	if data.kind == "equip" and kind == "bag" and src.bag[index] == "":
+		return {"action": "unequip", "hero": data.hero, "slot": data.slot, "to": index}
+	return {}
+
+
+# ---------------------------------------------------------------- right: skills and cantrips
+
+func _build_right(h: Dictionary) -> void:
+	var s := Run.stats(h)
 	var user := s.duplicate()
 	user.max_hp = s.hp
 	user.max_sp = s.sp
-	_line("%s %s" % [a.name, suffix], color)
-	var d := Art.label(Rules.describe_ability(id, user), 7, Color("b0a8e0"))
-	d.autowrap_mode = TextServer.AUTOWRAP_WORD
-	d.custom_minimum_size = Vector2(416, 0)
-	_right.add_child(d)
+	var base := Run.base_skills(h)
+	var skills := Run.skills(h)
+	var wt: String = Run.weapon_type(h)
+	_right.add_child(Art.label("Skills", 9, Color("f1c40f")))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 3)
+	_right.add_child(grid)
+	for i in skills.size():
+		var from: String = "Class" if i < 2 else Data.WEAPON_TYPES[wt].name
+		var evolved: bool = skills[i] != base[i]
+		grid.add_child(_ability_tile(skills[i], user, "%s skill%s" % [from, ", evolved" if evolved else ""]))
+	_right.add_child(Art.label("Cantrips %d/%d  (can't be given away)" % [h.cantrips.size(), Data.MAX_CANTRIPS], 9, Color("f1c40f")))
+	var crow := GridContainer.new()
+	crow.columns = 2
+	crow.add_theme_constant_override("h_separation", 4)
+	crow.add_theme_constant_override("v_separation", 3)
+	_right.add_child(crow)
+	for i in Data.MAX_CANTRIPS:
+		if i < h.cantrips.size():
+			crow.add_child(_ability_tile(h.cantrips[i], user, "Cantrip"))
+		else:
+			crow.add_child(Art.label("(empty)", 8, Color("6a6590")))
+	if not h.boons.is_empty() or not h.curses.is_empty():
+		_right.add_child(Art.label("Boons & curses", 9, Color("f1c40f")))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 4)
+		_right.add_child(flow)
+		for id in h.boons:
+			var l := Art.icon_label("i_boon", Data.BOONS[id].name, 8, Color("fff07a"))
+			l.tooltip_text = Data.BOONS[id].desc
+			l.mouse_filter = MOUSE_FILTER_STOP
+			flow.add_child(l)
+		for id in h.curses:
+			var l := Art.icon_label("i_curse", Data.CURSES[id].name, 8, Color("c88ae8"))
+			l.tooltip_text = "Curse: " + Data.CURSES[id].desc
+			l.mouse_filter = MOUSE_FILTER_STOP
+			flow.add_child(l)
+
+
+func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
+	var a := Data.ability(id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.custom_minimum_size = Vector2(102, 24)
+	row.mouse_filter = MOUSE_FILTER_STOP
+	row.tooltip_text = "%s (%s)\n%s" % [a.name, tag, Rules.describe_ability(id, user)]
+	var frame := PanelContainer.new()
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	var icon := TextureRect.new()
+	icon.texture = Art.ability_icon(id)
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.add_child(icon)
+	row.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	var n := Art.label(a.name, 8, Color("eeeaff"))
+	n.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(n)
+	var t := Art.label(tag + ("  %dSP" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(t)
+	row.add_child(col)
+	return row
+
+
+# ---------------------------------------------------------------- drag and drop widgets
+
+## One bag or equipment slot.
+class Slot extends Control:
+	var inv  # the inventory screen (untyped: calls its helpers)
+	var hero_id := -1
+	var kind := "bag"
+	var index := -1
+	var slot := ""
+	var id := ""
+	var can_edit := false
+
+	func setup(owner_inv, h: int, k: String, i: int, s: String, item: String, edit: bool) -> void:
+		inv = owner_inv
+		hero_id = h
+		kind = k
+		index = i
+		slot = s
+		id = item
+		can_edit = edit
+		custom_minimum_size = Vector2(30, 30)
+		mouse_filter = MOUSE_FILTER_STOP
+		if id != "":
+			tooltip_text = "%s\n%s" % [inv.item_name(id), inv.item_desc(id, Run.hero(h))]
+		elif kind == "equip":
+			tooltip_text = "Empty %s slot" % slot
+
+	func _selected() -> bool:
+		var sel: Dictionary = inv._selected
+		return sel.get("kind", "") == kind and sel.get("index", -1) == index and sel.get("slot", "") == slot
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color("120f22"))
+		var border := Color("f1c40f") if _selected() else (Color("8a80c0") if kind == "equip" else Color("4a4470"))
+		draw_rect(r, border, false, 2.0 if _selected() else 1.0)
+		if id != "":
+			draw_texture_rect(Art.item_icon(id), Rect2(Vector2(7, 7), Vector2(16, 16)), false)
+			if not Data.is_gear(id):
+				var rc: Color = Art.RARITY_COLORS.get(Data.ITEM_RARITY.get(id, "common"), Color.WHITE)
+				draw_rect(Rect2(2, size.y - 4, size.x - 4, 2), rc)
+		elif kind == "equip":
+			var ghost: String = {"weapon": "i_atk", "armor": "i_def", "trinket": "i_boon"}.get(slot, "")
+			draw_texture_rect(Art.sprite(ghost), Rect2(Vector2(11, 11), Vector2(8, 8)), false, Color(1, 1, 1, 0.25))
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.double_click and can_edit and id != "":
+				# Double-click: quick equip / unequip.
+				if kind == "bag" and Data.is_gear(id):
+					Run.request_bag({"action": "equip", "hero": hero_id, "from": index})
+				elif kind == "equip":
+					Run.request_bag({"action": "unequip", "hero": hero_id, "slot": slot})
+			else:
+				inv.select(kind, index, slot)
+
+	func _get_drag_data(_at: Vector2) -> Variant:
+		if not can_edit or id == "":
+			return null
+		var prev := TextureRect.new()
+		prev.texture = Art.item_icon(id)
+		prev.size = Vector2(24, 24)
+		prev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		set_drag_preview(prev)
+		return {"scrunge_item": true, "hero": hero_id, "kind": kind, "index": index, "slot": slot, "id": id}
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.get("scrunge_item", false) and not inv.drop_action(data, hero_id, kind, index, slot).is_empty()
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		var act: Dictionary = inv.drop_action(data, hero_id, kind, index, slot)
+		if not act.is_empty():
+			Run.request_bag(act)
+
+
+## A hero tab that also accepts dropped items (= give to that hero).
+class HeroTab extends Button:
+	var inv  # the inventory screen
+	var hero_id := -1
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.get("scrunge_item", false) and data.kind == "bag" and data.hero != hero_id \
+			and inv.editable(Run.hero(data.hero))
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		Run.request_bag({"action": "give", "hero": data.hero, "from": data.index, "to_hero": hero_id})
