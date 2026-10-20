@@ -1,0 +1,45 @@
+extends "res://scripts/qte/qte.gd"
+## A marker sweeps across a bar; press when it is inside the zone.
+
+var _t := 0.0
+var _dir := 1.0
+var _zone := 0.5
+var _good := 0.12
+var _perfect := 0.035
+var _passes := 0
+
+
+func _begin() -> void:
+	hint = "Press SPACE / click when the marker is in the zone"
+	_zone = randf_range(0.3, 0.8)
+	_good = 0.12 / speed
+	_perfect = 0.035 / speed
+	_t = 0.0
+
+
+func _tick(delta: float) -> void:
+	_t += _dir * delta * 0.85 * speed
+	if _t >= 1.0 or _t <= 0.0:
+		_t = clampf(_t, 0.0, 1.0)
+		_dir = -_dir
+		_passes += 1
+		if _passes >= 4:
+			_finish(0)
+
+
+func _qte_input(event: InputEvent) -> bool:
+	if not is_confirm(event):
+		return false
+	var d := absf(_t - _zone)
+	_finish(2 if d <= _perfect else (1 if d <= _good else 0))
+	return true
+
+
+func _draw_qte() -> void:
+	var r := Rect2(AREA.position.x, AREA.position.y + 12, AREA.size.x, 16)
+	draw_rect(r, COL_BG)
+	draw_rect(Rect2(r.position.x + (_zone - _good) * r.size.x, r.position.y, _good * 2 * r.size.x, r.size.y), COL_GOOD)
+	draw_rect(Rect2(r.position.x + (_zone - _perfect) * r.size.x, r.position.y, _perfect * 2 * r.size.x, r.size.y), COL_PERFECT)
+	draw_rect(r, Color("8a80c0"), false, 1.0)
+	var x := r.position.x + _t * r.size.x
+	draw_rect(Rect2(x - 1.5, r.position.y - 5, 3, r.size.y + 10), Color.WHITE)
