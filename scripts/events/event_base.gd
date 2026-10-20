@@ -1,0 +1,307 @@
+extends Control
+## Shared shell for the non-combat map rooms (shop, trap, curse, boon, riddle, rest).
+## Same model as combat: the host builds and owns the event state and broadcasts it; every
+## peer (host included) renders it; players only send their choices and QTE results.
+## Once every connected player presses Continue, the host sends the party back to the map.
+##
+## Host -> all  : _e_state
+## Peer -> host : _h_choice
+##
+## Subclasses override:
+##   host_build() -> Dictionary        initial state ("title", "desc", "art" + their own keys)
+##   host_choice(sender, p) -> bool    apply a choice; return true if state changed
+##   host_auto(hero)                   act for a hero whose player disconnected
+##   can_continue(peer) -> bool        may this player leave yet?
+##   render()                          rebuild `body` from `state`
+##   autoplay()                        make local choices automatically (testing)
+
+const CombatUI = preload("res://scripts/combat/combat_ui.gd")
+const PartyPanel = preload("res://scripts/ui/party_panel.gd")
+
+var state := {}
+var body: VBoxContainer
+var _art: TextureRect
+var _title: Label
+var _desc: Label
+var _continue: Button
+var _ready_label: Label
+var _overlay: Control
+var _qte_busy := false
+var _auto_done := {}  # autoplay: keys already acted on
+
+# ---- host only
+var _started := false
+var _finishing := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_build_frame()
+	if Net.is_host():
+		Net.peer_scene_ready.connect(_on_peer_ready)
+		multiplayer.peer_disconnected.connect(_on_peer_left)
+	Net.report_scene_ready()
+
+
+func _build_frame() -> void:
+	var bg := TextureRect.new()
+	bg.texture = Art.backdrop(Run.floor_num)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.02, 0.08, 0.35)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(shade)
+
+	var main := Panel.new()
+	main.position = Vector2(8, 6)
+	main.size = Vector2(624, 290)
+	add_child(main)
+	var art_frame := Panel.new()
+	art_frame.position = Vector2(8, 8)
+	art_frame.size = Vector2(80, 80)
+	main.add_child(art_frame)
+	_art = TextureRect.new()
+	_art.position = Vector2(8, 8)
+	_art.size = Vector2(64, 64)
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art_frame.add_child(_art)
+	_title = Art.label("", 16, Color("f1c40f"))
+	_title.position = Vector2(98, 6)
+	main.add_child(_title)
+	_desc = Art.label("", 9, Color("d0c8f0"))
+	_desc.position = Vector2(98, 28)
+	_desc.size = Vector2(516, 60)
+	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	main.add_child(_desc)
+	body = VBoxContainer.new()
+	body.position = Vector2(8, 96)
+	body.size = Vector2(608, 188)
+	body.add_theme_constant_override("separation", 4)
+	main.add_child(body)
+
+	var bottom := Panel.new()
+	bottom.position = Vector2(8, 300)
+	bottom.size = Vector2(624, 54)
+	add_child(bottom)
+	var party := PartyPanel.new()
+	party.compact = true
+	party.position = Vector2(6, 4)
+	party.size = Vector2(500, 46)
+	bottom.add_child(party)
+	_continue = Button.new()
+	_continue.text = "Continue"
+	_continue.position = Vector2(516, 6)
+	_continue.size = Vector2(100, 22)
+	_continue.disabled = true
+	_continue.pressed.connect(func(): send_choice({"action": "continue"}))
+	bottom.add_child(_continue)
+	_ready_label = Art.label("", 7, Color("b0a8e0"))
+	_ready_label.position = Vector2(512, 32)
+	_ready_label.size = Vector2(108, 16)
+	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_ready_label)
+
+	_overlay = Control.new()
+	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_overlay)
+	_desc.text = "Waiting for all players..."
+
+
+# ================================================================ helpers for subclasses
+
+func send_choice(payload: Dictionary) -> void:
+	if Net.is_host():
+		_h_choice(payload)
+	else:
+		_h_choice.rpc_id(1, payload)
+
+
+func my_heroes() -> Array:
+	return Run.heroes.filter(func(h): return h.owner == Net.my_id())
+
+
+## Host: may `sender` act for this hero? (Its owner, or the host for a disconnected owner.)
+func may_act(sender: int, h: Dictionary) -> bool:
+	if h.is_empty():
+		return false
+	if h.owner == sender:
+		return true
+	return sender == Net.my_id() and not Net.connected_peers().has(h.owner)
+
+
+func heroes_of(peer: int) -> Array:
+	return Run.heroes.filter(func(h): return h.owner == peer)
+
+
+func hero_name(id: int) -> String:
+	return Run.hero(id).get("name", "?")
+
+
+## Runs a QTE over the event (owner side) and returns its quality.
+func run_qte(kind: String, spd: float, caption: String, hero_id: int) -> int:
+	_qte_busy = true
+	var q: Control = CombatUI.QTE_SCRIPTS.get(kind, CombatUI.QTE_SCRIPTS.timing).new()
+	q.setup(spd * Run.qte_speed(hero_id), caption)
+	q.position = Vector2((640.0 - q.SIZE.x) / 2.0, 150.0)
+	_overlay.add_child(q)
+	var quality: int = await q.finished
+	q.queue_free()
+	_qte_busy = false
+	return quality
+
+
+func clear_body() -> void:
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+
+
+func add_text(text: String, size := 9, color := Color("eeeaff")) -> Label:
+	var l := Art.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size = Vector2(600, 0)
+	body.add_child(l)
+	return l
+
+
+func make_button(text: String, cb: Callable, disabled := false, min_size := Vector2(0, 18)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", 8)
+	b.pressed.connect(cb)
+	return b
+
+
+## Autoplay helper: run `cb` once per key, after a short delay.
+func auto_once(key: String, cb: Callable, delay := 0.5) -> void:
+	if _auto_done.has(key):
+		return
+	_auto_done[key] = true
+	get_tree().create_timer(delay).timeout.connect(func():
+		if is_inside_tree():
+			cb.call())
+
+
+func log_auto(text: String) -> void:
+	if Net.autoplay:
+		print("[event] ", text)
+
+
+# ================================================================ overridables
+
+func host_build() -> Dictionary:
+	return {}
+
+
+func host_choice(_sender: int, _p: Dictionary) -> bool:
+	return false
+
+
+func host_auto(_h: Dictionary) -> void:
+	pass
+
+
+func can_continue(_peer: int) -> bool:
+	return true
+
+
+func render() -> void:
+	pass
+
+
+func autoplay() -> void:
+	pass
+
+
+# ================================================================ host
+
+func _on_peer_ready(_id: int) -> void:
+	if not _started and Net.all_peers_ready():
+		_started = true
+		state = host_build()
+		state.ready = {}
+		_auto_orphans()
+		_broadcast()
+
+
+func _on_peer_left(id: int) -> void:
+	if not _started:
+		return
+	state.ready.erase(id)
+	_auto_orphans()
+	_broadcast()
+	_check_finish()
+
+
+func _auto_orphans() -> void:
+	for h in Run.heroes:
+		if not Net.connected_peers().has(h.owner):
+			host_auto(h)
+
+
+func _broadcast() -> void:
+	state.peers = Net.connected_peers().size()
+	_e_state.rpc(state)
+
+
+@rpc("any_peer", "reliable")
+func _h_choice(p: Dictionary) -> void:
+	if not Net.is_host() or not _started or _finishing:
+		return
+	var sender := Net.sender_id()
+	if p.get("action", "") == "continue":
+		if can_continue(sender) and not state.ready.has(sender):
+			state.ready[sender] = true
+			_broadcast()
+			_check_finish()
+		return
+	if host_choice(sender, p):
+		Run.sync()
+		_broadcast()
+
+
+func _check_finish() -> void:
+	if _finishing:
+		return
+	for peer in Net.connected_peers():
+		if not state.ready.has(peer):
+			return
+	_finishing = true
+	Run.sync()
+	await get_tree().create_timer(0.4).timeout
+	if is_inside_tree():
+		Net.goto_scene(Net.MAP_SCENE)
+
+
+# ================================================================ host -> all
+
+@rpc("authority", "call_local", "reliable")
+func _e_state(s: Dictionary) -> void:
+	state = s
+	_title.text = state.get("title", "")
+	_desc.text = state.get("desc", "")
+	if state.has("art"):
+		_art.texture = Art.sprite(state.art)
+	clear_body()
+	render()
+	var me := Net.my_id()
+	var ready_peers: Dictionary = state.get("ready", {})
+	_continue.disabled = ready_peers.has(me) or not can_continue(me)
+	_continue.text = "Waiting..." if ready_peers.has(me) else "Continue"
+	if Net.is_online():
+		_ready_label.text = "%d/%d ready" % [ready_peers.size(), state.get("peers", 1)]
+	if not _continue.disabled and not _qte_busy:
+		_continue.grab_focus.call_deferred()
+	if Net.autoplay:
+		autoplay()
+		if not _continue.disabled:
+			auto_once("continue", func():
+				if not _continue.disabled:
+					send_choice({"action": "continue"}), 0.8)

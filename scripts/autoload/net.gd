@@ -11,6 +11,7 @@ signal peer_scene_ready(id: int)
 
 const DEFAULT_PORT := 24545
 const COMBAT_SCENE := "res://scenes/combat.tscn"
+const MAP_SCENE := "res://scenes/map.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const LOBBY_SCENE := "res://scenes/lobby.tscn"
 
@@ -256,7 +257,15 @@ func start_run() -> void:
 	if not is_host():
 		return
 	Run.host_start(heroes)
-	goto_scene(COMBAT_SCENE)
+	# Debug: `-- --event=shop` (or trap, curse, boon, puzzle, rest, combat, elite, boss)
+	# jumps straight into a room of that kind; afterwards the run continues from the map.
+	if args.has("event"):
+		var rooms: Array = Run.map.filter(func(n): return n.type == args["event"])
+		if not rooms.is_empty():
+			Run.enter_node(rooms[0].id)
+			goto_scene(Run.node_scene())
+			return
+	goto_scene(MAP_SCENE)
 
 
 ## Host: move every peer to a scene.

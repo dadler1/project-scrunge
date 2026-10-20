@@ -201,7 +201,22 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 	return false
 
 
+## Bosses: the action their fixed pattern will use next.
+static func peek_pattern_action(monster: Dictionary) -> Dictionary:
+	var md: Dictionary = Data.MONSTERS[monster.kind]
+	var id: String = md.pattern[monster.pattern_i % md.pattern.size()]
+	for a in md.actions:
+		if a.id == id:
+			return a
+	return md.actions[0]
+
+
 static func pick_enemy_action(monster: Dictionary) -> Dictionary:
+	if monster.has("pattern_i"):
+		var a := peek_pattern_action(monster)
+		monster.pattern_i += 1
+		monster.next = peek_pattern_action(monster).name
+		return a
 	# Skip self-buffs that are already active.
 	var actions: Array = Data.MONSTERS[monster.kind].actions.filter(func(a):
 		return a.target != "self" or a.get("effects", []).any(func(e): return not monster.status.has(e.type)))

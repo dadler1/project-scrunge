@@ -119,6 +119,9 @@ func _build_views() -> void:
 		if c.team == "party":
 			pos.x = 640.0 - pos.x
 		var px: int = 64 if c.get("elite", false) else 48
+		if c.get("boss", false):
+			px = 96
+			pos.y = 34
 		var v := UnitView.new()
 		v.build(c, Art.sprite(c.kind), px)
 		v.position = pos - Vector2(UNIT_W / 2.0, 0)
@@ -227,8 +230,9 @@ func on_end(won: bool) -> void:
 	var panel := _make_overlay_panel(Vector2(320, 0))
 	var box: VBoxContainer = panel.get_child(0)
 	if won:
-		box.add_child(Art.label("FLOOR 1 CLEARED!", 18, Color("f1c40f")))
-		box.add_child(Art.label("You beat the combat vertical slice.\nMap, events and floors 2-4 come next.", 10))
+		var boss_name: String = Data.MONSTERS[Data.FLOOR_ENCOUNTERS[Run.floor_num].boss[0][0]].name
+		box.add_child(Art.label("FLOOR %d CLEARED!" % Run.floor_num, 18, Color("f1c40f")))
+		box.add_child(Art.label("The %s is defeated. You win the run!\nFloors 2-4 come in a later milestone." % boss_name, 10))
 	else:
 		box.add_child(Art.label("DEFEAT", 18, Color("ff6b6b")))
 		box.add_child(Art.label("The party has fallen.", 10))
@@ -238,6 +242,8 @@ func on_end(won: bool) -> void:
 	box.add_child(b)
 	b.grab_focus()
 	if Net.autoplay:
+		var hp: Array = state.get("combatants", []).map(func(c): return "%s %d/%d" % [c.name, c.hp, c.max_hp])
+		print("AUTOPLAY_FINAL_HP: ", ", ".join(hp))
 		print("AUTOPLAY_RESULT: ", "WIN" if won else "LOSS")
 		await get_tree().create_timer(1.0).timeout
 		get_tree().quit()
@@ -364,7 +370,7 @@ func _commit_ability(target: int, id: String) -> void:
 	var actor := _acting
 	_pending_target_pick = Callable()
 	_set_waiting("%s: %s!" % [actor.name, a.name])
-	var q := await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name])
+	var q := await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid)
 	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q})
 
 
@@ -372,14 +378,14 @@ func _commit_revive(target: int) -> void:
 	var actor := _acting
 	_pending_target_pick = Callable()
 	_set_waiting("%s attempts a revive!" % actor.name)
-	var q := await _run_qte("mash", 1.0, "%s - Revive %s" % [actor.name, Rules.find(state, target).name])
+	var q := await _run_qte("mash", 1.0, "%s - Revive %s" % [actor.name, Rules.find(state, target).name], actor.uid)
 	action_chosen.emit({"uid": actor.uid, "action": "revive", "target": target, "quality": q})
 
 
 func _do_meditate() -> void:
 	var actor := _acting
 	_set_waiting("%s meditates..." % actor.name)
-	var q := await _run_qte("timing", 0.8, "%s - Meditate" % actor.name)
+	var q := await _run_qte("timing", 0.8, "%s - Meditate" % actor.name, actor.uid)
 	action_chosen.emit({"uid": actor.uid, "action": "meditate", "quality": q})
 
 
@@ -464,7 +470,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	if choice != "none":
 		var d: Dictionary = Data.DEFENSES[choice]
 		var spd: float = d.get("qte_speed", 1.0) * action.get("speed", 1.0)
-		quality = await _run_qte(d.qte, spd, "%s - %s!" % [target.name, d.name])
+		quality = await _run_qte(d.qte, spd, "%s - %s!" % [target.name, d.name], uid)
 	defense_chosen.emit({"serial": intent.serial, "uid": uid, "defense": choice, "quality": quality})
 	_set_waiting("Bracing...")
 
@@ -500,9 +506,10 @@ class _DefensePicker extends Node:
 
 # ================================================================ helpers
 
-func _run_qte(kind: String, spd: float, caption: String) -> int:
+## hero_uid: whose boons/curses (Lucky Star, Jinxed) change the QTE speed.
+func _run_qte(kind: String, spd: float, caption: String, hero_uid: int) -> int:
 	var q: Control = QTE_SCRIPTS.get(kind, QTE_SCRIPTS.timing).new()
-	q.setup(spd, caption)
+	q.setup(spd * Run.qte_speed(hero_uid), caption)
 	# Sits over the left side of the bottom panel, where the action menu was.
 	q.position = Vector2(4.0, PANEL_Y + 1.0)
 	_overlay_layer.add_child(q)
@@ -542,13 +549,12 @@ func _on_reward_pressed(row: HBoxContainer, hero_id: int, index: int) -> void:
 
 
 func _update_hud() -> void:
-	var fight := Run.encounter_index + 1
 	var gold := 0
 	for h in Run.heroes:
 		if h.owner == Net.my_id():
 			gold += h.gold
-	var kind := " (Elite)" if Run.current_encounter_kind() == "elite" else ""
-	_hud.text = "Floor %d  Fight %d/%d%s  Gold %d" % [Run.floor_num, fight, Data.SLICE_SEQUENCE.size(), kind, gold]
+	var kind: String = {"elite": "  Elite", "boss": "  BOSS"}.get(Run.encounter_kind(), "")
+	_hud.text = "Floor %d  Room %d/%d%s  Gold %d" % [Run.floor_num, Run.current_node().get("row", 0) + 1, Data.MAP_ROWS + 1, kind, gold]
 
 
 func _log_line(bbcode: String) -> void:
@@ -619,6 +625,7 @@ class UnitView extends Control:
 	var _sp_bar: ProgressBar
 	var _hp_label: Label
 	var _status_label: Label
+	var _next_label: Label
 	var _px := 48
 	var _t := 0.0
 
@@ -666,6 +673,15 @@ class UnitView extends Control:
 		_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_status_label.add_theme_constant_override("outline_size", 2)
 		add_child(_status_label)
+		if c.has("next"):
+			# Bosses telegraph their next move.
+			_next_label = Art.label("", 8, Color("ffb070"))
+			_next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_next_label.position = Vector2(-28, -16)
+			_next_label.size = Vector2(140, 10)
+			_next_label.add_theme_color_override("font_outline_color", Color.BLACK)
+			_next_label.add_theme_constant_override("outline_size", 2)
+			add_child(_next_label)
 
 	func refresh(c: Dictionary) -> void:
 		_hp_bar.max_value = c.max_hp
@@ -680,6 +696,8 @@ class UnitView extends Control:
 		for k in c.status:
 			tags.append(preload("res://scripts/combat/combat_rules.gd").STATUS_TAGS.get(k, k))
 		_status_label.text = " ".join(tags)
+		if _next_label:
+			_next_label.text = "Next: %s" % c.next if c.alive else ""
 		_sprite.modulate = Color.WHITE if c.alive else Color(0.35, 0.35, 0.45, 0.6)
 		threatened = false
 

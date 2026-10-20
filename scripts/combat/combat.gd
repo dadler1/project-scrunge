@@ -74,13 +74,13 @@ func _host_setup() -> void:
 		var cls: Dictionary = Data.CLASSES[h["class"]]
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
-			"hp": h.hp, "max_hp": s.hp, "sp": s.sp, "max_sp": s.sp,
+			"hp": h.hp, "max_hp": s.hp, "sp": int(round(s.sp * Run.start_sp_fraction(h))), "max_sp": s.sp,
 			"atk": s.atk, "mag": s.mag, "def": s.def, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
 			"skills": cls.skills.duplicate(), "cantrips": h.cantrips.duplicate(),
 			"items": h.items.duplicate(), "cantrips_used": [],
 		})
-	var kind := Run.current_encounter_kind()
+	var kind := Run.encounter_kind()
 	var group: Array = Data.FLOOR_ENCOUNTERS[Run.floor_num][kind].pick_random().duplicate()
 	var n := Run.heroes.size()
 	if kind == "normal" and n >= 3:
@@ -95,15 +95,19 @@ func _host_setup() -> void:
 		if group.count(m) > 1:
 			display_name += " " + "ABCD"[counts[m] - 1]
 		var hp := int(round(md.stats.hp * hp_scale))
-		cs.append({
+		var e := {
 			"uid": 100 + i, "team": "enemy", "owner": 0, "name": display_name, "kind": m,
 			"hp": hp, "max_hp": hp, "atk": md.stats.atk, "mag": md.stats.mag,
 			"def": md.stats.def, "spd": md.stats.spd, "alive": true, "status": {},
-			"elite": md.get("elite", false),
-		})
+			"elite": md.get("elite", false), "boss": md.get("boss", false),
+		}
+		if md.has("pattern"):
+			e.pattern_i = 0
+			e.next = Rules.peek_pattern_action(e).name
+		cs.append(e)
 	state = {"combatants": cs, "round": 0, "active": -1, "phase": "start", "encounter": kind}
 	var names := ", ".join(group.map(func(m): return Data.MONSTERS[m].name))
-	var title := "An elite foe appears" if kind == "elite" else "Enemies appear"
+	var title: String = {"elite": "An elite foe appears", "boss": "The floor's guardian awakens"}.get(kind, "Enemies appear")
 	_c_state.rpc(state, [{"type": "log", "text": "%s: %s!" % [title, names]}])
 	if await _sleep(1.2):
 		_next_turn()
@@ -161,6 +165,8 @@ func _enemy_act(c: Dictionary) -> void:
 		Rules.log_event(events, "%s uses %s!" % [c.name, action.name])
 		for eff in action.get("effects", []):
 			Rules.add_status(c, eff, c, 1, events)
+		if action.has("telegraph"):
+			Rules.log_event(events, action.telegraph)
 		state.phase = "resolving"
 		_c_state.rpc(state, events)
 		if await _sleep(TURN_DELAY):
@@ -215,6 +221,7 @@ func _check_end() -> bool:
 		state.phase = "defeat"
 		_c_state.rpc(state, [{"type": "log", "text": "The party has fallen..."}])
 		Run.active = false
+		Run.sync()
 		_c_end.rpc(false)
 		return true
 	return false
@@ -222,22 +229,30 @@ func _check_end() -> bool:
 
 func _host_victory() -> void:
 	state.phase = "victory"
-	var elite: bool = state.encounter == "elite"
+	var elite: bool = state.encounter != "normal"
 	var gold := 0
 	for e in Rules.team(state, "enemy", false):
 		var g: Array = Data.MONSTERS[e.kind].gold
 		gold += randi_range(g[0], g[1])
 	# Persist HP/items. Heroes who are down get back up with 1 HP after the fight.
+	var events: Array = [{"type": "log", "text": "Victory! Each hero gains %d gold." % gold}]
 	for c in Rules.team(state, "party", false):
 		var h := Run.hero(c.uid)
 		h.hp = c.hp if c.alive else 1
 		h.items = c.items.duplicate()
 		h.gold += gold
+		var regen := Run.post_combat_heal(h)
+		if regen > 0.0:
+			Rules.log_event(events, "%s regenerates %d HP." % [h.name, Run.heal(h, regen)])
+	if state.encounter == "boss":
+		_c_state.rpc(state, events)
+		_host_boss_defeated()
+		return
 	_rewards = {}
 	for h in Run.heroes:
 		_rewards[h.id] = {"gold": gold, "options": Rules.roll_rewards(h, elite)}
 	Run.sync()
-	_c_state.rpc(state, [{"type": "log", "text": "Victory! Each hero gains %d gold." % gold}])
+	_c_state.rpc(state, events)
 	_c_victory.rpc(_rewards)
 	for h in Run.heroes:
 		if not Net.connected_peers().has(h.owner):
@@ -305,14 +320,16 @@ func _h_reward(p: Dictionary) -> void:
 func _advance_after_victory() -> void:
 	if not await _sleep(0.6):
 		return
-	if Run.is_last_encounter():
-		Run.active = false
-		Run.sync()
+	Run.sync()
+	Net.goto_scene(Net.MAP_SCENE)
+
+
+## Beating the floor boss. Floors 2-4 come later, so for now this wins the run.
+func _host_boss_defeated() -> void:
+	Run.active = false
+	Run.sync()
+	if await _sleep(1.5):
 		_c_end.rpc(true)
-	else:
-		Run.encounter_index += 1
-		Run.sync()
-		Net.goto_scene(Net.COMBAT_SCENE)
 
 
 # ================================================================ host -> all
