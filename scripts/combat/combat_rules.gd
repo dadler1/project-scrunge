@@ -8,6 +8,8 @@ extends RefCounted
 ## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
 
 const STATUS_ORDER := ["atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "weak", "vuln", "poison", "stun"]
+# Statuses that last one turn longer when applied on a Perfect.
+const PERFECT_BONUS_TURN := ["atk_up", "vuln", "poison", "weak", "slow", "haste"]
 const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit attack", "aoe": "Attack all heroes",
 	"debuff": "Debuff", "buff": "Buff", "summon": "Summon", "defend": "Defend"}
 
@@ -121,7 +123,7 @@ static func restore_sp(target: Dictionary, amount: int, events: Array) -> void:
 
 static func effect_turns(eff: Dictionary, quality: int) -> int:
 	var turns: int = eff.get("turns", 1)
-	if quality == 2 and eff.type in ["atk_up", "def_up", "vuln", "poison", "weak", "slow", "haste"]:
+	if quality == 2 and eff.type in PERFECT_BONUS_TURN:
 		turns += 1
 	return turns
 
@@ -141,12 +143,12 @@ static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, 
 	if info.get("stack", false) and target.status.has(eff.type):
 		amount += target.status[eff.type].amount
 	target.status[eff.type] = {"turns": effect_turns(eff, quality), "amount": amount}
-	events.append({"type": "status", "uid": target.uid, "status": eff.type})
-	var name: String = info.get("name", eff.type)
+	var name := Data.status_name(eff.type, amount)
+	events.append({"type": "status", "uid": target.uid, "status": eff.type, "name": name})
 	if info.get("stack", false):
 		log_event(events, "%s's %s grows (+%d%%)." % [target.name, name.to_lower(), round(amount * 100)])
 	else:
-		log_event(events, "%s is %s." % [target.name, name.to_lower()])
+		log_event(events, "%s is %s." % [target.name, name if info.has("tier") else name.to_lower()])
 
 
 ## A monster's passive traits reacting to being hit.
@@ -321,7 +323,7 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				if a.has("sp_restore"):
 					restore_sp(t, int(round(t.max_sp * a.sp_restore * mult)), events)
 				for eff in a.get("effects", []):
-					if q >= eff.get("min_quality", 0):
+					if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 						add_status(t, eff, actor, q, events)
 			if a.has("lifesteal") and dealt > 0:
 				heal(actor, int(round(dealt * a.lifesteal)), events)
@@ -534,7 +536,7 @@ static func status_text(type: String, amount: float, turns: int) -> String:
 	var t := ""
 	if turns < 90:
 		t = " for %d turn%s" % [turns, "" if turns == 1 else "s"]
-	return "%s (%s)%s" % [s.name, desc.trim_suffix("."), t]
+	return "%s (%s)%s" % [Data.status_name(type, amount), desc.trim_suffix("."), t]
 
 
 static func status_tooltip(type: String, st: Dictionary) -> String:
@@ -592,6 +594,8 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 
 static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> String:
 	var when: String = ["", "On Good or Perfect: ", "On Perfect: "][eff.get("min_quality", 0)]
+	if eff.get("max_quality", 2) == 1:
+		when = "On Good: "
 	var amount: float = eff.get("amount", 0.0)
 	var amount_txt := ""
 	if eff.has("scale"):
@@ -600,7 +604,7 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 		amount_txt = " (Miss %d, Perfect %d)" % [maxf(1.0, round(base * 0.5)), maxf(1.0, round(base * 1.5))]
 	var text := status_text(eff.type, amount, eff.get("turns", 1))
 	var bonus := ""
-	if eff.type in ["atk_up", "def_up", "vuln", "poison", "weak", "slow", "haste"] and eff.get("min_quality", 0) < 2:
+	if eff.type in PERFECT_BONUS_TURN and eff.get("min_quality", 0) < 2:
 		bonus = ", +1 turn on Perfect"
 	var target := who.left(1).to_upper() + who.substr(1) if when == "" else who
 	return "%s%s: %s%s%s." % [when, target, text, amount_txt, bonus]

@@ -447,7 +447,7 @@ func _play_event(e: Dictionary) -> void:
 				v.die()
 		"status":
 			if v:
-				_float(v, Data.STATUSES.get(e.status, {}).get("name", e.status), Color("e0c0ff"))
+				_float(v, e.get("name", Data.status_name(e.status)), Color("e0c0ff"))
 		"summon":
 			var c := Rules.find(state, e.uid)
 			if not c.is_empty() and not _views.has(c.uid):

@@ -89,14 +89,16 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
 # heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). sp_restore: fraction of max SP. lifesteal: heal self for a
 # fraction of damage dealt. sp_gain: flat SP for the user.
-# effects: applied to targets (min_quality = QTE quality needed). self_effects: applied to the user.
+# effects: applied to targets (min_quality = QTE quality needed, max_quality = best quality it still
+# applies on). self_effects: applied to the user.
 # qte: timing | sequence | mash | direction ; qte_speed scales difficulty. fx: combat animation.
 const ABILITIES := {
 	# --- Class skills ---
 	"shield_bash": {"name": "Shield Bash", "kind": "skill", "cost": 5, "target": "enemy", "stat": "atk", "power": 0.8, "qte": "timing", "qte_speed": 1.2, "fx": "smash",
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 2}], "desc": "Slam with your shield.", "evolves": ["concussive_bash", "bulwark_bash"]},
-	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 4, "target": "self", "heal": 0.1, "qte": "mash", "fx": "shield",
-		"effects": [{"type": "def_up", "turns": 3, "amount": 0.5}], "desc": "Grit your teeth and brace."},
+	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 4, "target": "self", "qte": "mash", "fx": "shield",
+		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2, "min_quality": 1, "max_quality": 1},
+			{"type": "def_up", "turns": 3, "amount": 0.4, "min_quality": 2}], "desc": "Grit your teeth and brace."},
 	"aimed_shot": {"name": "Aimed Strike", "kind": "skill", "cost": 6, "target": "enemy", "stat": "atk", "power": 1.8, "qte": "timing", "qte_speed": 1.4, "fx": "arrow",
 		"desc": "Heavy, precise blow. Tighter timing.", "evolves": ["deadeye", "marked_shot"]},
 	"snare": {"name": "Snare", "kind": "skill", "cost": 4, "target": "enemy", "qte": "direction", "fx": "debuff",
@@ -152,7 +154,7 @@ const ABILITIES := {
 	"concussive_bash": {"name": "Concussive Bash", "kind": "skill", "cost": 6, "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "qte_speed": 1.2, "fx": "smash",
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Shield Bash, evolved: rings their bell."},
 	"bulwark_bash": {"name": "Bulwark Bash", "kind": "skill", "cost": 5, "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "smash",
-		"self_effects": [{"type": "def_up", "turns": 3, "amount": 0.5}], "desc": "Shield Bash, evolved: bash, then brace."},
+		"self_effects": [{"type": "def_up", "turns": 3, "amount": 0.4}], "desc": "Shield Bash, evolved: bash, then brace."},
 	"twin_shot": {"name": "Twin Shot", "kind": "skill", "cost": 0, "target": "enemy", "stat": "atk", "power": 0.65, "hits": 2, "qte": "timing", "fx": "arrow",
 		"desc": "Quick Shot, evolved: two arrows at once."},
 	"piercing_shot": {"name": "Piercing Shot", "kind": "skill", "cost": 0, "target": "enemy", "stat": "atk", "power": 1.15, "qte": "timing", "fx": "arrow",
@@ -211,7 +213,7 @@ const ABILITIES := {
 	"pocket_sand": {"name": "Pocket Sand", "kind": "cantrip", "cost": 0, "target": "enemy", "qte": "direction", "fx": "smoke",
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Sand, right in the eyes."},
 	"rally": {"name": "Rally", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.12, "qte": "mash", "fx": "buff",
-		"effects": [{"type": "def_up", "turns": 3, "amount": 0.3}], "desc": "Stand together."},
+		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2}], "desc": "Stand together."},
 	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "sp_restore": 0.6, "qte": "timing", "fx": "sp",
 		"desc": "Clear your mind."},
 	"fireworks": {"name": "Fireworks", "kind": "cantrip", "cost": 0, "target": "all_enemies", "flat": 8, "qte": "sequence", "fx": "fire",
@@ -264,10 +266,11 @@ const SELL_RATIO := 0.5   # merchants buy at half the base price
 
 # ---------------------------------------------------------------- statuses
 # {pct} = amount as a percentage, {amt} = amount as a number. stack: re-applying adds up.
+# tier: the name gets a tier numeral, one per this much amount (Fortified I/II/III = +20/40/60%).
 const STATUSES := {
 	"atk_up": {"name": "Empowered", "desc": "ATK and MATK +{pct}%."},
 	"rage": {"name": "Rage", "desc": "ATK +{pct}%. Grows every time it acts.", "stack": true},
-	"def_up": {"name": "Fortified", "desc": "PRES and MRES +{pct}%."},
+	"def_up": {"name": "Fortified", "desc": "PRES and MRES +{pct}%.", "tier": 0.2},
 	"haste": {"name": "Hasted", "desc": "SPD +{pct}%: acts earlier."},
 	"slow": {"name": "Slowed", "desc": "SPD -{pct}%: acts later."},
 	"weak": {"name": "Weakened", "desc": "Deals {pct}% less damage."},
@@ -558,6 +561,15 @@ const REST_HEAL := 0.35
 
 func ability(id: String) -> Dictionary:
 	return ABILITIES.get(id, {})
+
+
+## A status's display name, with its tier for tiered statuses (e.g. "Fortified II").
+func status_name(type: String, amount := 0.0) -> String:
+	var s: Dictionary = STATUSES.get(type, {})
+	var label: String = s.get("name", type)
+	if s.has("tier"):
+		label += " " + ["I", "II", "III", "IV", "V"][clampi(int(round(amount / s.tier)) - 1, 0, 4)]
+	return label
 
 
 func class_def(id: String) -> Dictionary:
