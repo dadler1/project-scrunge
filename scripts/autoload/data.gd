@@ -27,7 +27,7 @@ const STAT_NAMES := {"hp": "HP", "sp": "SP", "stamina": "STA", "atk": "ATK", "po
 const STAT_ORDER := ["hp", "sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
-	"sp": "Skill points. Skills and items cost SP; Meditate restores it.",
+	"sp": "Skill points. Skills cost SP; Meditate restores it.",
 	"stamina": "Stamina. Block costs 1, Dodge and Combat Roll cost 3. Full at the start of every fight; the Rest defense gets 2-3 back.",
 	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
@@ -97,7 +97,8 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # fraction of damage dealt. sp_gain: flat SP for the user.
 # effects: applied to targets (min_quality = QTE quality needed, max_quality = best quality it still
 # applies on). self_effects: applied to the user.
-# qte: timing | sequence | mash | direction ; qte_speed scales difficulty. fx: combat animation.
+# qte: timing | sequence | mash | direction ; qte_speed scales difficulty (skills only: cantrips and
+# items have no QTE and always land as a Good result). fx: combat animation.
 const ABILITIES := {
 	# --- Class skills ---
 	"shield_bash": {"name": "Shield Bash", "kind": "skill", "cost": 5, "target": "enemy", "stat": "atk", "power": 0.8, "qte": "timing", "qte_speed": 1.2, "fx": "smash",
@@ -199,46 +200,46 @@ const ABILITIES := {
 		"effects": [{"type": "poison", "turns": 3, "amount": 0.5, "scale": "atk", "min_quality": 1},
 			{"type": "weak", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Poison Blade, evolved: saps their strength."},
 
-	# --- Cantrips (free, once per combat; heroes hold up to MAX_CANTRIPS) ---
-	"war_cry": {"name": "War Cry", "kind": "cantrip", "cost": 0, "target": "all_allies", "qte": "mash", "fx": "buff",
+	# --- Cantrips (free, once per combat, no QTE; heroes hold up to MAX_CANTRIPS) ---
+	"war_cry": {"name": "War Cry", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "buff",
 		"effects": [{"type": "atk_up", "turns": 3, "amount": 0.3}], "desc": "Rally the party's fury."},
-	"second_wind": {"name": "Second Wind", "kind": "cantrip", "cost": 0, "target": "self", "heal": 0.35, "qte": "mash", "fx": "heal",
+	"second_wind": {"name": "Second Wind", "kind": "cantrip", "cost": 0, "target": "self", "heal": 0.35, "fx": "heal",
 		"desc": "Catch your breath."},
-	"hunters_mark": {"name": "Hunter's Mark", "kind": "cantrip", "cost": 0, "target": "enemy", "qte": "direction", "fx": "debuff",
+	"hunters_mark": {"name": "Hunter's Mark", "kind": "cantrip", "cost": 0, "target": "enemy", "fx": "debuff",
 		"effects": [{"type": "vuln", "turns": 3, "amount": 0.3, "min_quality": 1}], "desc": "Mark a weak spot."},
-	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.1, "heal_fixed": true, "qte": "timing", "fx": "heal",
+	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.1, "heal_fixed": true, "fx": "heal",
 		"desc": "Patch up an ally."},
-	"barrier": {"name": "Barrier", "kind": "cantrip", "cost": 0, "target": "all_allies", "qte": "sequence", "fx": "shield",
+	"barrier": {"name": "Barrier", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "shield",
 		"effects": [{"type": "shield", "turns": 99, "amount": 1.2, "scale": "matk"}], "desc": "A shimmering ward around the party."},
-	"mend": {"name": "Mend", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.2, "qte": "sequence", "fx": "heal",
+	"mend": {"name": "Mend", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.2, "fx": "heal",
 		"desc": "Soothing light for everyone."},
-	"smoke_bomb": {"name": "Smoke Bomb", "kind": "cantrip", "cost": 0, "target": "self", "qte": "direction", "fx": "smoke",
+	"smoke_bomb": {"name": "Smoke Bomb", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
 		"effects": [{"type": "evade", "turns": 99}], "desc": "Vanish in a cloud of smoke."},
-	"assassinate": {"name": "Assassinate", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "atk", "power": 2.6, "qte": "sequence", "fx": "slash",
+	"assassinate": {"name": "Assassinate", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "atk", "power": 2.6, "fx": "slash",
 		"desc": "A devastating finishing blow."},
-	"pocket_sand": {"name": "Pocket Sand", "kind": "cantrip", "cost": 0, "target": "enemy", "qte": "direction", "fx": "smoke",
+	"pocket_sand": {"name": "Pocket Sand", "kind": "cantrip", "cost": 0, "target": "enemy", "fx": "smoke",
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Sand, right in the eyes."},
-	"rally": {"name": "Rally", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.12, "qte": "mash", "fx": "buff",
+	"rally": {"name": "Rally", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.12, "fx": "buff",
 		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2}], "desc": "Stand together."},
-	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "sp_restore": 0.6, "qte": "timing", "fx": "sp",
+	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "sp_restore": 0.6, "fx": "sp",
 		"desc": "Clear your mind."},
-	"fireworks": {"name": "Fireworks", "kind": "cantrip", "cost": 0, "target": "all_enemies", "flat": 8, "qte": "sequence", "fx": "fire",
+	"fireworks": {"name": "Fireworks", "kind": "cantrip", "cost": 0, "target": "all_enemies", "flat": 8, "fx": "fire",
 		"effects": [{"type": "vuln", "turns": 1, "amount": 0.2, "min_quality": 2}], "desc": "Loud, bright and painful."},
-	"quickstep": {"name": "Quickstep", "kind": "cantrip", "cost": 0, "target": "self", "qte": "direction", "fx": "smoke",
+	"quickstep": {"name": "Quickstep", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
 		"effects": [{"type": "haste", "turns": 3, "amount": 0.5}, {"type": "atk_up", "turns": 2, "amount": 0.2}], "desc": "Dance ahead of the turn order."},
-	"drain": {"name": "Drain", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "matk", "power": 1.4, "lifesteal": 0.5, "qte": "sequence", "fx": "magic",
+	"drain": {"name": "Drain", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "matk", "power": 1.4, "lifesteal": 0.5, "fx": "magic",
 		"desc": "Steal an enemy's life force."},
 
-	# --- Items (one-time use, cost SP) ---
-	"health_potion": {"name": "Health Potion", "kind": "item", "cost": 2, "target": "ally", "heal": 0.4, "qte": "timing", "fx": "heal",
+	# --- Items (one-time use, free, no QTE) ---
+	"health_potion": {"name": "Health Potion", "kind": "item", "cost": 0, "target": "ally", "heal": 0.4, "fx": "heal",
 		"desc": "A red, fizzy tonic."},
-	"throwing_knife": {"name": "Throwing Knife", "kind": "item", "cost": 1, "target": "enemy", "flat": 12, "qte": "timing", "fx": "arrow",
+	"throwing_knife": {"name": "Throwing Knife", "kind": "item", "cost": 0, "target": "enemy", "flat": 12, "fx": "arrow",
 		"desc": "Balanced for throwing."},
-	"bomb": {"name": "Bomb", "kind": "item", "cost": 3, "target": "all_enemies", "flat": 10, "qte": "timing", "fx": "fire",
+	"bomb": {"name": "Bomb", "kind": "item", "cost": 0, "target": "all_enemies", "flat": 10, "fx": "fire",
 		"desc": "Light fuse, throw, duck."},
-	"elixir": {"name": "Elixir", "kind": "item", "cost": 4, "target": "all_allies", "heal": 0.25, "qte": "timing", "fx": "heal",
+	"elixir": {"name": "Elixir", "kind": "item", "cost": 0, "target": "all_allies", "heal": 0.25, "fx": "heal",
 		"desc": "Shared around the party."},
-	"smelling_salts": {"name": "Smelling Salts", "kind": "item", "cost": 2, "target": "self", "sp_restore": 0.5, "qte": "timing", "fx": "sp",
+	"smelling_salts": {"name": "Smelling Salts", "kind": "item", "cost": 0, "target": "self", "sp_restore": 0.5, "fx": "sp",
 		"desc": "Wakes the mind right up."},
 }
 

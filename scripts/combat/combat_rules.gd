@@ -237,6 +237,11 @@ static func valid_targets(state: Dictionary, actor: Dictionary, target_kind: Str
 	return []
 
 
+## Skills are played with a QTE; cantrips and items aren't (they always land as a Good result).
+static func has_qte(a: Dictionary) -> bool:
+	return a.get("qte", "") != ""
+
+
 static func can_use(actor: Dictionary, ability_id: String) -> bool:
 	var a := Data.ability(ability_id)
 	if a.is_empty() or actor.sp < a.cost:
@@ -281,6 +286,8 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			if not can_use(actor, id):
 				return false
 			var a := Data.ability(id)
+			if not has_qte(a):
+				q = 1
 			var targets: Array
 			if a.target.begins_with("all_") or a.target == "self":
 				targets = valid_targets(state, actor, a.target)
@@ -301,7 +308,7 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				log_event(events, "%s uses %s... and misses!" % [actor.name, a.name])
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
-			log_event(events, "%s uses %s (%s)." % [actor.name, a.name, qname])
+			log_event(events, ("%s uses %s (%s)." % [actor.name, a.name, qname]) if has_qte(a) else "%s uses %s." % [actor.name, a.name])
 			var fx: String = a.get("fx", "slash")
 			var hits: int = a.get("hits", 1)
 			var damaging := a.has("power") or a.has("flat")
@@ -588,6 +595,7 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 	if a.is_empty():
 		return ""
 	var lines: Array = []
+	var qte := has_qte(a)
 	var who: String = {"enemy": "an enemy", "all_enemies": "every enemy", "ally": "an ally",
 		"all_allies": "the whole party", "self": "yourself"}.get(a.target, "a target")
 	if a.has("power"):
@@ -595,43 +603,45 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		var hits: int = a.get("hits", 1)
 		var kind := "magic" if a.stat == "matk" else "physical"
 		var res := "MRES" if a.stat == "matk" else "PRES"
-		var amounts := "%d (Perfect %d)" % [round(base), round(base * 1.5)]
+		var amounts := "%d (Perfect %d)" % [round(base), round(base * 1.5)] if qte else "%d" % round(base)
 		if hits > 1:
 			lines.append("Hits %s %d times for %s %s damage each (%s of %s), minus half its %s." % [who, hits, amounts, kind, pct(a.power), Data.STAT_NAMES[a.stat], res])
 		else:
 			lines.append("Deals %s %s damage to %s (%s of %s), minus half its %s." % [amounts, kind, who, pct(a.power), Data.STAT_NAMES[a.stat], res])
 	if a.has("flat"):
-		lines.append("Deals %d damage to %s (Perfect %d). Ignores resistance." % [a.flat, who, round(a.flat * 1.5)])
+		lines.append("Deals %d damage to %s%s. Ignores resistance." % [a.flat, who, " (Perfect %d)" % round(a.flat * 1.5) if qte else ""])
 	if a.has("heal"):
 		var hp_txt := ""
 		if a.target == "self" and user.has("max_hp"):
 			hp_txt = " (~%d HP)" % round(user.max_hp * a.heal)
-		if a.get("heal_fixed", false):
-			lines.append("Heals %s for %s of max HP%s on any hit." % [who, pct(a.heal), hp_txt])
+		if a.get("heal_fixed", false) or not qte:
+			lines.append("Heals %s for %s of max HP%s." % [who, pct(a.heal), hp_txt])
 		else:
 			lines.append("Heals %s for %s of max HP%s (Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 1.5)])
 	if a.has("sp_restore"):
-		lines.append("Restores %s of max SP (Perfect %s)." % [pct(a.sp_restore), pct(a.sp_restore * 1.5)])
+		lines.append("Restores %s of max SP%s." % [pct(a.sp_restore), " (Perfect %s)" % pct(a.sp_restore * 1.5) if qte else ""])
 	if a.has("lifesteal"):
 		lines.append("Heals you for %s of the damage dealt." % pct(a.lifesteal))
 	if a.has("sp_gain"):
 		lines.append("Restores %d SP to you." % a.sp_gain)
 	for eff in a.get("effects", []):
-		lines.append(_effect_line(eff, user, who))
+		if qte or eff.get("min_quality", 0) < 2:  # without a QTE, Perfect-only effects never happen
+			lines.append(_effect_line(eff, user, who, qte))
 	for eff in a.get("self_effects", []):
-		lines.append(_effect_line(eff, user, "yourself"))
+		lines.append(_effect_line(eff, user, "yourself", qte))
 	var meta: Array = []
 	if a.cost > 0:
 		meta.append("Costs %d SP." % a.cost)
 	match a.kind:
 		"cantrip": meta.append("Once per combat.")
 		"item": meta.append("Single use.")
-	var qte: String = {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash", "direction": "reaction arrow"}.get(a.qte, a.qte)
-	meta.append("QTE: %s%s. A Miss does nothing." % [qte, " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
+	if qte:
+		var kind: String = {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash", "direction": "reaction arrow"}.get(a.qte, a.qte)
+		meta.append("QTE: %s%s. A Miss does nothing." % [kind, " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
 	return " ".join(lines) + "\n" + " ".join(meta)
 
 
-static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> String:
+static func _effect_line(eff: Dictionary, user: Dictionary, who: String, qte := true) -> String:
 	var when: String = ["", "", "On Perfect: "][eff.get("min_quality", 0)]
 	if eff.get("max_quality", 2) == 1:
 		when = "On Good: "
@@ -640,10 +650,10 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 	if eff.has("scale"):
 		var base: float = amount * user.get(eff.scale, 0)
 		amount = maxf(1.0, round(base))
-		amount_txt = " (Perfect %d)" % maxf(1.0, round(base * 1.5))
+		amount_txt = " (Perfect %d)" % maxf(1.0, round(base * 1.5)) if qte else ""
 	var text := status_text(eff.type, amount, eff.get("turns", 1))
 	var bonus := ""
-	if eff.type in PERFECT_BONUS_TURN and eff.get("min_quality", 0) < 2:
+	if qte and eff.type in PERFECT_BONUS_TURN and eff.get("min_quality", 0) < 2:
 		bonus = ", +1 turn on Perfect"
 	var target := who.left(1).to_upper() + who.substr(1) if when == "" else who
 	return "%s%s: %s%s%s." % [when, target, text, amount_txt, bonus]
@@ -669,14 +679,17 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 			lines.append("~%s item, single use" % Data.ITEM_RARITY.get(id, "common").capitalize())
 		"cantrip":
 			lines.append("~Free, once per combat")
-	if a.kind != "cantrip":
+	if a.kind == "skill":
 		lines.append("SP: %d" % a.cost)
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
 	lines.append("")
-	for q in 3:
-		lines.append("%s: %s" % [OUTCOME_NAMES[q], outcome_text(id, user, q)])
+	if has_qte(a):
+		for q in 3:
+			lines.append("%s: %s" % [OUTCOME_NAMES[q], outcome_text(id, user, q)])
+	else:
+		lines.append("Effect: %s" % outcome_text(id, user, 1))
 	if a.kind == "item":
 		lines.append("")
 		lines.append("Value: %d gold" % Data.price(id))

@@ -657,7 +657,7 @@ func _show_root_menu() -> void:
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false,
 		"Free abilities, once per combat. You hold up to %d." % Data.MAX_CANTRIPS, "i_cantrip")
-	_add_button("Items", _show_list.bind("item"), false, "One-time consumables that cost SP.", "i_item")
+	_add_button("Items", _show_list.bind("item"), false, "One-time consumables. Free to use.", "i_item")
 	var med: float = c.max_sp * Data.MEDITATE_SP[1]
 	_add_button("Meditate", _do_meditate, false, "Restore %d SP (Perfect %d; a Miss restores nothing). Timing bar." % [
 		round(med), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
@@ -737,7 +737,11 @@ func _commit_ability(target: int, id: String) -> void:
 	var v: UnitView = _views.get(actor.uid)
 	if v:
 		v.set_pose(_pose_for(a), Art.ability_icon(id) if a.kind == "item" else null, FX_COLORS.get(a.get("fx", ""), Color.WHITE))
-	var q := await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid)
+	var q := 1  # cantrips and items have no QTE: a short pose, then they land
+	if Rules.has_qte(a):
+		q = await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid)
+	else:
+		await _wait(0.5)
 	if is_instance_valid(v):
 		v.clear_pose()
 	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q})
