@@ -184,6 +184,7 @@ const SPRITES := {
 	"i_parry": ["g......g", ".g....g.", "..g..g..", "...gg...", "...gg...", "..y..y..", ".y....y.", "y......y"],
 	"i_block": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
 	"i_counter": ["..OOOO..", ".O....O.", "O......O", "O....OOO", "O.....O.", ".O......", "..OOO...", "........"],
+	"i_back": ["...w....", "..ww....", ".wwwwwww", "wwwwwwww", ".wwwwwww", "..ww....", "...w....", "........"],
 	"i_bag": ["..kkkk..", ".kn..nk.", "kNNNNNNk", "knnnnnnk", "knnyynnk", "knnnnnnk", "kNNNNNNk", ".kkkkkk."],
 	"i_equipment": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
 	"i_boon": ["...y....", "...y....", "..yyy...", "yyyyyyy.", ".yyyyy..", "..yyy...", ".yy.yy..", ".y...y.."],

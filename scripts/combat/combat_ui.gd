@@ -620,6 +620,15 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 	return b
 
 
+## An icon-only back arrow (Esc does the same).
+func _add_back_button(cb: Callable) -> Button:
+	var b := _add_button("", cb, false, "Back (Esc)", "i_back")
+	b.custom_minimum_size = Vector2(28, 18)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN  # don't stretch to the grid column
+	return b
+
+
 func _focus_first() -> void:
 	for c in _menu_grid.get_children():
 		if c is Button and not c.disabled and not c.is_queued_for_deletion():
@@ -672,7 +681,7 @@ func _show_list(kind: String) -> void:
 			label += " (used)"
 		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
 		RichTip.attach(b, Rules.ability_tooltip(id, c))
-	_add_button("< Back", _show_root_menu)
+	_add_back_button(_show_root_menu)
 	if ids.is_empty():
 		_menu_desc.text = {"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind]
 	_focus_first()
@@ -697,7 +706,7 @@ func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 		var t := Rules.find(state, uid)
 		_add_button("%s %d/%d" % [t.name, t.hp, t.max_hp], on_pick.bind(uid), false, "Choose a target (or click one).")
 		_views[uid].targetable = true
-	_add_button("< Back", on_back)
+	_add_back_button(on_back)
 	_menu_desc.text = "Choose a target (or click one)."
 	_pending_target_pick = on_pick
 	_focus_first()
