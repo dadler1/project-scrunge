@@ -118,31 +118,78 @@ func _build_left(h: Dictionary) -> void:
 	portrait.flip_h = true
 	_left.add_child(portrait)
 	_left.add_child(Art.label("%s the %s" % [h.name, Data.CLASSES[h["class"]].name], 9, Color("f1c40f")))
-	var hp := Art.icon_label("i_hp", "HP %d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3))
+	# HP as a bar, gold, then the stats in a framed table: icon, name, value (and the bonus or
+	# penalty from gear, boons and curses), grouped and with alternating row shading.
+	var hp := HBoxContainer.new()
+	hp.add_theme_constant_override("separation", 4)
 	hp.tooltip_text = Data.STAT_DESCS.hp
+	hp.add_child(_icon(Art.sprite("i_hp")))
+	var bar := Art.bar(Art.HP_COLOR, 6)
+	bar.max_value = s.hp
+	bar.value = h.hp
+	bar.custom_minimum_size = Vector2(70, 6)
+	bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	hp.add_child(bar)
+	hp.add_child(Art.label("%d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3)))
 	_left.add_child(hp)
 	var gold := Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f"))
 	gold.tooltip_text = Data.STAT_DESCS.gold
 	_left.add_child(gold)
-	var icons := {"sp": "i_sp", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
-	for k in ["sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]:
-		var txt := "%s %d" % [Data.STAT_NAMES[k], s[k]]
-		var color := Color("eeeaff")
-		if base.has(k) and s[k] != base[k]:
-			var diff: int = s[k] - base[k]
-			txt += "  (%s%d)" % ["+" if diff > 0 else "", diff]
-			color = Color("7ee081") if diff > 0 else Color("ff8a80")
-		var row := Art.icon_label(icons[k], txt, 8, color)
-		row.tooltip_text = Data.STAT_DESCS[k]
-		row.mouse_filter = MOUSE_FILTER_STOP
-		_left.add_child(row)
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
 	var formula := "ATK = %d weapon + %d%% of %d POW (%s)" % [w.get("dmg", 0), round(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5) * 100),
 		s.pow, w.get("speed", "bare hands")]
-	var f := Art.label(formula, 7, Color("8a80c0"))
-	f.autowrap_mode = TextServer.AUTOWRAP_WORD
-	f.custom_minimum_size = Vector2(140, 0)
-	_left.add_child(f)
+	var icons := {"sp": "i_sp", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	var table := PanelContainer.new()
+	table.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 3))
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 0)
+	table.add_child(rows)
+	var n := 0
+	for group in [["sp", "stamina"], ["atk", "pow", "matk"], ["def", "pres", "mres"], ["spd"]]:
+		if n > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 3)
+			rows.add_child(gap)
+		for k in group:
+			var diff: int = s[k] - base[k] if base.has(k) else 0
+			var tip: String = Data.STAT_DESCS[k] + ("
+You: " + formula if k == "atk" else "")
+			rows.add_child(_stat_row(Art.sprite(icons[k]), Data.STAT_NAMES[k], s[k], diff, tip, n % 2 == 1))
+			n += 1
+	_left.add_child(table)
+
+
+## One row of the stat table: icon, name, value right-aligned, then any bonus (+2) or penalty.
+func _stat_row(icon: Texture2D, stat_name: String, value: int, diff: int, tip: String, shaded: bool) -> Control:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", Art.box(Color(1, 1, 1, 0.05) if shaded else Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 2))
+	row.tooltip_text = tip
+	row.mouse_filter = MOUSE_FILTER_STOP
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	row.add_child(hb)
+	hb.add_child(_icon(icon))
+	var name_l := Art.label(stat_name, 8, Color("b0a8e0"))
+	name_l.size_flags_horizontal = SIZE_EXPAND_FILL
+	hb.add_child(name_l)
+	var val := Art.label(str(value), 8, Color("eeeaff") if diff == 0 else (Color("7ee081") if diff > 0 else Color("ff8a80")))
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hb.add_child(val)
+	var bonus := Art.label("" if diff == 0 else "%s%d" % ["+" if diff > 0 else "", diff], 7, Color("7ee081") if diff > 0 else Color("ff8a80"))
+	bonus.custom_minimum_size = Vector2(18, 0)  # keeps every value lined up, bonus or not
+	bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hb.add_child(bonus)
+	return row
+
+
+func _icon(tex: Texture2D) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.custom_minimum_size = Vector2(8, 8)
+	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	return t
 
 
 # ---------------------------------------------------------------- middle: gear and bag

@@ -672,7 +672,7 @@ func backdrop(floor_num: int = 1) -> Texture2D:
 	return tex
 
 
-func _box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
+func box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -687,23 +687,23 @@ func _box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
 func _build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 10
-	t.set_stylebox("panel", "Panel", _box(Color("1b1830"), Color("8a80c0"), 2, 6))
-	t.set_stylebox("panel", "PanelContainer", _box(Color("1b1830ee"), Color("8a80c0"), 2, 6))
-	t.set_stylebox("normal", "Button", _box(Color("2c2850"), Color("6a60a0")))
-	t.set_stylebox("hover", "Button", _box(Color("3d3870"), Color("e8d8a0")))
-	t.set_stylebox("pressed", "Button", _box(Color("4e4790"), Color("f1c40f")))
-	t.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), Color("f1c40f")))
-	t.set_stylebox("disabled", "Button", _box(Color("1f1c33"), Color("3a3560")))
+	t.set_stylebox("panel", "Panel", box(Color("1b1830"), Color("8a80c0"), 2, 6))
+	t.set_stylebox("panel", "PanelContainer", box(Color("1b1830ee"), Color("8a80c0"), 2, 6))
+	t.set_stylebox("normal", "Button", box(Color("2c2850"), Color("6a60a0")))
+	t.set_stylebox("hover", "Button", box(Color("3d3870"), Color("e8d8a0")))
+	t.set_stylebox("pressed", "Button", box(Color("4e4790"), Color("f1c40f")))
+	t.set_stylebox("focus", "Button", box(Color(0, 0, 0, 0), Color("f1c40f")))
+	t.set_stylebox("disabled", "Button", box(Color("1f1c33"), Color("3a3560")))
 	t.set_color("font_color", "Button", Color("eeeaff"))
 	t.set_color("font_hover_color", "Button", Color("fff4c0"))
 	t.set_color("font_disabled_color", "Button", Color("6a6590"))
-	t.set_stylebox("normal", "LineEdit", _box(Color("120f22"), Color("6a60a0")))
-	t.set_stylebox("focus", "LineEdit", _box(Color("120f22"), Color("f1c40f")))
+	t.set_stylebox("normal", "LineEdit", box(Color("120f22"), Color("6a60a0")))
+	t.set_stylebox("focus", "LineEdit", box(Color("120f22"), Color("f1c40f")))
 	t.set_color("font_color", "Label", Color("eeeaff"))
-	t.set_stylebox("normal", "RichTextLabel", _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
-	t.set_stylebox("background", "ProgressBar", _box(Color("120f22"), Color("000000"), 1, 0))
-	t.set_stylebox("fill", "ProgressBar", _box(Color("c0392b"), Color(0, 0, 0, 0), 0, 0))
-	t.set_stylebox("panel", "TooltipPanel", _box(Color("120f22f0"), Color("f1c40f"), 1, 4))
+	t.set_stylebox("normal", "RichTextLabel", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
+	t.set_stylebox("background", "ProgressBar", box(Color("120f22"), Color("000000"), 1, 0))
+	t.set_stylebox("fill", "ProgressBar", box(Color("c0392b"), Color(0, 0, 0, 0), 0, 0))
+	t.set_stylebox("panel", "TooltipPanel", box(Color("120f22f0"), Color("f1c40f"), 1, 4))
 	t.set_font_size("font_size", "TooltipLabel", 8)
 	t.set_color("font_color", "TooltipLabel", Color("eeeaff"))
 	return t
@@ -754,5 +754,5 @@ func bar(fill: Color, h := 4) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
-	b.add_theme_stylebox_override("fill", _box(fill, Color(0, 0, 0, 0), 0, 0))
+	b.add_theme_stylebox_override("fill", box(fill, Color(0, 0, 0, 0), 0, 0))
 	return b
