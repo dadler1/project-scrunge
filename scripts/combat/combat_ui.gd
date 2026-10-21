@@ -1136,10 +1136,11 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 
 # ================================================================ helpers
 
-## hero_uid: whose boons/curses (Lucky Star, Jinxed) change the QTE speed.
+## The hero's own action QTE (skill, Meditate, Revive). hero_uid: whose DEX and boons/curses
+## (Lucky Star, Jinxed) change the QTE speed.
 func _run_qte(kind: String, spd: float, caption: String, hero_uid: int) -> int:
 	var q: Control = QTE_SCRIPTS.get(kind, QTE_SCRIPTS.timing).new()
-	q.setup(spd * Run.qte_speed(hero_uid), caption)
+	q.setup(spd * Run.qte_speed(hero_uid) * Run.dex_qte_speed(hero_uid), caption)
 	# Sits over the left side of the bottom panel, where the action menu was.
 	q.position = Vector2(MENU_X - 4.0, PANEL_Y + 1.0)
 	_overlay_layer.add_child(q)

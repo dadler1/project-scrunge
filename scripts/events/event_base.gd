@@ -192,11 +192,12 @@ func hero_name(id: int) -> String:
 	return Run.hero(id).get("name", "?")
 
 
-## Runs a QTE over the event (owner side) and returns its quality.
-func run_qte(kind: String, spd: float, caption: String, hero_id: int) -> int:
+## Runs a QTE over the event (owner side) and returns its quality. dex: the hero's DEX also
+## changes its speed (trap disarms).
+func run_qte(kind: String, spd: float, caption: String, hero_id: int, dex := false) -> int:
 	_qte_busy = true
 	var q: Control = CombatUI.QTE_SCRIPTS.get(kind, CombatUI.QTE_SCRIPTS.timing).new()
-	q.setup(spd * Run.qte_speed(hero_id), caption)
+	q.setup(spd * Run.qte_speed(hero_id) * (Run.dex_qte_speed(hero_id) if dex else 1.0), caption)
 	q.position = Vector2((640.0 - q.SIZE.x) / 2.0, 150.0)
 	_overlay.add_child(q)
 	var quality: int = await q.finished

@@ -137,16 +137,18 @@ func _build_left(h: Dictionary) -> void:
 	gold.tooltip_text = Data.STAT_DESCS.gold
 	_left.add_child(gold)
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
-	var formula := "ATK = %d weapon + %d%% of %d POW (%s)" % [w.get("dmg", 0), round(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5) * 100),
-		s.pow, w.get("speed", "bare hands")]
-	var icons := {"mana": "i_mana", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	# POW is hidden: the ATK tooltip splits ATK into "weapon" and "strength".
+	var from_strength := int(round(s.pow * Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)))
+	var formula := "%d from your weapon + %d from strength%s" % [w.get("dmg", 0), from_strength,
+		"" if s.atk == w.get("dmg", 0) + from_strength else " (with boons and curses: %d)" % s.atk]
+	var icons := {"mana": "i_mana", "stamina": "i_stamina", "dex": "i_dex", "atk": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 	var table := PanelContainer.new()
 	table.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 3))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 0)
 	table.add_child(rows)
 	var n := 0
-	for group in [["mana", "stamina"], ["atk", "pow", "matk"], ["def", "pres", "mres"], ["spd"]]:
+	for group in [["mana", "stamina"], ["dex", "atk", "matk"], ["def", "pres", "mres"], ["spd"]]:
 		if n > 0:
 			var gap := Control.new()
 			gap.custom_minimum_size = Vector2(0, 3)

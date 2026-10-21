@@ -165,7 +165,8 @@ func modifiers(h: Dictionary) -> Array:
 
 
 ## Class base stats plus equipment, boons and curses, and the derived ATK:
-## weapon damage + POW x the weapon's speed factor (bare hands: POW x0.5).
+## weapon damage + POW x the weapon's speed factor (bare hands: POW x0.5), plus flat ATK
+## bonuses (e.g. Might), times any ATK multiplier (e.g. Withered).
 func stats(h: Dictionary) -> Dictionary:
 	var s: Dictionary = Data.CLASSES[h["class"]].stats.duplicate()
 	for slot in h.equipment:
@@ -178,18 +179,21 @@ func stats(h: Dictionary) -> Dictionary:
 	for m in mods:
 		for k in m.get("stats", {}):
 			s[k] = s.get(k, 0) + m.stats[k]
+	var atk_mult := 1.0
 	for m in mods:
 		for k in m.get("stat_mult", {}):
-			s[k] = int(round(s.get(k, 0) * m.stat_mult[k]))
+			if k == "atk":
+				atk_mult *= m.stat_mult[k]  # ATK is derived below
+			else:
+				s[k] = int(round(s.get(k, 0) * m.stat_mult[k]))
 	s.hp = maxi(1, s.hp)
-	for k in ["def", "pres", "mres", "pow", "matk"]:
-		s[k] = maxi(0, s[k])
+	for k in ["def", "pres", "mres", "pow", "matk", "dex"]:
+		s[k] = maxi(0, s.get(k, 0))
 	s.spd = maxi(1, s.spd)
+	var atk_bonus: int = s.get("atk", 0)
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.get("weapon", ""), {})
-	if w.is_empty():
-		s.atk = int(round(s.pow * 0.5))
-	else:
-		s.atk = int(round(w.dmg + s.pow * Data.WEAPON_SPEEDS[w.speed]))
+	var base: float = s.pow * 0.5 if w.is_empty() else w.dmg + s.pow * Data.WEAPON_SPEEDS[w.speed]
+	s.atk = maxi(0, int(round((base + atk_bonus) * atk_mult)))
 	return s
 
 
@@ -223,6 +227,16 @@ func qte_speed(hero_id: int) -> float:
 	for m in modifiers(hero(hero_id)):
 		mult *= m.get("qte_speed", 1.0)
 	return mult
+
+
+## QTE speed multiplier from DEX, for the hero's own skill, Meditate, Revive and trap-disarm
+## QTEs (not defenses): each point above Data.DEX_BASE is DEX_QTE_STEP slower, below is faster.
+func dex_qte_speed(hero_id: int) -> float:
+	var h := hero(hero_id)
+	if h.is_empty():
+		return 1.0
+	var dex: int = stats(h).get("dex", Data.DEX_BASE)
+	return clampf(1.0 - Data.DEX_QTE_STEP * (dex - Data.DEX_BASE), 0.5, 1.5)
 
 
 func start_mana_fraction(h: Dictionary) -> float:

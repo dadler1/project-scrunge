@@ -966,6 +966,7 @@ const SPRITES := {
 	"i_atk": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
 	"i_mag": ["...p....", "...p....", "..ppp...", "ppppppp.", ".ppppp..", "..ppp...", ".pp.pp..", ".p...p.."],
 	"i_def": [".gggggg.", "gwwggggG", "gwggggGG", "gggggGGG", ".ggggGG.", ".gggGGG.", "..gGGG..", "...GG..."],
+	"i_dex": ["..OOOO..", ".O....O.", "O..ww..O", "O.wOOw.O", "O.wOOw.O", "O..ww..O", ".O....O.", "..OOOO.."],  # bullseye: precision
 	"i_spd": ["....yy..", "...yy...", "..yy....", ".yyyyy..", "...yy...", "..yy....", ".yy.....", ".y......"],
 	"i_skill": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
 	"i_cantrip": ["...c....", "...c....", "..cwc...", "ccwwwcc.", "..cwc...", "...c....", "...c....", "........"],

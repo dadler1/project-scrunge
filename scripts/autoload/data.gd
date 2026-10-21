@@ -12,8 +12,11 @@ const QTE_PACE := 1.5            # every QTE (attacks, defenses, traps, curses) 
 const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider than this, edge to edge
 
 # ---------------------------------------------------------------- stats
-# POW (physical power) and the weapon make up ATK: ATK = weapon damage + POW x the weapon's
-#   speed factor (heavy weapons get more out of POW). Physical skills deal ATK x power.
+# POW (physical power, hidden from players) and the weapon make up ATK: ATK = weapon damage +
+#   POW x the weapon's speed factor (heavy weapons get more out of POW), plus flat ATK bonuses
+#   (Might). Physical skills deal ATK x power.
+# DEX: makes the hero's own skill, Meditate, Revive and trap-disarm QTEs slower and easier
+#   (DEX_QTE_STEP per point away from DEX_BASE; see Run.dex_qte_speed). Defenses use DEF instead.
 # MATK: spells deal MATK x the spell's power.
 # DEF: widens the timing windows of the defense minigames (easier dodges, blocks, parries) and
 #   raises the share of each hit Block, Shield Wall and Ward negate.
@@ -23,25 +26,30 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 # Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
-const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
-	"pres": "PRES", "mres": "MRES", "spd": "SPD"}
-const STAT_ORDER := ["hp", "mana", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
+const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
+	"def": "DEF", "pres": "PRES", "mres": "MRES", "spd": "SPD"}
+# Stats shown to players, in order (POW is hidden).
+const STAT_ORDER := ["hp", "mana", "stamina", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"mana": "Mana. Skills cost it; Meditate restores it.",
 	"stamina": "Stamina. Block costs 1, Dodge and Combat Roll cost 3. Full at the start of every fight; the Rest defense gets 2-3 back.",
-	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
+	"dex": "Dexterity. Higher DEX makes your skill, Meditate, Revive and trap-disarm QTEs slower and easier.",
+	"atk": "Attack. Physical skills deal ATK x their power. Comes from your weapon and your strength.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
 	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
 	"def": "Defense. Widens the timing windows of dodge, block, parry and ward, and makes Block, Shield Wall and Ward negate more.",
 	"pres": "Physical resistance. Each physical hit loses half your PRES.",
 	"mres": "Magical resistance. Each magical hit loses half your MRES.",
-	"spd": "Speed (dexterity). Higher SPD acts earlier every round. Disarms some traps.",
+	"spd": "Speed. Higher SPD acts earlier every round.",
 	"gold": "Gold. Money to be spent at a merchant... or maybe somewhere else.",
 }
 # What each stat stands for when an event checks it.
-const STAT_HINTS := {"pow": "strength", "matk": "intellect", "def": "reflexes", "pres": "toughness", "mres": "willpower", "spd": "dexterity"}
+const STAT_HINTS := {"atk": "strength", "pow": "strength", "dex": "dexterity", "matk": "intellect", "def": "reflexes",
+	"pres": "toughness", "mres": "willpower", "spd": "quickness"}
 const DEF_WINDOW_BONUS := 0.05  # each point of DEF widens defense timing windows by 5%
+const DEX_BASE := 5         # DEX at which skill QTEs run at the normal pace
+const DEX_QTE_STEP := 0.04  # each point of DEX above (below) DEX_BASE makes them 4% slower (faster)
 
 const WEAPON_SPEEDS := {"light": 0.6, "medium": 0.85, "heavy": 1.2}
 # Each weapon type grants two skills; the class grants the other two.
@@ -58,7 +66,7 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Tough front-liner who shields the party.",
-		"stats": {"hp": 60, "mana": 20, "stamina": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "mana": 20, "stamina": 4, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
 		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
@@ -66,7 +74,7 @@ const CLASSES := {
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Marksman who slows and marks foes.",
-		"stats": {"hp": 45, "mana": 25, "stamina": 6, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "mana": 25, "stamina": 6, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
 		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
@@ -74,7 +82,7 @@ const CLASSES := {
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who hits every foe.",
-		"stats": {"hp": 35, "mana": 40, "stamina": 3, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "mana": 40, "stamina": 3, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
 		"defense": "ward",
 		"items": ["health_potion", "bomb"],
@@ -82,7 +90,7 @@ const CLASSES := {
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker who poisons and parries.",
-		"stats": {"hp": 40, "mana": 30, "stamina": 7, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "mana": 30, "stamina": 7, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
 		"defense": "parry",
 		"items": ["health_potion", "bomb"],
@@ -408,15 +416,15 @@ const EQUIPMENT := {
 	"rusty_sword": {"name": "Rusty Sword", "slot": "weapon", "type": "sword", "dmg": 5, "speed": "medium", "stats": {"spd": -1}, "look": "w_rusty_sword"},
 	"war_axe": {"name": "War Axe", "slot": "weapon", "type": "axe", "dmg": 6, "speed": "heavy", "stats": {"spd": -1}, "look": "w_war_axe"},
 	"short_bow": {"name": "Short Bow", "slot": "weapon", "type": "bow", "dmg": 3, "speed": "medium", "stats": {}, "look": "w_short_bow"},
-	"hunting_bow": {"name": "Hunting Bow", "slot": "weapon", "type": "bow", "dmg": 4, "speed": "medium", "stats": {"spd": 1}, "look": "w_hunting_bow"},
+	"hunting_bow": {"name": "Hunting Bow", "slot": "weapon", "type": "bow", "dmg": 4, "speed": "medium", "stats": {"spd": 1, "dex": 1}, "look": "w_hunting_bow"},
 	"apprentice_staff": {"name": "Apprentice Staff", "slot": "weapon", "type": "staff", "dmg": 2, "speed": "heavy", "stats": {"matk": 1}, "look": "w_apprentice_staff"},
 	"oak_staff": {"name": "Oak Staff", "slot": "weapon", "type": "staff", "dmg": 3, "speed": "heavy", "stats": {"matk": 4}, "look": "w_oak_staff"},
 	"dagger": {"name": "Dagger", "slot": "weapon", "type": "dagger", "dmg": 4, "speed": "light", "stats": {}, "look": "w_dagger"},
-	"bone_knife": {"name": "Bone Knife", "slot": "weapon", "type": "dagger", "dmg": 5, "speed": "light", "stats": {"spd": 1}, "look": "w_bone_knife"},
+	"bone_knife": {"name": "Bone Knife", "slot": "weapon", "type": "dagger", "dmg": 5, "speed": "light", "stats": {"spd": 1, "dex": 1}, "look": "w_bone_knife"},
 	"leather_vest": {"name": "Leather Vest", "slot": "armor", "stats": {"pres": 2, "hp": 5}, "look": {"light": "n", "dark": "N"}},
 	"chainmail": {"name": "Chainmail", "slot": "armor", "stats": {"pres": 4, "spd": -1}, "look": {"light": "g", "dark": "G"}},
 	"mage_robe": {"name": "Mage Robe", "slot": "armor", "stats": {"mres": 3, "matk": 1}, "look": {"light": "b", "dark": "B"}},
-	"lucky_charm": {"name": "Lucky Charm", "slot": "trinket", "stats": {"spd": 2}},
+	"lucky_charm": {"name": "Lucky Charm", "slot": "trinket", "stats": {"spd": 1, "dex": 2}},
 	"mana_amulet": {"name": "Spirit Amulet", "slot": "trinket", "stats": {"mana": 8}},
 	"giants_belt": {"name": "Giant's Belt", "slot": "trinket", "stats": {"hp": 15}},
 	"focus_ring": {"name": "Focus Ring", "slot": "trinket", "stats": {"def": 3}},
@@ -466,7 +474,7 @@ const ROOM_SCENES := {
 const CURSES := {
 	"frail": {"name": "Frail", "desc": "Max HP -15%.", "stat_mult": {"hp": 0.85}},
 	"sluggish": {"name": "Sluggish", "desc": "SPD -2.", "stats": {"spd": -2}},
-	"withered": {"name": "Withered", "desc": "POW and MATK -20%.", "stat_mult": {"pow": 0.8, "matk": 0.8}},
+	"withered": {"name": "Withered", "desc": "ATK and MATK -20%.", "stat_mult": {"atk": 0.8, "matk": 0.8}},
 	"brittle": {"name": "Brittle", "desc": "PRES and MRES -2.", "stats": {"pres": -2, "mres": -2}},
 	"clumsy": {"name": "Clumsy", "desc": "DEF -3: tighter defense timing.", "stats": {"def": -3}},
 	"drained": {"name": "Drained", "desc": "Start every fight with half your {mana}.", "start_mana": 0.5},
@@ -474,11 +482,12 @@ const CURSES := {
 }
 const BOONS := {
 	"vigor": {"name": "Vigor", "desc": "Max HP +12.", "stats": {"hp": 12}},
-	"might": {"name": "Might", "desc": "POW +3.", "stats": {"pow": 3}, "req": {"stat": "pow", "min": 6}},
+	"might": {"name": "Might", "desc": "ATK +3.", "stats": {"atk": 3}, "req": {"stat": "atk", "min": 8}},
 	"arcana": {"name": "Arcana", "desc": "MATK +4.", "stats": {"matk": 4}, "req": {"stat": "matk", "min": 7}},
 	"swiftness": {"name": "Swiftness", "desc": "SPD +2.", "stats": {"spd": 2}, "req": {"stat": "spd", "min": 6}},
 	"stone_skin": {"name": "Stone Skin", "desc": "PRES +3.", "stats": {"pres": 3}, "req": {"stat": "pres", "min": 3}},
 	"spirit_shell": {"name": "Spirit Shell", "desc": "MRES +3.", "stats": {"mres": 3}, "req": {"stat": "mres", "min": 3}},
+	"deft_hands": {"name": "Deft Hands", "desc": "DEX +2: easier attack QTEs.", "stats": {"dex": 2}, "req": {"stat": "dex", "min": 6}},
 	"keen_reflexes": {"name": "Keen Reflexes", "desc": "DEF +3: wider defense timing.", "stats": {"def": 3}},
 	"deep_well": {"name": "Deep Well", "desc": "+10 max {mana}.", "stats": {"mana": 10}},
 	"lucky_star": {"name": "Lucky Star", "desc": "Your QTEs run 20% slower.", "qte_speed": 0.8},
@@ -510,13 +519,13 @@ const SHOP_INTROS := [
 # Traps never knock a hero below 1 HP.
 const TRAPS := {
 	"spike_pit": {"name": "Spike Pit", "verb": "Leap clear", "qte": "direction", "speed": 1.0, "damage": [0.25, 0.10, 0.0],
-		"disarm": {"stat": "spd", "min": 8, "verb": "Jam the trigger plate"},
+		"disarm": {"stat": "dex", "min": 8, "verb": "Jam the trigger plate"},
 		"desc": "The floor gives way above a bed of rusty spikes!"},
 	"swinging_blade": {"name": "Swinging Blade", "verb": "Time the dash", "qte": "timing", "speed": 1.2, "damage": [0.30, 0.12, 0.0],
-		"disarm": {"stat": "spd", "min": 7, "verb": "Slip under the blade"},
+		"disarm": {"stat": "dex", "min": 7, "verb": "Slip under the blade"},
 		"desc": "A pendulum blade sweeps back and forth across the corridor."},
 	"cave_in": {"name": "Cave-in", "verb": "Shove the rocks", "qte": "mash", "speed": 1.0, "damage": [0.25, 0.12, 0.03],
-		"disarm": {"stat": "pow", "min": 7, "verb": "Hold up the beam"},
+		"disarm": {"stat": "atk", "min": 9, "verb": "Hold up the beam"},
 		"desc": "The ceiling groans. Rocks rain down and pin you in place!"},
 	"hex_runes": {"name": "Hex Runes", "verb": "Trace the counter-rune", "qte": "sequence", "speed": 1.0, "damage": [0.15, 0.05, 0.0],
 		"curse_on_miss": "jinxed", "disarm": {"stat": "matk", "min": 9, "verb": "Unravel the runes"},
@@ -633,14 +642,14 @@ func defenses_for(cls: String) -> Array:
 	return out
 
 
-## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of POW). SPD -1".
+## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of strength). SPD -1".
 func equip_desc(id: String) -> String:
 	var e: Dictionary = EQUIPMENT.get(id, {})
 	if e.is_empty():
 		return ""
 	var parts: Array = []
 	if e.slot == "weapon":
-		parts.append("%s - %d damage, %s (%d%% of POW)" % [WEAPON_TYPES[e.type].name, e.dmg, e.speed, round(WEAPON_SPEEDS[e.speed] * 100)])
+		parts.append("%s - %d damage, %s (%d%% of strength)" % [WEAPON_TYPES[e.type].name, e.dmg, e.speed, round(WEAPON_SPEEDS[e.speed] * 100)])
 	for k in e.stats:
 		parts.append("%s %s%d" % [STAT_NAMES[k], "+" if e.stats[k] > 0 else "", e.stats[k]])
 	if e.slot == "weapon":

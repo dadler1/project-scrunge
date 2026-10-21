@@ -772,7 +772,7 @@ static func gear_tooltip(id: String) -> String:
 	var lines: Array = ["%s\t%s" % [e.name, e.slot.capitalize()]]
 	var wt: Dictionary = Data.WEAPON_TYPES.get(e.get("type", ""), {})
 	if e.slot == "weapon":
-		lines.append("~%s, %s (%s of POW)" % [wt.name, e.speed, pct(Data.WEAPON_SPEEDS[e.speed])])
+		lines.append("~%s, %s (%s of strength)" % [wt.name, e.speed, pct(Data.WEAPON_SPEEDS[e.speed])])
 	elif e.slot == "trinket":
 		lines.append("~Not visible on the hero")
 	lines.append("")
