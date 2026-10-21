@@ -689,8 +689,8 @@ func _focus_first() -> void:
 
 func _menu_header() -> void:
 	var c := _acting
-	# HP, Mana and stamina are in the strip at the top.
-	_menu_title.text = "%s (%s)" % [c.name, Data.CLASSES[c.kind].name]
+	# HP, Mana and stamina are in the strip at the top; the name is under the corner portrait.
+	_menu_title.text = "Your turn" if c.owner == Net.my_id() else ""
 
 
 

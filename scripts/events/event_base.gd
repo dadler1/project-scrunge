@@ -77,7 +77,7 @@ func _build_frame() -> void:
 
 	var main := Panel.new()
 	main.position = Vector2(8, 32)
-	main.size = Vector2(624, 272)  # ends above the corner portrait
+	main.size = Vector2(624, 262)  # ends above the corner portrait
 	add_child(main)
 	var art_frame := Panel.new()
 	art_frame.position = Vector2(8, 8)
@@ -100,7 +100,7 @@ func _build_frame() -> void:
 	# The room's content scrolls if it doesn't fit (e.g. a 4-hero draft).
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(8, 78)
-	scroll.size = Vector2(608, 188)
+	scroll.size = Vector2(608, 178)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	body = VBoxContainer.new()

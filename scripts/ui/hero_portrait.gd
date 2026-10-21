@@ -1,17 +1,19 @@
 extends Panel
-## The controlled hero's portrait in the bottom-left corner. It reacts to what happens to them:
+## The controlled hero's portrait in the bottom-left corner, with their name under it (the only
+## place the name shows outside the battlefield). It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
 ## losing HP shakes it, healing glows, gaining gold or items (loot, shopping) makes it hop.
 ## In combat, combat_ui calls play() as the fight's events play out.
 
 const SIZE := Vector2(48, 48)
-const CORNER := Vector2(4, 308)  # the same bottom-left spot on every screen
+const CORNER := Vector2(4, 298)  # the same bottom-left spot on every screen (the name sits below)
 const FACE_ROWS := 7  # hero sprites are 16x16; the face is above the hands
 
 var track_run := true
 var hero_id := -1
 var _clip: Control       # the portrait window: clips the art so it never spills out
 var _sprite: TextureRect  # the face fills the window; the shoulders below are clipped, and show on a hop
+var _name: Label
 var _last := {}  # hp / gold / items of the shown hero, to spot changes
 
 
@@ -34,6 +36,12 @@ func _ready() -> void:
 	_sprite.flip_h = true
 	_sprite.mouse_filter = MOUSE_FILTER_IGNORE
 	_clip.add_child(_sprite)
+	_name = Art.label("", 7, Color("f1c40f"))
+	_name.position = Vector2(0, SIZE.y + 1)
+	_name.size = Vector2(96, 9)
+	_name.add_theme_color_override("font_outline_color", Color.BLACK)
+	_name.add_theme_constant_override("outline_size", 2)
+	add_child(_name)
 	Run.changed.connect(_on_run_changed)
 	_refresh()
 
@@ -80,7 +88,7 @@ func _refresh() -> void:
 	# Width fills the window; the extra rows under the face hang below it, clipped.
 	var w: float = _clip.size.x
 	_sprite.size = Vector2(w, w * tex.get_height() / float(tex.get_width()))
-	tooltip_text = h.name
+	_name.text = h.name
 
 
 ## The hero's head: a square around the skin pixels of the face (the top rows only, so the
