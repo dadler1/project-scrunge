@@ -6,7 +6,8 @@ extends Panel
 ## In combat, combat_ui calls play() as the fight's events play out.
 
 const SIZE := Vector2(48, 48)
-const CORNER := Vector2(4, 298)  # the same bottom-left spot on every screen (the name sits below)
+const CORNER := Vector2(4, 295)  # the same bottom-left spot on every screen (the name sits below)
+const NAME_W := 56.0  # the name is centered under the portrait; longer names are cut with "..."
 const FACE_ROWS := 7  # hero sprites are 16x16; the face is above the hands
 
 var track_run := true
@@ -36,9 +37,12 @@ func _ready() -> void:
 	_sprite.flip_h = true
 	_sprite.mouse_filter = MOUSE_FILTER_IGNORE
 	_clip.add_child(_sprite)
-	_name = Art.label("", 7, Color("f1c40f"))
-	_name.position = Vector2(0, SIZE.y + 1)
-	_name.size = Vector2(96, 9)
+	_name = Art.label("", 9, Color("f1c40f"))
+	_name.position = Vector2((SIZE.x - NAME_W) / 2.0, SIZE.y - 1)
+	_name.size = Vector2(NAME_W, 12)
+	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name.clip_text = true
 	_name.add_theme_color_override("font_outline_color", Color.BLACK)
 	_name.add_theme_constant_override("outline_size", 2)
 	add_child(_name)
