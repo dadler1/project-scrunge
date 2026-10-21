@@ -1,4 +1,6 @@
 # Builds the Windows version and uploads it to the private itch.io page for playtesters.
+# Each build is numbered by this workflow's run number ("v0.1.0 build 12"); numbers can skip,
+# since skipped or failed runs count too.
 # Runs every 3 days (skipped when nothing changed since the last upload) and on demand from the
 # Actions tab ("Run workflow"). Needs the repo secret BUTLER_API_KEY (an itch.io API key).
 name: Playtest build
@@ -42,7 +44,6 @@ jobs:
             git log --no-merges --pretty='- %s' "$range" | head -n 40
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
-          echo "BUILD_STAMP=$(date -u +%Y.%m.%d).$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: Install Godot and export templates
         if: steps.check.outputs.skip != 'true'
@@ -62,13 +63,16 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         env:
           CHANGELOG: ${{ steps.check.outputs.changelog }}
-        run: bash tools/build_windows.sh
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          bash tools/build_windows.sh
+          echo "BUILD_NAME=$(cat build/name.txt)" >> "$GITHUB_ENV"
 
       - name: Keep the build on GitHub too
         if: steps.check.outputs.skip != 'true'
         uses: actions/upload-artifact@v5
         with:
-          name: Scrunge-windows-${{ env.BUILD_STAMP }}
+          name: ${{ env.BUILD_NAME }}
           path: build/windows
           retention-days: 14
 
@@ -84,7 +88,7 @@ jobs:
           curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d "$RUNNER_TEMP/butler"
           chmod +x "$RUNNER_TEMP/butler/butler"
-          "$RUNNER_TEMP/butler/butler" push build/windows "$ITCH_TARGET" --userversion "$(cat build/windows/version.txt)"
+          "$RUNNER_TEMP/butler/butler" push build/windows "$ITCH_TARGET" --userversion "$(cat build/version.txt)"
 
       - name: Remember this build
         if: steps.check.outputs.skip != 'true'

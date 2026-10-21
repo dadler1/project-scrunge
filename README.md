@@ -139,9 +139,12 @@ To build locally (needs Godot 4.7.2 export templates installed):
 GODOT=/path/to/godot tools/build_windows.sh
 ```
 
-This writes `build/windows/` with `Scrunge.exe` (game data embedded) and a player `README.txt`
-(`tools/playtest_readme.txt`). The main menu shows the version (`application/config/version` in
-project.godot) and the build id in the bottom-right corner. Players' logs go to
+This writes `build/windows/Scrunge-v<version>-build<N>/` with `Scrunge.exe` (game data embedded)
+and a player `README.txt` (`tools/playtest_readme.txt`); itch.io keeps that folder inside the zip,
+so every download unzips into a clearly named folder. Builds are numbered by the workflow's run
+number (`BUILD_NUMBER`; local builds say "local"). The main menu shows e.g.
+`v0.1.0 build 12 - abc1234` bottom-right: bump `application/config/version` in project.godot for
+milestones, the build number counts up on its own. Players' logs go to
 `%APPDATA%\Godot\app_userdata\Scrunge The Game\logs`.
 
 ## Testing from the command line

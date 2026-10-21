@@ -6,11 +6,12 @@ var _port_edit: LineEdit
 var _status: Label
 
 
-## The game version plus the build id tools/build_windows.sh bakes in ("dev" in the editor).
+## The game version plus the build tools/build_windows.sh bakes in, e.g. "0.1.0 build 12 - abc1234"
+## ("0.1.0 dev" when run from the editor).
 static func build_version() -> String:
 	var v: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
 	var f := FileAccess.open("res://build_info.txt", FileAccess.READ)
-	return "%s (%s)" % [v, f.get_as_text().strip_edges() if f else "dev"]
+	return "%s %s" % [v, f.get_as_text().strip_edges() if f else "dev"]
 
 
 func _ready() -> void:
