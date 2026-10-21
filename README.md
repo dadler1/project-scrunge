@@ -115,7 +115,9 @@ automatically.
 | `scripts/path/path.gd` | Door choice between rooms: voting + RPCs |
 | `scripts/events/event_base.gd` | Shared event shell: host state, RPCs, Continue/ready-up, QTE helper |
 | `scripts/events/*_event.gd` | Cantrip draft, shop, trap, curse, boon, riddle and rest rooms |
-| `scripts/ui/party_panel.gd` | Party status strip used on the door screen and in events |
+| `scripts/ui/hero_strip.gd` | The controlled hero's stats along the top (door screen, events, combat) |
+| `scripts/ui/hero_portrait.gd` | Their portrait in the bottom-left corner, animated by what happens to them |
+| `scripts/ui/rich_tip.gd` | Organized tooltips and icon tiles |
 | `scripts/ui/inventory.gd` | The Bag overlay |
 
 Networking model: the host runs all game logic. Clients only send their choices and QTE

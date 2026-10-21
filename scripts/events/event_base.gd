@@ -16,7 +16,8 @@ extends Control
 ##   autoplay()                        make local choices automatically (testing)
 
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
-const PartyPanel = preload("res://scripts/ui/party_panel.gd")
+const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
+const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 
 var state := {}
@@ -27,6 +28,8 @@ var _desc: Label
 var _continue: Button
 var _ready_label: Label
 var _overlay: Control
+var _strip: HeroStrip
+var _portrait: HeroPortrait
 var _qte_busy := false
 var _auto_done := {}  # autoplay: keys already acted on
 
@@ -58,20 +61,24 @@ func _build_frame() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	# Party strip on top, the room in the middle, Bag + Continue in a slim bar bottom-right.
+	# The controlled hero's stats on top, the room in the middle, their portrait bottom-left and
+	# Bag + Continue in a slim bar bottom-right.
 	var top := Panel.new()
 	top.position = Vector2(8, 4)
-	top.size = Vector2(624, 50)
+	top.size = Vector2(624, 24)
 	add_child(top)
-	var party := PartyPanel.new()
-	party.compact = true
-	party.position = Vector2(6, 3)
-	party.size = Vector2(612, 44)
-	top.add_child(party)
+	_strip = HeroStrip.new()
+	_strip.position = Vector2(8, 5)
+	top.add_child(_strip)
+	_portrait = HeroPortrait.new()
+	_portrait.position = Vector2(8, 322)
+	add_child(_portrait)
+	var mine := my_heroes()
+	show_hero(mine[0].id if not mine.is_empty() else (Run.heroes[0].id if not Run.heroes.is_empty() else -1))
 
 	var main := Panel.new()
-	main.position = Vector2(8, 58)
-	main.size = Vector2(624, 260)
+	main.position = Vector2(8, 32)
+	main.size = Vector2(624, 286)
 	add_child(main)
 	var art_frame := Panel.new()
 	art_frame.position = Vector2(8, 8)
@@ -94,7 +101,7 @@ func _build_frame() -> void:
 	# The room's content scrolls if it doesn't fit (e.g. a 4-hero draft).
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(8, 78)
-	scroll.size = Vector2(608, 176)
+	scroll.size = Vector2(608, 202)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	body = VBoxContainer.new()
@@ -157,6 +164,12 @@ func send_choice(payload: Dictionary) -> void:
 		_h_choice(payload)
 	else:
 		_h_choice.rpc_id(1, payload)
+
+
+## Which of my heroes the top strip and the corner portrait follow.
+func show_hero(id: int) -> void:
+	_strip.show_hero(id)
+	_portrait.show_hero(id)
 
 
 func my_heroes() -> Array:

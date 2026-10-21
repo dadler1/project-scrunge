@@ -116,6 +116,7 @@ func render() -> void:
 	if not mine.any(func(h): return h.id == _buyer):
 		_buyer = mine[0].id
 	var buyer := Run.hero(_buyer)
+	show_hero(_buyer)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 4)
 	body.add_child(top)

@@ -8,7 +8,8 @@ extends Control
 ## Host -> all  : _p_votes, _p_open
 ## Peer -> host : _h_vote
 
-const PartyPanel = preload("res://scripts/ui/party_panel.gd")
+const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
+const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 
 const OPEN_DELAY := 0.9
@@ -54,33 +55,39 @@ func _build() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	# Party strip on top, then the floor, the doors, and the Bag in a slim bar bottom-right.
+	# The controlled hero's stats on top, then the floor and the doors; their portrait bottom-left
+	# and the Bag in a slim bar bottom-right.
 	var top := Panel.new()
 	top.position = Vector2(8, 4)
-	top.size = Vector2(624, 50)
+	top.size = Vector2(624, 24)
 	add_child(top)
-	var party := PartyPanel.new()
-	party.compact = true
-	party.position = Vector2(6, 3)
-	party.size = Vector2(612, 44)
-	top.add_child(party)
+	var mine: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id())
+	var shown: int = mine[0].id if not mine.is_empty() else (Run.heroes[0].id if not Run.heroes.is_empty() else -1)
+	var strip := HeroStrip.new()
+	strip.position = Vector2(8, 5)
+	top.add_child(strip)
+	strip.show_hero(shown)
+	var portrait := HeroPortrait.new()
+	portrait.position = Vector2(8, 322)
+	add_child(portrait)
+	portrait.show_hero(shown)
 
 	var title := Art.label("Floor %d - %s" % [Run.floor_num, Data.FLOOR_NAMES.get(Run.floor_num, "")], 14, Color("f1c40f"))
-	title.position = Vector2(12, 58)
+	title.position = Vector2(12, 34)
 	add_child(title)
 	_progress = HBoxContainer.new()
-	_progress.position = Vector2(12, 80)
+	_progress.position = Vector2(12, 56)
 	_progress.add_theme_constant_override("separation", 3)
 	add_child(_progress)
 	_status = Art.label("", 9, Color("d0c8f0"))
-	_status.position = Vector2(12, 98)
+	_status.position = Vector2(12, 74)
 	_status.size = Vector2(616, 14)
 	add_child(_status)
 
 	_doors_row = HBoxContainer.new()
 	_doors_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_doors_row.add_theme_constant_override("separation", 14)
-	_doors_row.position = Vector2(0, 116)
+	_doors_row.position = Vector2(0, 96)
 	_doors_row.size = Vector2(640, 196)
 	add_child(_doors_row)
 
@@ -98,8 +105,8 @@ func _build() -> void:
 	bag.pressed.connect(_open_inventory)
 	bottom.add_child(bag)
 	_votes_label = Art.label("", 8, Color("b0a8e0"))
-	_votes_label.position = Vector2(12, 330)
-	_votes_label.size = Vector2(540, 20)
+	_votes_label.position = Vector2(50, 330)
+	_votes_label.size = Vector2(500, 20)
 	add_child(_votes_label)
 	_refresh()
 

@@ -12,6 +12,8 @@ signal _choice_made(choice: String)
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
+const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
+const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
 const QTE_SCRIPTS := {
@@ -51,6 +53,9 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: HBoxContainer
+var _hero_strip: HeroStrip
+var _portrait: HeroPortrait
+var _shown_hero := -1  # uid of my hero the top strip and corner portrait follow
 var _turn_bar: HBoxContainer
 var _log: RichTextLabel
 var _menu_title: Label
@@ -90,9 +95,19 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
+	# The controlled hero's stats top-left (floor and room top-right), their portrait bottom-left.
+	_hero_strip = HeroStrip.new()
+	_hero_strip.two_rows = true
+	_hero_strip.position = Vector2(4, 2)
+	add_child(_hero_strip)
+	_portrait = HeroPortrait.new()
+	_portrait.track_run = false  # combat events drive it
+	_portrait.position = Vector2(4, 224)
+	add_child(_portrait)
 	_hud = HBoxContainer.new()
-	_hud.position = Vector2(6, 3)
-	_hud.add_theme_constant_override("separation", 6)
+	_hud.position = Vector2(470, 5)
+	_hud.size = Vector2(118, 12)
+	_hud.alignment = BoxContainer.ALIGNMENT_END
 	add_child(_hud)
 	# Turn order: everyone's upcoming turns by SPD, split by round.
 	_turn_bar = HBoxContainer.new()
@@ -335,6 +350,8 @@ func on_turn(uid: int) -> void:
 		return
 	if c.owner == Net.my_id():
 		_acting = c
+		_shown_hero = c.uid
+		_update_hud()
 		_show_root_menu()
 		if Net.autoplay:
 			_autoplay_turn()
@@ -365,6 +382,7 @@ func on_intent(intent: Dictionary) -> void:
 
 func on_victory(rewards: Dictionary) -> void:
 	_set_waiting("")
+	_portrait.play("loot")
 	var panel := _make_overlay_panel(Vector2(460, 0))
 	var box: VBoxContainer = panel.get_child(0)
 	box.add_child(Art.label("VICTORY!", 18, Color("f1c40f")))
@@ -430,10 +448,14 @@ func _play_event(e: Dictionary) -> void:
 		"pause":
 			await _wait(e.t)
 		"act":
+			if e.uid == _shown_hero:
+				_portrait.play("act")
 			await _play_act(e)
 		"strike":
 			await _play_strike(e)
 		"damage":
+			if e.uid == _shown_hero:
+				_portrait.play("hit")
 			if v:
 				v.shown_hp -= e.amount
 				v.hit_flash()
@@ -442,11 +464,15 @@ func _play_event(e: Dictionary) -> void:
 				if e.amount >= 12:
 					_shake(3.0)
 		"heal":
+			if e.uid == _shown_hero:
+				_portrait.play("heal")
 			if v:
 				v.shown_hp += e.amount
 				_float(v, "+%d" % e.amount, Color("7ee081"))
 				_fx.rise(v.center(), Color("7ee081"), 8)
 		"sp":
+			if e.uid == _shown_hero and e.amount > 0:
+				_portrait.play("sp")
 			_float(v, ("+%d SP" if e.amount >= 0 else "%d SP") % e.amount, Color("7fb2ff"))
 		"stamina":
 			if e.amount != 0:
@@ -1053,13 +1079,20 @@ func _make_overlay_panel(min_size: Vector2, y := -1.0) -> PanelContainer:
 func _update_hud() -> void:
 	for c in _hud.get_children():
 		c.queue_free()
-	var gold := 0
-	for h in Run.heroes:
-		if h.owner == Net.my_id():
-			gold += h.gold
 	var kind: String = {"elite": "  ELITE", "boss": "  BOSS"}.get(Run.encounter_kind(), "")
-	_hud.add_child(Art.label("Floor %d  Room %d/%d%s" % [Run.floor_num, Run.floor_step, Data.FLOOR_STEPS + 1, kind], 8, Color("b0a8e0")))
-	_hud.add_child(Art.icon_label("i_gold", str(gold), 8, Color("f1c40f")))
+	_hud.add_child(Art.label("Floor %d  Room %d/%d%s" % [Run.floor_num, Run.floor_step, Data.FLOOR_STEPS + 1, kind], 7, Color("b0a8e0")))
+	if not state.has("combatants"):
+		return
+	# The strip follows my hero who is acting (or the last one who did).
+	var shown := Rules.find(state, _shown_hero)
+	if shown.is_empty():
+		var mine: Array = state.get("combatants", []).filter(func(c): return c.team == "party" and c.owner == Net.my_id())
+		if not mine.is_empty():
+			shown = mine[0]
+			_shown_hero = shown.uid
+	if not shown.is_empty():
+		_hero_strip.show_hero(shown.uid, shown)
+		_portrait.show_hero(shown.uid)
 
 
 func _log_line(bbcode: String) -> void:
