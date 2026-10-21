@@ -697,7 +697,8 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 
 
 ## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
-static func outcome_text(id: String, user: Dictionary, q: int) -> String:
+## short: status names and turns only (e.g. "Stunned, 1 turn"), for the combat menu's hover box.
+static func outcome_text(id: String, user: Dictionary, q: int, short := false) -> String:
 	if q == 0:
 		return "Nothing happens."
 	var a := Data.ability(id)
@@ -729,13 +730,38 @@ static func outcome_text(id: String, user: Dictionary, q: int) -> String:
 		parts.append("+%d SP for you" % a.sp_gain)
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
-			parts.append("%s: %s" % [who, status_text(eff.type, effect_amount(eff, user, q), effect_turns(eff, q))])
+			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])
 	for eff in a.get("self_effects", []):
-		parts.append("you: %s" % status_text(eff.type, effect_amount(eff, user, q), effect_turns(eff, q)))
+		parts.append("you: %s" % _effect_words(eff, user, q, short))
 	if parts.is_empty():
 		return "No effect."
 	var text: String = "; ".join(parts)
 	return text.left(1).to_upper() + text.substr(1) + "."
+
+
+static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool) -> String:
+	var amount := effect_amount(eff, user, q)
+	var turns := effect_turns(eff, q)
+	if not short:
+		return status_text(eff.type, amount, turns)
+	return Data.status_name(eff.type, amount) + (", %d turn%s" % [turns, "" if turns == 1 else "s"] if turns < 90 else "")
+
+
+## A few short [label, text] rows for the combat menu's hover box (the full text is the tooltip).
+static func ability_rows(id: String, user: Dictionary) -> Array:
+	var a := Data.ability(id)
+	var rows: Array = []
+	if has_qte(a):
+		rows.append(["Hit", outcome_text(id, user, 1, true)])
+		rows.append(["Perfect", outcome_text(id, user, 2, true)])
+		if a.cost > 0:
+			rows.append(["Cost", "%d SP" % a.cost])
+		rows.append(["QTE", {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash",
+			"direction": "reaction arrow"}.get(a.qte, a.qte) + (" (harder)" if a.get("qte_speed", 1.0) > 1.0 else "")])
+	else:
+		rows.append(["Effect", outcome_text(id, user, 1, true)])
+		rows.append(["Use", "once per fight" if a.kind == "cantrip" else "single use"])
+	return rows
 
 
 ## Tooltip for a piece of gear: type, stats, passives and skills (when it has any), value.

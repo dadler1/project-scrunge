@@ -297,28 +297,37 @@ const STATUSES := {
 # block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
 # cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
 # the other type). sp_cost / stamina_cost: spent to use it. stamina_gain: stamina back per quality.
+# short: a one-line "how", shown in the combat menu's hover box (desc is the full tooltip).
 # Everyone has Dodge, Block and Rest; each class adds its own (CLASSES.defense).
 const DEFENSES := {
 	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "stamina_cost": 3,
+		"short": "Press the arrow on the first note to dodge that hit.",
 		"desc": "3 stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
 	"block": {"name": "Block", "window": [0.14, 0.06], "stamina_cost": 1,
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
+		"short": "Press SPACE on every note.",
 		"desc": "1 stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
 	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"short": "Press SPACE on every note. Best vs physical.",
 		"desc": "Warrior, 5 SP. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
 	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"short": "Press SPACE on every note. Best vs magic.",
 		"desc": "Mage, 5 SP. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
 	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "sp_on_perfect": 5,
+		"short": "Tight SPACE on every note: Perfect negates, Good halves.",
 		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 SP."},
 	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "stamina_cost": 3,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
+		"short": "Arrow on the first note: dodge it and Slow the attacker.",
 		"desc": "Hunter, 3 stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
 	"rest": {"name": "Rest", "window": [0.14, 0.06], "first_only": true, "stamina_gain": [0, 2, 3],
+		"short": "Take the hit; SPACE on the first note for +2-3 stamina.",
 		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 stamina, Perfect: +3."},
 	# Not assigned to any class right now.
 	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.0, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
+		"short": "Take 75% of each hit; timed notes strike back.",
 		"desc": "Take 75% of each hit. Every timed note strikes back for 40% of ATK (70% on Perfect)."},
 }
 const BASE_DEFENSES := ["dodge", "block"]
