@@ -385,6 +385,7 @@ const MONSTERS := {
 		]},
 }
 const MAX_ENEMIES := 4
+const ENEMY_DAMAGE_MULT := 2.0  # every monster hit and monster poison deals this much more
 const MAX_SUMMONS := 3  # per fight; summoned monsters never summon themselves
 
 # Weapons: type (gives two skills), dmg (weapon damage), speed (how much POW adds to ATK).

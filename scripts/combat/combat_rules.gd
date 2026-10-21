@@ -61,6 +61,8 @@ static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key
 	var dmg := maxf(1.0, raw - stat(defender, res_key(dtype_of_stat(stat_key))) * 0.5)
 	if defender.get("status", {}).has("vuln"):
 		dmg *= 1.0 + defender.status.vuln.amount
+	if attacker.get("team", "") == "enemy":
+		dmg *= Data.ENEMY_DAMAGE_MULT
 	return dmg
 
 
@@ -131,7 +133,8 @@ static func effect_turns(eff: Dictionary, quality: int) -> int:
 static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> float:
 	var amount: float = eff.get("amount", 0.0)
 	if eff.has("scale"):
-		amount = maxf(1.0, round(amount * stat(source, eff.scale) * Data.OFFENSE_MULT[quality]))
+		var mult: float = Data.ENEMY_DAMAGE_MULT if eff.type == "poison" and source.get("team", "") == "enemy" else 1.0
+		amount = maxf(1.0, round(amount * stat(source, eff.scale) * Data.OFFENSE_MULT[quality] * mult))
 	return amount
 
 
