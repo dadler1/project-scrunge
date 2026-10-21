@@ -25,6 +25,9 @@ var _votes_label: Label
 var _progress: HBoxContainer
 var _cards: Array = []
 var _t := 0.0
+# Keyboard focus only lights a door once the player steers with the keys (the first door has
+# focus from the start, and shouldn't glow on its own); moving the mouse hands back to hover.
+var _keys_used := false
 
 # ---- host only
 var _started := false
@@ -115,6 +118,13 @@ func _open_inventory() -> void:
 		var inv := Inventory.new()
 		inv.name = "Inventory"
 		add_child(inv)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_keys_used = false
+	elif event is InputEventKey and event.pressed and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB, KEY_A, KEY_D]:
+		_keys_used = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -310,7 +320,8 @@ class DoorCard extends Button:
 		add_child(desc)
 
 	func _process(delta: float) -> void:
-		var want := 1.0 if view._chosen == index or ((is_hovered() or has_focus()) and not disabled) else 0.0
+		var lit_now: bool = is_hovered() or (has_focus() and view._keys_used)
+		var want := 1.0 if view._chosen == index or (lit_now and not disabled) else 0.0
 		_lit = move_toward(_lit, want, delta * 5.0)
 
 	func _draw() -> void:
