@@ -1255,6 +1255,7 @@ class UnitView extends Control:
 	var _intent_value: Label
 	var _px := 48
 	var _head_y := 0.0  # top of the visible sprite; statuses and the intent sit just above it
+	var _intent_glow := false
 	var _t := 0.0
 	var _phase := randf() * TAU
 	var _dead := false
@@ -1320,6 +1321,10 @@ class UnitView extends Control:
 			_intent_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_intent_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_intent_icon.mouse_filter = MOUSE_FILTER_STOP
+			_intent_icon.pivot_offset = Vector2(INTENT_SIZE, INTENT_SIZE) / 2.0
+			# Hovering the intent makes it glow, so it reads as something to inspect.
+			_intent_icon.mouse_entered.connect(func(): _set_intent_glow(true))
+			_intent_icon.mouse_exited.connect(func(): _set_intent_glow(false))
 			_intent_box.add_child(_intent_icon)
 			_intent_value = _outlined("", 10, Color("ffb070"))
 			_intent_value.mouse_filter = MOUSE_FILTER_IGNORE
@@ -1334,6 +1339,13 @@ class UnitView extends Control:
 			return 0.0
 		var k := minf(_px / float(img.get_width()), _px / float(img.get_height()))
 		return (_px - img.get_height() * k) / 2.0 + img.get_used_rect().position.y * k
+
+	func _set_intent_glow(on: bool) -> void:
+		_intent_glow = on
+		var tw := _intent_icon.create_tween().set_parallel()
+		tw.tween_property(_intent_icon, "scale", Vector2.ONE * (1.2 if on else 1.0), 0.1)
+		tw.tween_property(_intent_icon, "self_modulate", Color(1.7, 1.6, 1.2) if on else Color.WHITE, 0.1)
+		queue_redraw()
 
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
@@ -1535,7 +1547,7 @@ class UnitView extends Control:
 		if not _dead and not _busy:
 			# Idle breathing bob (flyers flap up and down more).
 			_sprite.position.y = sin(_t * (5.0 if flying else 2.6) + _phase) * (3.0 if flying else 1.2)
-		if targetable or active or threatened or pose != "":
+		if targetable or active or threatened or _intent_glow or pose != "":
 			queue_redraw()
 		if is_instance_valid(_pose_icon) and pose == "item":
 			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
@@ -1569,6 +1581,12 @@ class UnitView extends Control:
 				c.a = 0.35 + 0.15 * sin(_t * 6.0)
 				draw_circle(Vector2(42, _px * 0.5), _px * 0.62, c)
 				draw_arc(Vector2(42, _px * 0.5), _px * 0.62, 0, TAU, 32, Color("e0c0ff"), 1.0)
+		if _intent_glow and _intent_box.visible:
+			# A soft pulsing halo behind the hovered intent icon.
+			var c := _intent_box.position + Vector2(INTENT_SIZE, INTENT_SIZE) / 2.0
+			var pulse := 0.5 + 0.5 * sin(_t * 8.0)
+			draw_circle(c, INTENT_SIZE * 0.95, Color(1, 0.85, 0.4, 0.18 + 0.1 * pulse))
+			draw_circle(c, INTENT_SIZE * 0.65, Color(1, 0.9, 0.55, 0.3 + 0.1 * pulse))
 		if active:
 			var x := size.x / 2.0
 			# Monsters' turn marker floats above their intent icon.
