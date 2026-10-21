@@ -29,7 +29,7 @@ const MENU_W := 290.0  # width of the action menu (left of the combat log)
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
-const FRONT_FEET := 222.0
+const FRONT_FEET := 212.0  # high enough that a hero's three bars and statuses clear the bottom panel
 const FLY_HEIGHT := 40.0  # flyers hover this far above their spot on the floor
 # Where each enemy stands by group size: x center, feet y (the party is mirrored on the right).
 const SLOTS := {
@@ -1323,7 +1323,6 @@ class UnitView extends Control:
 	var _hp_bar: ProgressBar
 	var _mana_bar: ProgressBar
 	var _stamina_bar: ProgressBar
-	var _bar_labels: Array = []  # "X/Y" inside each bar; only shown while the unit is hovered
 	var _down_label: Label
 	var _status_row: HBoxContainer
 	var _intent_box: HBoxContainer
@@ -1376,15 +1375,15 @@ class UnitView extends Control:
 		name_label.position = Vector2(0, px)
 		name_label.size = Vector2(84, 10)
 		add_child(name_label)
-		# Bars: HP, then (heroes) Mana and Stamina. Their numbers sit inside them, on hover.
+		# Bars: HP, then (heroes) Mana and Stamina, each with its "X/Y" inside it.
 		var y := px + 11.0
-		_hp_bar = _make_bar(Art.HP_COLOR, y, 8)
-		y += 9.0
+		_hp_bar = _make_bar(Art.HP_COLOR, y, 9, 7)
+		y += 10.0
 		if c.team == "party":
-			_mana_bar = _make_bar(Art.MANA_COLOR, y, 7)
-			y += 8.0
-			_stamina_bar = _make_bar(STAMINA_COLOR, y, 7)
-			y += 8.0
+			_mana_bar = _make_bar(Art.MANA_COLOR, y, 8, 7)
+			y += 9.0
+			_stamina_bar = _make_bar(STAMINA_COLOR, y, 8, 7)
+			y += 9.0
 		_down_label = _outlined("DOWN", 7, Color("ff8a80"))
 		_down_label.position = Vector2(0, px + 9)
 		_down_label.size = Vector2(84, 10)
@@ -1453,34 +1452,30 @@ class UnitView extends Control:
 
 	const STAMINA_COLOR := Color("6fbf3a")
 
-	## A 60 px wide bar under the sprite with an "X/Y" label centered inside it (hover only).
-	func _make_bar(color: Color, y: float, h: int) -> ProgressBar:
+	## A 60 px wide bar under the sprite with its "X/Y" always drawn inside it.
+	func _make_bar(color: Color, y: float, h: int, font_size: int) -> ProgressBar:
 		var b := Art.bar(color, h)
 		b.position = Vector2(12, y)
 		b.size = Vector2(60, h)
 		b.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(b)
-		var l := _outlined("", 6, Color.WHITE)  # white with a black outline reads on every bar colour
-		l.position = Vector2(0, -4)
-		l.size = Vector2(60, h + 6)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.z_index = 1  # above the next bar down
-		l.visible = _hovered or Net.args.has("bar_numbers")  # debug: --bar_numbers shows them all (screenshots)
-		b.add_child(l)
-		_bar_labels.append(l)
+		var t := BarText.new()
+		t.font_size = font_size
+		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		b.add_child(t)
 		return b
 
 	func _set_hovered(on: bool) -> void:
 		_hovered = on
 		if targetable or not on:
 			lit = on  # spotlight the unit you're about to click as a target
-		for l in _bar_labels:
-			l.visible = on or Net.args.has("bar_numbers")
 
 	func _set_bar(b: ProgressBar, value: int, max_value: int) -> void:
 		b.max_value = max_value
 		b.value = value
-		b.get_child(0).text = "%d/%d" % [value, max_value]
+		var t: BarText = b.get_child(0)
+		t.text = "%d/%d" % [value, max_value]
+		t.queue_redraw()
 
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
@@ -1808,3 +1803,21 @@ class UnitView extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			clicked.emit(uid)
+
+
+## The "X/Y" inside a battlefield bar: white with a black outline (reads on red, blue and green),
+## its digits centered on the bar itself (a Label's line box is taller than these thin bars).
+class BarText extends Control:
+	var text := ""
+	var font_size := 6
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		# Digits are about cap height (0.72 em for the default font): put that band in the middle.
+		var pos := Vector2(roundf((size.x - w) / 2.0), roundf((size.y + font_size * 0.72) / 2.0))
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color.BLACK)
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)

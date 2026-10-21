@@ -25,7 +25,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   shows its real numbers for that hero. Targets are picked by clicking the monster or hero.
 - **Combat screen**: your stats along the top (HP bar and cantrips, then Mana, Stamina, gold),
   your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
-  ringed = current, skull = boss). Hover a unit to see the numbers inside its HP / Mana / Stamina
+  ringed = current, skull = boss). Every unit shows its numbers inside its HP / Mana / Stamina
   bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
   Stamina, HP and statuses.
 - **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
@@ -194,4 +194,3 @@ godot --path . -- --single --autostart --event=shop --screenshot=C:/temp/shop.pn
 - `--seed=<n>` makes the door rolls repeatable.
 - `--bag` opens the Bag on the door/event screen; `--auto_delay=<s>` holds autoplayed
   defense QTEs and loot screens on screen (both for screenshots).
-- `--bar_numbers` keeps the numbers inside battlefield bars visible (normally hover only).
