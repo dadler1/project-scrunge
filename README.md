@@ -40,7 +40,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   dodges, blocks, parries or wards each one:
   - **Dodge** (everyone, 3 stamina): press the arrow on the first note to avoid that hit
     completely; later hits land in full. Easier against heavy attacks, harder against light ones.
-  - **Block** (everyone): press on every note; each blocked hit loses 20% + 3% per DEF
+  - **Block** (everyone, 1 stamina): press on every note; each blocked hit loses 20% + 3% per DEF
     (40% + 4% per DEF on Perfect, up to 85%).
   - **Shield Wall** (Warrior, 5 SP): an enhanced block for physical attacks (30% / 50% + DEF,
     10% even on a Miss, up to 90%).

@@ -838,7 +838,6 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		tip += "Heavy: easy to dodge. "
 	elif force == "light":
 		tip += "Light and quick: hard to dodge. "
-	tip += "Stamina %d/%d, SP %d. " % [target.get("stamina", 0), target.get("max_stamina", 0), target.sp]
 	_menu_desc.text = tip + "You have %d seconds to decide." % int(Data.DEFENSE_CHOICE_TIME)
 	var buttons := []
 	for i in options.size():
@@ -858,8 +857,13 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.visible = true
-	# Focus Dodge vs single hits, Block vs many (or when there's no stamina to dodge).
-	buttons[1 if hits > 1 or buttons[0].disabled else 0].grab_focus.call_deferred()
+	# Focus Dodge vs single hits, Block vs many (or the first one the hero can afford).
+	var order: Array = [1, 0] if hits > 1 else [0, 1]
+	order.append_array(range(2, buttons.size()))
+	for i in order:
+		if not buttons[i].disabled:
+			buttons[i].grab_focus.call_deferred()
+			break
 
 	var picker := _DefensePicker.new()
 	picker.ui = self
