@@ -483,6 +483,11 @@ func _play_event(e: Dictionary) -> void:
 			_float(v, "(%d)" % e.amount, Color("7fd8e8"))
 			if v:
 				_fx.ring(v.center(), Color("7fd8e8"))
+		"miss":
+			# A missed QTE: the hero fumbles and nothing happens.
+			if v:
+				v.windup()
+			_float(v, "MISS", Color("a0a0b0"))
 		"guard":
 			_float(v, e.text, Color.WHITE)
 			if v:
@@ -654,8 +659,8 @@ func _show_root_menu() -> void:
 		"Free abilities, once per combat. You hold up to %d." % Data.MAX_CANTRIPS, "i_cantrip")
 	_add_button("Items", _show_list.bind("item"), false, "One-time consumables that cost SP.", "i_item")
 	var med: float = c.max_sp * Data.MEDITATE_SP[1]
-	_add_button("Meditate", _do_meditate, false, "Restore %d SP (Miss %d, Perfect %d). Timing bar." % [
-		round(med), round(c.max_sp * Data.MEDITATE_SP[0]), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
+	_add_button("Meditate", _do_meditate, false, "Restore %d SP (Perfect %d; a Miss restores nothing). Timing bar." % [
+		round(med), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
 	var downed := Rules.valid_targets(state, c, "downed_ally")
 	_add_button("Revive", _show_revive, downed.is_empty(),
 		"Bring a fallen ally back with 1 HP (once per ally per combat). Mash QTE: a Miss fails.", "i_revive")

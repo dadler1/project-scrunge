@@ -25,7 +25,7 @@ func _next_round() -> void:
 func _tick(_delta: float) -> void:
 	if _shown_at < 0.0 and elapsed >= _wait:
 		_shown_at = elapsed
-	elif _shown_at >= 0.0 and elapsed - _shown_at > 0.75 / speed:
+	elif _shown_at >= 0.0 and elapsed - _shown_at > 0.75 / speed / Data.QTE_PACE:
 		_finish(0)
 
 
@@ -37,7 +37,7 @@ func _qte_input(event: InputEvent) -> bool:
 		_finish(0)
 		return true
 	var reaction := elapsed - _shown_at
-	_worst = mini(_worst, 2 if reaction <= 0.38 / speed else 1)
+	_worst = mini(_worst, 2 if reaction <= 0.38 / speed / Data.QTE_PACE else 1)
 	_round += 1
 	if _round >= count:
 		_finish(_worst)

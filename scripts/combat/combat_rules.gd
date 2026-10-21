@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pure combat math, run only on the host (the describe_* and turn order helpers also run on
 ## clients). Mutates combatant dictionaries in `state` and appends UI events:
-## {"type": "act"|"strike"|"damage"|"heal"|"sp"|"log"|"down"|"revive"|"status"|"guard"|"pause"|"summon", ...}
+## {"type": "act"|"strike"|"damage"|"heal"|"sp"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon", ...}
 ##
 ## Damage: physical = ATK x power, minus half the target's PRES; magic = MATK x power, minus half
 ## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
@@ -254,6 +254,10 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 	var qname: String = Data.QUALITY_NAMES[q]
 	match p.get("action", ""):
 		"meditate":
+			if q == 0:
+				log_event(events, "%s can't focus (Miss)." % actor.name)
+				events.append({"type": "miss", "uid": actor.uid})
+				return true
 			events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": "sp"})
 			log_event(events, "%s meditates (%s)." % [actor.name, qname])
 			restore_sp(actor, int(round(actor.max_sp * Data.MEDITATE_SP[q])), events)
@@ -292,6 +296,11 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				actor.cantrips_used.append(id)
 			elif a.kind == "item":
 				actor.items.erase(id)
+			if q == 0:
+				# A missed QTE does nothing at all (the SP, item or cantrip is still spent).
+				log_event(events, "%s uses %s... and misses!" % [actor.name, a.name])
+				events.append({"type": "miss", "uid": actor.uid})
+				return true
 			log_event(events, "%s uses %s (%s)." % [actor.name, a.name, qname])
 			var fx: String = a.get("fx", "slash")
 			var hits: int = a.get("hits", 1)
@@ -489,7 +498,7 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 		var guard := ""
 		if d.get("arrow", false):
 			if i == 0:
-				dmg = 0 if q > 0 else int(round(base * d.miss_mult))
+				dmg = 0 if q > 0 else base
 				guard = "ROLL" if (q > 0 and defense == "combat_roll") else ("DODGE" if q > 0 else "")
 				rolled = q > 0
 		elif d.has("block"):
@@ -586,23 +595,23 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		var hits: int = a.get("hits", 1)
 		var kind := "magic" if a.stat == "matk" else "physical"
 		var res := "MRES" if a.stat == "matk" else "PRES"
-		var amounts := "%d (Miss %d, Perfect %d)" % [round(base), round(base * 0.5), round(base * 1.5)]
+		var amounts := "%d (Perfect %d)" % [round(base), round(base * 1.5)]
 		if hits > 1:
 			lines.append("Hits %s %d times for %s %s damage each (%s of %s), minus half its %s." % [who, hits, amounts, kind, pct(a.power), Data.STAT_NAMES[a.stat], res])
 		else:
 			lines.append("Deals %s %s damage to %s (%s of %s), minus half its %s." % [amounts, kind, who, pct(a.power), Data.STAT_NAMES[a.stat], res])
 	if a.has("flat"):
-		lines.append("Deals %d damage to %s (Miss %d, Perfect %d). Ignores resistance." % [a.flat, who, round(a.flat * 0.5), round(a.flat * 1.5)])
+		lines.append("Deals %d damage to %s (Perfect %d). Ignores resistance." % [a.flat, who, round(a.flat * 1.5)])
 	if a.has("heal"):
 		var hp_txt := ""
 		if a.target == "self" and user.has("max_hp"):
 			hp_txt = " (~%d HP)" % round(user.max_hp * a.heal)
 		if a.get("heal_fixed", false):
-			lines.append("Heals %s for %s of max HP%s, whatever the QTE result." % [who, pct(a.heal), hp_txt])
+			lines.append("Heals %s for %s of max HP%s on any hit." % [who, pct(a.heal), hp_txt])
 		else:
-			lines.append("Heals %s for %s of max HP%s (Miss %s, Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 0.5), pct(a.heal * 1.5)])
+			lines.append("Heals %s for %s of max HP%s (Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 1.5)])
 	if a.has("sp_restore"):
-		lines.append("Restores %s of max SP (Miss %s, Perfect %s)." % [pct(a.sp_restore), pct(a.sp_restore * 0.5), pct(a.sp_restore * 1.5)])
+		lines.append("Restores %s of max SP (Perfect %s)." % [pct(a.sp_restore), pct(a.sp_restore * 1.5)])
 	if a.has("lifesteal"):
 		lines.append("Heals you for %s of the damage dealt." % pct(a.lifesteal))
 	if a.has("sp_gain"):
@@ -618,12 +627,12 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		"cantrip": meta.append("Once per combat.")
 		"item": meta.append("Single use.")
 	var qte: String = {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash", "direction": "reaction arrow"}.get(a.qte, a.qte)
-	meta.append("QTE: %s%s." % [qte, " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
+	meta.append("QTE: %s%s. A Miss does nothing." % [qte, " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
 	return " ".join(lines) + "\n" + " ".join(meta)
 
 
 static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> String:
-	var when: String = ["", "On Good or Perfect: ", "On Perfect: "][eff.get("min_quality", 0)]
+	var when: String = ["", "", "On Perfect: "][eff.get("min_quality", 0)]
 	if eff.get("max_quality", 2) == 1:
 		when = "On Good: "
 	var amount: float = eff.get("amount", 0.0)
@@ -631,7 +640,7 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 	if eff.has("scale"):
 		var base: float = amount * user.get(eff.scale, 0)
 		amount = maxf(1.0, round(base))
-		amount_txt = " (Miss %d, Perfect %d)" % [maxf(1.0, round(base * 0.5)), maxf(1.0, round(base * 1.5))]
+		amount_txt = " (Perfect %d)" % maxf(1.0, round(base * 1.5))
 	var text := status_text(eff.type, amount, eff.get("turns", 1))
 	var bonus := ""
 	if eff.type in PERFECT_BONUS_TURN and eff.get("min_quality", 0) < 2:
@@ -676,6 +685,8 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 
 ## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
 static func outcome_text(id: String, user: Dictionary, q: int) -> String:
+	if q == 0:
+		return "Nothing happens."
 	var a := Data.ability(id)
 	var who: String = {"enemy": "an enemy", "all_enemies": "every enemy", "ally": "an ally",
 		"all_allies": "the whole party", "self": "yourself"}.get(a.target, "a target")

@@ -4,10 +4,12 @@ extends Node
 
 const MAX_PARTY := 4
 
-# QTE quality: 0 = Miss, 1 = Good, 2 = Perfect
+# QTE quality: 0 = Miss, 1 = Good, 2 = Perfect. A Miss does nothing (the SP is still spent).
 const QUALITY_NAMES := ["Miss", "Good", "Perfect"]
-const OFFENSE_MULT := [0.5, 1.0, 1.5]
-const MEDITATE_SP := [0.15, 0.30, 0.45]  # fraction of max SP restored
+const OFFENSE_MULT := [0.0, 1.0, 1.5]
+const MEDITATE_SP := [0.0, 0.30, 0.45]  # fraction of max SP restored
+const QTE_PACE := 1.5            # every QTE (attacks, defenses, traps, curses) runs this much faster
+const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider than this, edge to edge
 
 # ---------------------------------------------------------------- stats
 # POW (physical power) and the weapon make up ATK: ATK = weapon damage + POW x the weapon's
@@ -296,27 +298,27 @@ const STATUSES := {
 # the other type). sp_cost / stamina_cost: spent to use it. stamina_gain: stamina back per quality.
 # Everyone has Dodge, Block and Rest; each class adds its own (CLASSES.defense).
 const DEFENSES := {
-	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "miss_mult": 1.25, "stamina_cost": 3,
-		"desc": "3 stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full (Miss: 125%). Easier vs heavy attacks, harder vs light ones."},
+	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "stamina_cost": 3,
+		"desc": "3 stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
 	"block": {"name": "Block", "window": [0.14, 0.06], "stamina_cost": 1,
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
 		"desc": "1 stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
 	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
-		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"desc": "Warrior, 5 SP. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%; Miss: 10%). Half as good vs magic."},
+		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"desc": "Warrior, 5 SP. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
 	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
-		"block": {"base": [0.1, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"desc": "Mage, 5 SP. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%; Miss: 10%). Half as good vs physical."},
-	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.25, 0.5, 0.0], "sp_on_perfect": 5,
-		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it, Miss takes 125%. All Perfect: +5 SP."},
-	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "miss_mult": 1.25, "stamina_cost": 3,
+		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
+		"desc": "Mage, 5 SP. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
+	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "sp_on_perfect": 5,
+		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 SP."},
+	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "stamina_cost": 3,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
 		"desc": "Hunter, 3 stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
 	"rest": {"name": "Rest", "window": [0.14, 0.06], "first_only": true, "stamina_gain": [0, 2, 3],
 		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 stamina, Perfect: +3."},
 	# Not assigned to any class right now.
-	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.25, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
-		"desc": "Take 75% of each hit (125% on a Miss). Every timed note strikes back for 40% of ATK (70% on Perfect)."},
+	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.0, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
+		"desc": "Take 75% of each hit. Every timed note strikes back for 40% of ATK (70% on Perfect)."},
 }
 const BASE_DEFENSES := ["dodge", "block"]
 const DEFENSE_CHOICE_TIME := 30.0  # seconds to choose before bracing (no reduction)

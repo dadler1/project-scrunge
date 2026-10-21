@@ -11,7 +11,7 @@ func _begin() -> void:
 	var n := 4 if speed < 1.15 else 5
 	for i in n:
 		_seq.append(DIRS[randi() % 4])
-	_limit = 3.2 / speed
+	_limit = 3.2 / speed / Data.QTE_PACE
 
 
 func _tick(_delta: float) -> void:

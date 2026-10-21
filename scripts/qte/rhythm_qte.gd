@@ -45,12 +45,14 @@ func _begin() -> void:
 	var d: Dictionary = Data.DEFENSES.get(defense, Data.DEFENSES.block)
 	_first_only = d.get("first_only", false)
 	_arrow = d.get("arrow", false)
-	var widen := (1.0 + def_stat * Data.DEF_WINDOW_BONUS) / speed
+	var widen := (1.0 + def_stat * Data.DEF_WINDOW_BONUS) / speed / Data.QTE_PACE
 	if _arrow:
 		widen *= Data.DODGE_FORCE_WINDOW.get(force, 1.0)
 	_good = d.window[0] * widen
-	_perfect = d.window[1] * widen
-	_times = beats.map(func(b): return LEAD_IN + b)
+	# DEF widens Good, but Perfect never spans more than Data.QTE_PERFECT_MAX.
+	_perfect = minf(d.window[1] * widen, Data.QTE_PERFECT_MAX / 2.0)
+	# Notes come Data.QTE_PACE times faster (the attack's beats squeezed together).
+	_times = beats.map(func(b): return (LEAD_IN + b) / Data.QTE_PACE)
 	_to_judge = 1 if _first_only else _times.size()
 	_dir = DIRS[randi() % 4]
 	var n := _times.size()
@@ -151,6 +153,11 @@ func _finish(quality: int) -> void:
 	finished.emit(quality)
 
 
+## Notes slide faster at a faster pace (same distance, less time).
+func _px_per_sec() -> float:
+	return PX_PER_SEC * Data.QTE_PACE
+
+
 func _draw_qte() -> void:
 	var lane := Rect2(AREA.position.x, AREA.position.y + 6, AREA.size.x, 28)
 	draw_rect(lane, COL_BG)
@@ -158,15 +165,15 @@ func _draw_qte() -> void:
 	var strike_x := lane.position.x + 26.0
 	var cy := lane.get_center().y
 	# Strike line with Good/Perfect zones.
-	var good_w := _good * PX_PER_SEC
-	var perf_w := _perfect * PX_PER_SEC
+	var good_w := _good * _px_per_sec()
+	var perf_w := _perfect * _px_per_sec()
 	draw_rect(Rect2(strike_x - good_w, lane.position.y, good_w * 2, lane.size.y), Color(COL_GOOD, 0.45))
 	draw_rect(Rect2(strike_x - perf_w, lane.position.y, perf_w * 2, lane.size.y), Color(COL_PERFECT, 0.45))
 	draw_line(Vector2(strike_x, lane.position.y - 3), Vector2(strike_x, lane.end.y + 3), Color.WHITE, 1.0)
 	for i in _times.size():
 		if i < _judged:
 			continue
-		var x: float = strike_x + (_times[i] - elapsed) * PX_PER_SEC
+		var x: float = strike_x + (_times[i] - elapsed) * _px_per_sec()
 		if x > lane.end.x + 12:
 			continue
 		var r: float = {"heavy": 9.0, "normal": 6.5, "light": 5.0}.get(force, 6.5)

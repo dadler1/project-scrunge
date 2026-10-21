@@ -1,6 +1,8 @@
 extends "res://scripts/qte/qte.gd"
 ## A marker sweeps across a bar; press when it is inside the zone.
 
+const TRAVEL := 0.85  # bar widths per second at speed 1 (before Data.QTE_PACE)
+
 var _t := 0.0
 var _dir := 1.0
 var _zone := 0.5
@@ -14,7 +16,8 @@ static var _last_zone := -1.0
 func _begin() -> void:
 	hint = "Press SPACE / click when the marker is in the zone"
 	_good = 0.12 / speed
-	_perfect = 0.035 / speed
+	# The Perfect zone never spans more than Data.QTE_PERFECT_MAX seconds of marker travel.
+	_perfect = minf(0.035 / speed, Data.QTE_PERFECT_MAX / 2.0 * TRAVEL * Data.QTE_PACE * speed)
 	# Anywhere along the bar (zone fully on it), and at least a fifth of the bar away from last time.
 	var edge := minf(_good + 0.02, 0.4)
 	_zone = randf_range(edge, 1.0 - edge)
@@ -27,7 +30,7 @@ func _begin() -> void:
 
 
 func _tick(delta: float) -> void:
-	_t += _dir * delta * 0.85 * speed
+	_t += _dir * delta * TRAVEL * Data.QTE_PACE * speed
 	if _t >= 1.0 or _t <= 0.0:
 		_t = clampf(_t, 0.0, 1.0)
 		_dir = -_dir
