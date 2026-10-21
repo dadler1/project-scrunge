@@ -211,7 +211,7 @@ func _build_mid(h: Dictionary) -> void:
 		col.add_child(Art.label(slot.capitalize(), 7, Color("8a80c0")))
 		eq_row.add_child(col)
 	var used: int = h.bag.filter(func(id): return id != "").size()
-	_mid.add_child(Art.label("Bag %d/%d%s" % [used, Data.BAG_SIZE, "" if can else ("  (view only)" if h.owner != Net.my_id() else "  (locked in combat)")], 9, Color("f1c40f")))
+	_mid.add_child(Art.label("Inventory", 9, Color("f1c40f")))
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 3)
@@ -336,7 +336,7 @@ func _build_right(h: Dictionary) -> void:
 		var from: String = "Class" if i < 2 else Data.WEAPON_TYPES[wt].name
 		var evolved: bool = skills[i] != base[i]
 		grid.add_child(_ability_tile(skills[i], user, "%s skill%s" % [from, ", evolved" if evolved else ""]))
-	_right.add_child(Art.label("Cantrips %d/%d  (can't be given away)" % [h.cantrips.size(), Data.MAX_CANTRIPS], 9, Color("f1c40f")))
+	_right.add_child(Art.label("Cantrips", 9, Color("f1c40f")))
 	var crow := GridContainer.new()
 	crow.columns = 2
 	crow.add_theme_constant_override("h_separation", 4)
