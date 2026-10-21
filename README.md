@@ -142,7 +142,7 @@ GODOT=/path/to/godot tools/build_windows.sh
 This writes `build/windows/` with `Scrunge.exe` (game data embedded) and a player `README.txt`
 (`tools/playtest_readme.txt`). The main menu shows the version (`application/config/version` in
 project.godot) and the build id in the bottom-right corner. Players' logs go to
-`%APPDATA%\Godotpp_userdata\Scrunge The Game\logs`.
+`%APPDATA%\Godot\app_userdata\Scrunge The Game\logs`.
 
 ## Testing from the command line
 
