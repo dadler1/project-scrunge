@@ -1206,6 +1206,7 @@ class UnitView extends Control:
 	signal clicked(uid: int)
 
 	const _R = preload("res://scripts/combat/combat_rules.gd")
+	const INTENT_SIZE := 16.0
 
 	var ui  # combat_ui (untyped: reads its `state`)
 	var uid := -1
@@ -1233,6 +1234,7 @@ class UnitView extends Control:
 	var _intent_icon: TextureRect
 	var _intent_value: Label
 	var _px := 48
+	var _head_y := 0.0  # top of the visible sprite; statuses and the intent sit just above it
 	var _t := 0.0
 	var _phase := randf() * TAU
 	var _dead := false
@@ -1278,32 +1280,38 @@ class UnitView extends Control:
 		_status_row = HBoxContainer.new()
 		_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_status_row.add_theme_constant_override("separation", 1)
-		_status_row.position = Vector2(0, -10)
+		_head_y = _head_top(tex)
+		_status_row.position = Vector2(0, _head_y - 10)
 		_status_row.size = Vector2(84, 9)
-		if c.team == "enemy":
-			# Enemies share the line above the sprite: intent on the left, statuses on the right.
-			_status_row.position = Vector2(36, -10)
-			_status_row.size = Vector2(48, 9)
-			_status_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 		add_child(_status_row)
 		if c.team == "enemy":
+			# The intent sits above the statuses with its icon centered over the monster's head
+			# (the damage number to its right).
 			_intent_box = HBoxContainer.new()
-			_intent_box.alignment = BoxContainer.ALIGNMENT_CENTER
 			_intent_box.add_theme_constant_override("separation", 2)
-			_intent_box.position = Vector2(0, -13)
-			_intent_box.size = Vector2(36, 12)
+			_intent_box.position = Vector2(42 - INTENT_SIZE / 2.0, _head_y - 11 - INTENT_SIZE)
+			_intent_box.size = Vector2(84 - (42 - INTENT_SIZE / 2.0), INTENT_SIZE)
 			_intent_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 			add_child(_intent_box)
 			_intent_icon = TextureRect.new()
-			_intent_icon.custom_minimum_size = Vector2(12, 12)
+			_intent_icon.custom_minimum_size = Vector2(INTENT_SIZE, INTENT_SIZE)
 			_intent_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_intent_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_intent_icon.mouse_filter = MOUSE_FILTER_STOP
 			_intent_box.add_child(_intent_icon)
-			_intent_value = _outlined("", 9, Color("ffb070"))
+			_intent_value = _outlined("", 10, Color("ffb070"))
 			_intent_value.mouse_filter = MOUSE_FILTER_IGNORE
 			_intent_box.add_child(_intent_value)
 		shown_hp = c.hp
+
+	## y of the top of the sprite's visible pixels within the view (sprites have empty rows above
+	## short monsters like slimes).
+	func _head_top(tex: Texture2D) -> float:
+		var img := tex.get_image()
+		if img == null:
+			return 0.0
+		var k := minf(_px / float(img.get_width()), _px / float(img.get_height()))
+		return (_px - img.get_height() * k) / 2.0 + img.get_used_rect().position.y * k
 
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
@@ -1541,7 +1549,8 @@ class UnitView extends Control:
 				draw_arc(Vector2(42, _px * 0.5), _px * 0.62, 0, TAU, 32, Color("e0c0ff"), 1.0)
 		if active:
 			var x := size.x / 2.0
-			var y := -20.0 + sin(_t * 6.0) * 2.0
+			# Monsters' turn marker floats above their intent icon.
+			var y := (_intent_box.position.y - 9.0 if _intent_box else _head_y - 20.0) + sin(_t * 6.0) * 2.0
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y), Vector2(x + 5, y), Vector2(x, y + 6)]), Color("f1c40f"))
 		if targetable:
 			var a := 0.5 + 0.5 * sin(_t * 8.0)
