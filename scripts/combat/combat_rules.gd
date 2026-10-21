@@ -149,9 +149,9 @@ static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, 
 	var name := Data.status_name(eff.type, amount)
 	events.append({"type": "status", "uid": target.uid, "status": eff.type, "name": name})
 	if info.get("stack", false):
-		log_event(events, "%s's %s grows (+%d%%)." % [target.name, name.to_lower(), round(amount * 100)])
+		log_event(events, "%s's {s:%s} %s grows (+%d%%)." % [target.name, eff.type, name.to_lower(), round(amount * 100)])
 	else:
-		log_event(events, "%s is %s." % [target.name, name if info.has("tier") else name.to_lower()])
+		log_event(events, "%s is {s:%s} %s." % [target.name, eff.type, name if info.has("tier") else name.to_lower()])
 
 
 ## A monster's passive traits reacting to being hit.
@@ -168,7 +168,7 @@ static func on_struck(target: Dictionary, attacker: Dictionary, dtype: String, e
 static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 	var can_act := true
 	if c.status.has("poison"):
-		log_event(events, "%s takes poison damage." % c.name)
+		log_event(events, "%s takes %d {hp} from {s:poison} poison." % [c.name, int(c.status.poison.amount)])
 		apply_damage(c, int(c.status.poison.amount), events)
 		if not c.alive:
 			return false
@@ -264,8 +264,9 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
 			events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": "mana"})
-			log_event(events, "%s meditates (%s)." % [actor.name, qname])
+			var before: int = actor.mana
 			restore_mana(actor, int(round(actor.max_mana * Data.MEDITATE_MANA[q])), events)
+			log_event(events, "%s meditates (%s): +%d {mana}." % [actor.name, qname, actor.mana - before])
 			return true
 		"revive":
 			var t := find(state, int(p.get("target", -1)))
@@ -279,7 +280,7 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			t.revived = true
 			t.hp = 1
 			events.append({"type": "revive", "uid": t.uid})
-			log_event(events, "%s revives %s with 1 HP!" % [actor.name, t.name])
+			log_event(events, "%s revives %s with 1 {hp}!" % [actor.name, t.name])
 			return true
 		"ability":
 			var id: String = p.get("ability", "")
@@ -305,10 +306,11 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				actor.items.erase(id)
 			if q == 0:
 				# A missed QTE does nothing at all (the Mana, item or cantrip is still spent).
-				log_event(events, "%s uses %s... and misses!" % [actor.name, a.name])
+				log_event(events, "%s uses %s... and misses!%s" % [actor.name, a.name, " -%d {mana}" % a.cost if a.cost > 0 else ""])
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
-			log_event(events, ("%s uses %s (%s)." % [actor.name, a.name, qname]) if has_qte(a) else "%s uses %s." % [actor.name, a.name])
+			var spent := " -%d {mana}" % a.cost if a.cost > 0 else ""
+			log_event(events, ("%s uses %s (%s).%s" % [actor.name, a.name, qname, spent]) if has_qte(a) else "%s uses %s.%s" % [actor.name, a.name, spent])
 			var fx: String = a.get("fx", "slash")
 			var hits: int = a.get("hits", 1)
 			var damaging := a.has("power") or a.has("flat")
@@ -522,10 +524,23 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 			var before: int = target.hp
 			apply_damage(target, dmg, events)
 			took += before - target.hp
+	# One line per defense: what was played, what it cost or gave back, and the damage taken.
+	var extra: Array = []
+	if d.has("mana_cost"):
+		extra.append("-%d {mana}" % d.mana_cost)
+	if d.has("stamina_cost"):
+		extra.append("-%d {sta}" % d.stamina_cost)
+	if d.has("stamina_gain") and target.alive and not results.is_empty():
+		var gain: int = d.stamina_gain[clampi(int(results[0]), 0, 2)]
+		if gain > 0:
+			extra.append("+%d {sta}" % gain)
+	if defense == "parry" and perfects == hits and target.alive:
+		extra.append("+%d {mana}" % d.mana_on_perfect)
+	extra.append("-%d {hp}" % took if took > 0 else "no damage")
 	if d.is_empty():
-		log_event(events, "%s braces for %s." % [target.name, action.name])
+		log_event(events, "%s braces for %s. %s" % [target.name, action.name, "  ".join(extra)])
 	else:
-		log_event(events, "%s uses %s: %s." % [target.name, d.name, ", ".join(names)])
+		log_event(events, "%s uses %s: %s. %s" % [target.name, d.name, ", ".join(names), "  ".join(extra)])
 	if took > 0:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
@@ -536,9 +551,10 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if defense == "parry" and perfects == hits and target.alive:
 		restore_mana(target, d.mana_on_perfect, events)
 	if counter_power > 0.0 and target.alive and attacker.alive:
-		log_event(events, "%s counters!" % target.name)
+		var counter_dmg := calc_damage(target, attacker, "atk", counter_power, 1.0)
+		log_event(events, "%s counters for %d {hp}!" % [target.name, counter_dmg])
 		events.append({"type": "strike", "uid": target.uid, "targets": [attacker.uid], "fx": "slash", "hit": 0})
-		apply_damage(attacker, calc_damage(target, attacker, "atk", counter_power, 1.0), events)
+		apply_damage(attacker, counter_dmg, events)
 	return perfects
 
 

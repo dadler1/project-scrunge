@@ -1537,14 +1537,20 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 
 # Mana and stamina are shown as baubles, not words: text says {mana} / {sta}, which
 # rich() turns into the bauble icons and words() into "Mana" / "Stamina" (tooltips).
-const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"]}
+const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"],
+	"{gold}": ["i_gold", "gold"], "{def}": ["i_dodge", "DEF"]}
+# {s:poison} etc.: a status's own icon (rich) or its name (words).
+var _status_token := RegEx.create_from_string("\\{s:(\\w+)\\}")
 
 
-## Text with {mana} / {sta} as BBCode with the baubles inline (for RichTextLabels).
+## Text with {mana} / {sta} / {hp} / {gold} / {def} / {s:<status>} as BBCode with the icons
+## inline (for RichTextLabels such as the combat log).
 func rich(text: String) -> String:
 	for t in STAT_TOKENS:
 		if text.contains(t):
 			text = text.replace(t, "[img=8x8]%s[/img]" % _inline_path(STAT_TOKENS[t][0]))
+	for m in _status_token.search_all(text):
+		text = text.replace(m.get_string(), "[img=8x8]%s[/img]" % _inline_path("s_" + m.get_string(1)))
 	return text
 
 
@@ -1552,7 +1558,9 @@ func rich(text: String) -> String:
 func words(text: String) -> String:
 	for t in STAT_TOKENS:
 		text = text.replace(t, STAT_TOKENS[t][1])
-	return text
+	for m in _status_token.search_all(text):
+		text = text.replace(m.get_string(), "")
+	return text.replace("  ", " ")
 
 
 ## A path BBCode [img] can load a sprite from (generated sprites are registered under one).

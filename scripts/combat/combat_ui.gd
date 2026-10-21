@@ -1177,9 +1177,9 @@ func _update_hud() -> void:
 
 
 func _log_line(bbcode: String) -> void:
-	_log.append_text(bbcode + "\n")
+	_log.append_text(Art.rich(bbcode) + "\n")  # {mana}, {hp}, {s:poison}... as inline icons
 	if Net.autoplay:
-		print("[combat] ", bbcode)
+		print("[combat] ", Art.words(bbcode))
 
 
 ## Floating text over a unit; {mana} / {sta} show as baubles.

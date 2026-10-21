@@ -288,7 +288,7 @@ func _host_victory() -> void:
 		h.gold += gold
 		var regen := Run.post_combat_heal(h)
 		if regen > 0.0:
-			Rules.log_event(events, "%s regenerates %d HP." % [h.name, Run.heal(h, regen)])
+			Rules.log_event(events, "%s regenerates %d {hp}." % [h.name, Run.heal(h, regen)])
 		var loot := Rules.roll_rewards(h, kind)
 		loot.gold = gold
 		if loot.item != "" and not Run.give_item(h, loot.item):
