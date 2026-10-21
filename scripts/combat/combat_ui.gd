@@ -1478,7 +1478,7 @@ class UnitView extends Control:
 				hb.add_child(l)
 			_status_row.add_child(hb)
 		if _intent_box:
-			var info: Dictionary = _R.describe_intent(ui.state, c) if c.alive else {}
+			var info: Dictionary = _R.describe_intent(ui.state, c, ui._shown_hero) if c.alive else {}
 			_intent_box.visible = not info.is_empty()
 			if not info.is_empty():
 				_intent_icon.texture = Art.sprite("t_" + info.kind)

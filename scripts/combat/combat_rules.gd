@@ -10,7 +10,7 @@ extends RefCounted
 const STATUS_ORDER := ["atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "weak", "vuln", "poison", "stun"]
 # Statuses that last one turn longer when applied on a Perfect.
 const PERFECT_BONUS_TURN := ["atk_up", "vuln", "poison", "weak", "slow", "haste"]
-const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit attack", "aoe": "Attack all heroes",
+const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit Attack", "aoe": "Area Attack",
 	"debuff": "Debuff", "buff": "Buff", "summon": "Summon", "defend": "Defend"}
 
 
@@ -796,51 +796,59 @@ static func gear_tooltip(id: String) -> String:
 	return "\n".join(lines)
 
 
-## What a monster will do next, for its intent tooltip: {"kind", "value", "text"}.
-static func describe_intent(state: Dictionary, m: Dictionary) -> Dictionary:
+## What a monster will do next, for its intent icon and tooltip: {"kind", "value", "text"}.
+## Compact, in a fixed order: name, type, target, damage type (attacks only), then one short
+## description line. Damage is after the target's PRES/MRES: against the targeted hero, or for
+## attacks that hit everyone, against `viewer_uid` (the hero this player controls) when given.
+static func describe_intent(state: Dictionary, m: Dictionary, viewer_uid := -1) -> Dictionary:
 	var intent: Dictionary = m.get("intent", {})
 	if intent.is_empty():
 		return {}
 	var action := Data.monster_action(m.kind, intent.action)
 	var kind := intent_kind(action)
-	var lines: Array = ["%s - %s" % [action.name, INTENT_NAMES[kind]]]
-	var value := ""
 	var targets: Array = intent.get("targets", []).map(func(uid): return find(state, uid)).filter(func(c): return not c.is_empty())
-	var names := ", ".join(targets.map(func(c): return c.name)) if action.target != "all" else "every hero"
+	var target_text: String
+	match action.target:
+		"self":
+			target_text = "Itself"
+		"all":
+			target_text = "Every hero"
+		_:
+			target_text = ", ".join(targets.map(func(c): return c.name)) if not targets.is_empty() else "A hero"
+	var lines: Array = [action.name, INTENT_NAMES[kind], "Target: " + target_text]
+	var value := ""
+	var desc: Array = []
 	if action.has("power"):
-		var key := action_stat(action)
 		var dtype: String = action.get("dtype", "physical")
+		lines.append("Damage Type: " + ("Magical" if dtype == "magic" else "Physical"))
+		# Whose resistance the number uses.
+		var victim := {}
+		if action.target == "all":
+			victim = find(state, viewer_uid)
+			if victim.is_empty() or not victim.alive:
+				var party := team(state, "party")
+				victim = party[0] if not party.is_empty() else {}
+		elif not targets.is_empty():
+			victim = targets[0]
 		var hits: int = action.get("hits", 1)
-		var per := []
-		for t in (targets if action.target != "all" else team(state, "party")):
-			per.append("%d to %s" % [round(expected_damage(m, t, key, action.power, 1.0)), t.name])
-		var raw := int(round(stat(m, key) * action.power * (1.0 - m.status.get("weak", {}).get("amount", 0.0))))
-		value = "%d" % raw if hits == 1 else "%dx%d" % [raw, hits]
-		lines.append("%s %s: %d %s power per hit%s." % [
-			"Hits" if hits == 1 else "Hits %d times," % hits, names, raw, dtype,
-			"" if hits == 1 else " (%d total)" % (raw * hits)])
-		lines.append("After %s, about %s per hit." % ["MRES" if dtype == "magic" else "PRES", ", ".join(per)])
-		var force := action_force(action)
-		var tip := ""
-		if hits > 1:
-			tip = " Block shines; only its first hit can be dodged."
-		elif force == "heavy":
-			tip = " Big and slow: easy to dodge."
-		elif force == "light":
-			tip = " Quick: hard to dodge."
-		if dtype == "magic":
-			tip += " Magic: Ward is strong, Shield Wall weak."
-		lines.append("Rhythm: %d %snote%s.%s" % [hits, "big slow " if force == "heavy" else ("quick " if force == "light" else ""),
-			"" if hits == 1 else "s", tip])
+		var per := 0
+		if victim.is_empty():
+			per = int(round(stat(m, action_stat(action)) * action.power))
+		else:
+			per = int(round(expected_damage(m, victim, action_stat(action), action.power, 1.0)))
+		value = str(per) if hits == 1 else "%dx%d" % [per, hits]
+		var who := "every hero" if action.target == "all" else ("you" if victim.get("uid", -2) == viewer_uid else target_text)
+		desc.append("Hits %s for %d damage%s." % [who, per, "" if hits == 1 else ", %d times" % hits])
 	for eff in action.get("effects", []):
-		var amount := effect_amount(eff, m, 1)
-		var on := "itself" if action.target == "self" else names
-		var cond := " if a hit lands" if action.has("power") else ""
-		lines.append("Applies %s to %s%s." % [status_text(eff.type, amount, eff.get("turns", 1)), on, cond])
+		var what := status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1))
+		if action.target == "self":
+			desc.append("Gains %s." % what)
+		else:
+			desc.append("%s %s." % ["Then applies" if action.has("power") else "Applies", what])
 	for eff in action.get("self_effects", []):
-		lines.append("Then gains %s." % status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1)))
+		desc.append("Then gains %s." % status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1)))
 	if action.has("summon"):
-		lines.append("Calls a %s into the fight." % Data.MONSTERS[action.summon].name)
-	for pas in Data.MONSTERS[m.kind].get("passives", []):
-		lines.append("Passive - %s: %s" % [pas.name, pas.desc])
+		desc.append("Calls a %s into the fight." % Data.MONSTERS[action.summon].name)
+	if not desc.is_empty():
+		lines.append(" ".join(desc))
 	return {"kind": kind, "value": value, "text": "\n".join(lines)}
