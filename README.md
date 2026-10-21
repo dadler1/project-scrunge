@@ -29,7 +29,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
   Stamina, HP and statuses.
 - **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
-  is still spent). Every QTE runs at `Data.QTE_PACE` (2.25x) and no Perfect window is wider than
+  is still spent). Every QTE runs at `Data.QTE_PACE` (1.75x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
   multi-hit, area attack, debuff, buff, defend, summon) with its damage after your resistance.
