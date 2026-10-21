@@ -121,7 +121,9 @@ func _build_left(h: Dictionary) -> void:
 	var hp := Art.icon_label("i_hp", "HP %d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3))
 	hp.tooltip_text = Data.STAT_DESCS.hp
 	_left.add_child(hp)
-	_left.add_child(Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f")))
+	var gold := Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f"))
+	gold.tooltip_text = Data.STAT_DESCS.gold
+	_left.add_child(gold)
 	var icons := {"sp": "i_sp", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 	for k in ["sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]:
 		var txt := "%s %d" % [Data.STAT_NAMES[k], s[k]]

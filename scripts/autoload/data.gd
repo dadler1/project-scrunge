@@ -34,6 +34,7 @@ const STAT_DESCS := {
 	"pres": "Physical resistance. Each physical hit loses half your PRES.",
 	"mres": "Magical resistance. Each magical hit loses half your MRES.",
 	"spd": "Speed (dexterity). Higher SPD acts earlier every round. Disarms some traps.",
+	"gold": "Gold. Money to be spent at a merchant... or maybe somewhere else.",
 }
 # What each stat stands for when an event checks it.
 const STAT_HINTS := {"pow": "strength", "matk": "intellect", "def": "reflexes", "pres": "toughness", "mres": "willpower", "spd": "dexterity"}

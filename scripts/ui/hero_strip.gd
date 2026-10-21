@@ -51,7 +51,7 @@ func refresh() -> void:
 		add_child(row)
 	row.add_child(_stat("i_sp", "%d/%d" % [c.get("sp", s.sp), c.get("max_sp", s.sp)], Color("7fb2ff"), "sp"))
 	row.add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
-	row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), ""))
+	row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
 	var used: Array = c.get("cantrips_used", [])
 	for id in h.cantrips:
 		var icon := TextureRect.new()
