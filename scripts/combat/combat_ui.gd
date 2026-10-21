@@ -1340,6 +1340,7 @@ class UnitView extends Control:
 	var _pose_color := Color.WHITE
 	# Monster idles (see _idle_step): squish (slimes), flap (bats), dance (goblins), tongue (Mire King).
 	const IDLES := {"slime": "squish", "cave_bat": "flap", "goblin": "dance", "goblin_brute": "dance", "mire_king": "tongue"}
+	const JELLY_EVERY := 1.8  # seconds between a slime's wobbles
 	var _idle := ""
 	var _base_tex: Texture2D
 	var _frames: Array = []  # alternate idle frames (flap, tongue), when the art has them
@@ -1708,9 +1709,10 @@ class UnitView extends Control:
 	func _idle_step() -> void:
 		var t := _t + _phase
 		match _idle:
-			"squish":  # compress into the floor and spring back up
-				var k := sin(t * 3.2)
-				_sprite.scale = Vector2(1.0 + 0.09 * k, 1.0 - 0.09 * k)
+			"squish":  # jelly: every so often it gets "poked" and jiggles, springing past its shape and settling
+				var since := fmod(t, JELLY_EVERY)
+				var k := -sin(since * 13.0) * exp(-since * 3.2) * 0.16 + sin(t * 2.0) * 0.015
+				_sprite.scale = Vector2(1.0 - 0.8 * k, 1.0 + k)  # squashes wide, then stretches tall
 				_sprite.position.y = 0.0
 			"flap":  # wings beat up and down while it bobs in the air
 				_sprite.position.y = sin(t * 5.0) * 3.0
