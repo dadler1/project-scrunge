@@ -316,7 +316,7 @@ const DEFENSES := {
 		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 stamina, Perfect: +3."},
 	# Not assigned to any class right now.
 	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.25, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
-		"desc": "Take 75% of each hit (125% on a Miss). Every timed note strikes back for ATK x0.4 (x0.7 Perfect)."},
+		"desc": "Take 75% of each hit (125% on a Miss). Every timed note strikes back for 40% of ATK (70% on Perfect)."},
 }
 const BASE_DEFENSES := ["dodge", "block"]
 const DEFENSE_CHOICE_TIME := 30.0  # seconds to choose before bracing (no reduction)
@@ -619,14 +619,14 @@ func defenses_for(cls: String) -> Array:
 	return out
 
 
-## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (POW x0.85). SPD -1".
+## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of POW). SPD -1".
 func equip_desc(id: String) -> String:
 	var e: Dictionary = EQUIPMENT.get(id, {})
 	if e.is_empty():
 		return ""
 	var parts: Array = []
 	if e.slot == "weapon":
-		parts.append("%s - %d damage, %s (POW x%s)" % [WEAPON_TYPES[e.type].name, e.dmg, e.speed, str(WEAPON_SPEEDS[e.speed])])
+		parts.append("%s - %d damage, %s (%d%% of POW)" % [WEAPON_TYPES[e.type].name, e.dmg, e.speed, round(WEAPON_SPEEDS[e.speed] * 100)])
 	for k in e.stats:
 		parts.append("%s %s%d" % [STAT_NAMES[k], "+" if e.stats[k] > 0 else "", e.stats[k]])
 	if e.slot == "weapon":

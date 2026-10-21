@@ -187,6 +187,6 @@ func _draw_qte() -> void:
 	var font := get_theme_default_font()
 	var note := "%d hit%s - %s" % [_times.size(), "" if _times.size() == 1 else "s", force.to_upper()]
 	if _arrow:
-		note += " (dodge window x%s)" % str(Data.DODGE_FORCE_WINDOW.get(force, 1.0))
+		note += " (dodge window %d%%)" % round(Data.DODGE_FORCE_WINDOW.get(force, 1.0) * 100)
 	note += "   DEF %d widens timing" % int(def_stat)
 	draw_string(font, Vector2(AREA.position.x, AREA.end.y + 8), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("b0a8e0"))

@@ -7,8 +7,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 
 - **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: 2 from the class and
   2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
-- **Stats**: POW and the weapon make up **ATK** (weapon damage + POW x the weapon's speed factor:
-  light x0.6, medium x0.85, heavy x1.2). Spells use **MATK** x the spell's power. **DEF** widens
+- **Stats**: POW and the weapon make up **ATK** (weapon damage + a share of POW set by the weapon's speed:
+  light 60%, medium 85%, heavy 120%). Spells use **MATK** x the spell's power. **DEF** widens
   the timing windows of the defense minigames and raises how much Block / Shield Wall / Ward
   negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns

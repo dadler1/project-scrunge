@@ -137,8 +137,8 @@ func _build_left(h: Dictionary) -> void:
 		row.mouse_filter = MOUSE_FILTER_STOP
 		_left.add_child(row)
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
-	var formula := "ATK = %d weapon + %d POW x %s (%s)" % [w.get("dmg", 0), s.pow, str(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)),
-		w.get("speed", "bare hands")]
+	var formula := "ATK = %d weapon + %d%% of %d POW (%s)" % [w.get("dmg", 0), round(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5) * 100),
+		s.pow, w.get("speed", "bare hands")]
 	var f := Art.label(formula, 7, Color("8a80c0"))
 	f.autowrap_mode = TextServer.AUTOWRAP_WORD
 	f.custom_minimum_size = Vector2(140, 0)

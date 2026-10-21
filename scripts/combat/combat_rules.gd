@@ -585,9 +585,9 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		var amounts := "%d (Miss %d, Perfect %d)" % [round(base), round(base * 0.5), round(base * 1.5)]
 		if hits > 1:
-			lines.append("Hits %s %d times for %s %s damage each (%s x%s), minus half its %s." % [who, hits, amounts, kind, Data.STAT_NAMES[a.stat], str(a.power), res])
+			lines.append("Hits %s %d times for %s %s damage each (%s of %s), minus half its %s." % [who, hits, amounts, kind, pct(a.power), Data.STAT_NAMES[a.stat], res])
 		else:
-			lines.append("Deals %s %s damage to %s (%s x%s), minus half its %s." % [amounts, kind, who, Data.STAT_NAMES[a.stat], str(a.power), res])
+			lines.append("Deals %s %s damage to %s (%s of %s), minus half its %s." % [amounts, kind, who, pct(a.power), Data.STAT_NAMES[a.stat], res])
 	if a.has("flat"):
 		lines.append("Deals %d damage to %s (Miss %d, Perfect %d). Ignores resistance." % [a.flat, who, round(a.flat * 0.5), round(a.flat * 1.5)])
 	if a.has("heal"):
@@ -661,7 +661,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 		lines.append("SP: %d" % a.cost)
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
-		lines.append("Damage: %s x%s, minus half the target's %s" % [Data.STAT_NAMES[a.stat], str(a.power), res])
+		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
 	lines.append("")
 	for q in 3:
 		lines.append("%s: %s" % [OUTCOME_NAMES[q], outcome_text(id, user, q)])
@@ -719,7 +719,7 @@ static func gear_tooltip(id: String) -> String:
 	var lines: Array = ["%s\t%s" % [e.name, e.slot.capitalize()]]
 	var wt: Dictionary = Data.WEAPON_TYPES.get(e.get("type", ""), {})
 	if e.slot == "weapon":
-		lines.append("~%s, %s (POW x%s)" % [wt.name, e.speed, str(Data.WEAPON_SPEEDS[e.speed])])
+		lines.append("~%s, %s (%s of POW)" % [wt.name, e.speed, pct(Data.WEAPON_SPEEDS[e.speed])])
 	elif e.slot == "trinket":
 		lines.append("~Not visible on the hero")
 	lines.append("")
