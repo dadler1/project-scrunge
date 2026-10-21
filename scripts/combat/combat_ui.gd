@@ -921,9 +921,11 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, d.desc, "i_" + key, null, _rows(rows))
 		b.custom_minimum_size = Vector2(70, 18)
 		buttons.append(b)
+	# Only co-op has a time limit (so one player can't stall the others); single player waits.
+	var timed := Net.is_online()
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
-	_menu_timer.visible = true
+	_menu_timer.visible = timed
 	# Focus Dodge vs single hits, Block vs many (or the first one the hero can afford).
 	var order: Array = [1, 0] if hits > 1 else [0, 1]
 	order.append_array(range(2, buttons.size()))
@@ -937,6 +939,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	picker.bar = _menu_timer
 	picker.options = options
 	picker.allowed = options.filter(func(k): return Rules.can_defend(target, k))
+	picker.timed = timed
 	add_child(picker)
 	if Net.autoplay:
 		var auto_pick: String = picker.allowed.pick_random()
@@ -979,17 +982,18 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_set_waiting("Bracing...")
 
 
-## Counts down the defense choice and handles 1-4 hotkeys.
+## Counts down the defense choice (co-op only) and handles 1-4 hotkeys.
 class _DefensePicker extends Node:
 	var ui: Node
 	var bar: ProgressBar
 	var options: Array = []
 	var allowed: Array = []   # the options the hero can afford
+	var timed := true         # false in single player: no time limit
 	var _left := Data.DEFENSE_CHOICE_TIME
 	var _done := false
 
 	func _process(delta: float) -> void:
-		if _done:
+		if _done or not timed:
 			return
 		_left -= delta
 		bar.value = _left

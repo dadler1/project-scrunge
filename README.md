@@ -37,7 +37,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
 - **Rhythm defenses**: each hit of an attack is a note that slides to a strike line; heavy
-  hits are big, slow notes, light hits small and quick. You get 30 seconds to pick a defense,
+  hits are big, slow notes, light hits small and quick. In co-op you get 30 seconds to pick a defense (single player has no time limit),
   then play it on the notes while the monster swings on every beat and your hero visibly
   dodges, blocks, parries or wards each one:
   - **Dodge** (everyone, 3 stamina): press the arrow on the first note to avoid that hit

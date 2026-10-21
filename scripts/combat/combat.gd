@@ -197,7 +197,10 @@ func _enemy_act(c: Dictionary) -> void:
 		if not _owner_connected(t):
 			_defenses[uid] = {"defense": "block", "results": _intent.beats.map(func(_b): return 1)}
 	_maybe_resolve_intent()
-	# Safety net so a stalled client can't freeze the fight.
+	# Safety net so a stalled client can't freeze the fight (co-op only: single player has no
+	# time limit to choose a defense).
+	if not Net.is_online():
+		return
 	var serial := _intent_serial
 	if await _sleep(Data.DEFENSE_CHOICE_TIME + 12.0) and _intent.get("serial", -1) == serial:
 		for uid in _intent.targets:
