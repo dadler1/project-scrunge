@@ -175,7 +175,7 @@ func render() -> void:
 		var details := _entry_tip(entry, buyer, user)
 		if why != "":
 			details += "\n~" + why
-		cell.add_child(RichTip.build(details, 152.0))
+		cell.add_child(RichTip.build(details, 152.0, true))
 		grid.add_child(cell)
 	var log_lines: Array = state.log.slice(maxi(0, state.log.size() - 2))
 	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Click an icon to buy it.", 8, Color("b0a8e0"))

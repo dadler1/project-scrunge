@@ -649,6 +649,11 @@ func equip_desc(id: String) -> String:
 	return ". ".join(parts)
 
 
+## A stat's name in text: SP and stamina as {sp} / {sta} (baubles on screen, words in tooltips).
+func stat_label(k: String) -> String:
+	return {"sp": "{sp}", "stamina": "{sta}"}.get(k, STAT_NAMES[k])
+
+
 func req_text(req: Dictionary) -> String:
 	return "%s %d" % [STAT_NAMES[req.stat], req.min]
 

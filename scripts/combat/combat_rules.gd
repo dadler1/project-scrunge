@@ -680,7 +680,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 		"cantrip":
 			lines.append("~Free, once per combat")
 	if a.kind == "skill":
-		lines.append("Skill Points: %d" % a.cost)
+		lines.append("{sp}: %d" % a.cost)
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
@@ -693,7 +693,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 	if a.kind == "item":
 		lines.append("")
 		lines.append("Value: %d gold" % Data.price(id))
-	return Art.words("\n".join(lines))
+	return "\n".join(lines)
 
 
 ## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
@@ -779,7 +779,7 @@ static func gear_tooltip(id: String) -> String:
 	if e.slot == "weapon":
 		lines.append("Damage: %d" % e.dmg)
 	for k in e.stats:
-		lines.append("%s %s%d" % [Data.STAT_NAMES[k], "+" if e.stats[k] > 0 else "", e.stats[k]])
+		lines.append("%s %s%d" % [Data.stat_label(k), "+" if e.stats[k] > 0 else "", e.stats[k]])
 	if not e.get("passives", []).is_empty():
 		lines.append("")
 		lines.append("#Passives")
@@ -790,7 +790,7 @@ static func gear_tooltip(id: String) -> String:
 		lines.append("#Skills")
 		for s in wt.skills:
 			var sk := Data.ability(s)
-			lines.append("%s: %s" % [sk.name, "%d Skill Points" % sk.cost if sk.cost > 0 else "free"])
+			lines.append("%s: %s" % [sk.name, "%d {sp}" % sk.cost if sk.cost > 0 else "free"])
 	lines.append("")
 	lines.append("Value: %d gold" % Data.price(id))
 	return "\n".join(lines)

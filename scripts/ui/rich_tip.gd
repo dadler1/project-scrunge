@@ -41,7 +41,9 @@ func _make_custom_tooltip(for_text: String) -> Object:
 	return build(for_text)
 
 
-static func build(text: String, width := WIDTH) -> Control:
+## inline: shown on a screen rather than as a tooltip, so {sp} / {sta} become baubles; tooltips
+## spell them out ("Skill Points").
+static func build(text: String, width := WIDTH, inline := false) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 1)
 	var lines := text.split("\n")
@@ -64,11 +66,11 @@ static func build(text: String, width := WIDTH) -> Control:
 		elif line.begins_with("#"):
 			box.add_child(Art.label(line.substr(1), 8, Color("d08cff")))
 		else:
-			box.add_child(_line(line, width))
+			box.add_child(_line(line, width, inline))
 	return box
 
 
-static func _line(line: String, width: float) -> RichTextLabel:
+static func _line(line: String, width: float, inline := false) -> RichTextLabel:
 	var muted := line.begins_with("~")
 	if muted:
 		line = line.substr(1)
@@ -86,5 +88,5 @@ static func _line(line: String, width: float) -> RichTextLabel:
 	l.add_theme_font_size_override("normal_font_size", 7 if muted else 8)
 	l.add_theme_color_override("default_color", Color("8a80c0") if muted else Color("eeeaff"))
 	l.mouse_filter = MOUSE_FILTER_IGNORE
-	l.text = line
+	l.text = Art.rich(line) if inline else Art.words(line)
 	return l

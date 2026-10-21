@@ -253,7 +253,7 @@ func _show_details(h: Dictionary) -> void:
 		l.custom_minimum_size = Vector2(224, 0)
 		_details.add_child(l)
 		return
-	_details.add_child(RichTip.build(item_tooltip(id, h), 224.0))
+	_details.add_child(RichTip.build(item_tooltip(id, h), 224.0, true))
 	if not editable(h):
 		return
 	var row := HFlowContainer.new()
