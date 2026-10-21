@@ -287,11 +287,13 @@ class DoorCard extends Button:
 	var view: Control
 	var index := 0
 	var kind := "combat"
+	var _lit := 0.0  # 0..1: how far the hover light has spilled out of the doorway
 
 	func _ready() -> void:
 		custom_minimum_size = Vector2(150, 190)
 		flat = true
 		focus_mode = FOCUS_ALL
+		add_theme_stylebox_override("focus", StyleBoxEmpty.new())  # the light shows focus instead
 		var d: Dictionary = Data.door(kind)
 		tooltip_text = "%s: %s" % [d.name, d.desc]
 		var name_l := Art.label(d.name, 12, Art.node_color(kind))
@@ -308,31 +310,47 @@ class DoorCard extends Button:
 		desc.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(desc)
 
+	func _process(delta: float) -> void:
+		var want := 1.0 if view._chosen == index or ((is_hovered() or has_focus()) and not disabled) else 0.0
+		_lit = move_toward(_lit, want, delta * 5.0)
+
 	func _draw() -> void:
 		var t: float = view._t
 		var col: Color = Art.node_color(kind)
-		var hover := is_hovered() or has_focus()
 		var chosen: bool = view._chosen == index
 		var dim: bool = view._chosen >= 0 and not chosen
+		# Hovered (or chosen) doors throw their light out across the floor in front of them.
+		if _lit > 0.0:
+			var spill := col.lightened(0.3)
+			var clear := spill
+			clear.a = 0.0
+			spill.a = 0.4 * _lit
+			draw_polygon(PackedVector2Array([Vector2(28, 118), Vector2(122, 118), Vector2(150, 190), Vector2(0, 190)]),
+				PackedColorArray([spill, spill, clear, clear]))
 		# Stone arch.
 		var arch := Rect2(25, 8, 100, 110)
 		draw_rect(Rect2(arch.position + Vector2(-6, 30), Vector2(arch.size.x + 12, arch.size.y - 30)), Color("3a3346"))
 		draw_circle(Vector2(75, 46), 56.0, Color("3a3346"))
-		draw_rect(Rect2(arch.position + Vector2(0, 38), Vector2(arch.size.x, arch.size.y - 38)), Color("120f22"))
-		draw_circle(Vector2(75, 46), 50.0, Color("120f22"))
+		# The opening; lit up, light fills it.
+		var inside := Color("120f22").lerp(col.lightened(0.2), 0.35 * _lit)
+		draw_rect(Rect2(arch.position + Vector2(0, 38), Vector2(arch.size.x, arch.size.y - 38)), inside)
+		draw_circle(Vector2(75, 46), 50.0, inside)
 		draw_rect(Rect2(0, 118, 150, 4), Color("3a3346"))
 		# Glow from inside the doorway.
 		var glow := col
-		glow.a = 0.12 + (0.12 * sin(t * 3.0 + index) if not dim else 0.0) + (0.15 if hover else 0.0)
+		glow.a = 0.12 + (0.12 * sin(t * 3.0 + index) if not dim else 0.0)
 		draw_circle(Vector2(75, 70), 40.0, glow)
+		if _lit > 0.0:
+			# Motes drifting up out of the light.
+			for i in 6:
+				var k := fmod(t * 0.4 + i / 6.0, 1.0)
+				var mote := col.lightened(0.6)
+				mote.a = _lit * sin(k * PI)
+				draw_rect(Rect2(Vector2(40 + i * 14 + sin(t * 2.0 + i) * 4.0, 112 - k * 70), Vector2(2, 2)), mote)
 		var tex: Texture2D = Art.node_icon(kind, Run.floor_num)
 		var sz := Vector2(64, 64) if kind == "boss" else Vector2(44, 44)
 		var bob := sin(t * 2.0 + index * 1.7) * 2.0
 		draw_texture_rect(tex, Rect2(Vector2(75, 72 + bob) - sz / 2.0, sz), false, Color(1, 1, 1, 0.35 if dim else 1.0))
-		if hover and not disabled:
-			draw_rect(Rect2(2, 2, 146, 186), Color("f1c40f"), false, 1.0)
-		if chosen:
-			draw_rect(Rect2(1, 1, 148, 188), Color.WHITE, false, 2.0)
 		# Vote pips.
 		var voters: Array = []
 		for peer in view.votes:

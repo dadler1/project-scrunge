@@ -599,6 +599,7 @@ func _clear_menu() -> void:
 	_menu_timer.visible = false
 	for v in _views.values():
 		v.targetable = false
+		v.lit = false
 
 
 func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "", icon_tex: Texture2D = null) -> Button:
@@ -704,8 +705,13 @@ func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 	_menu_header()
 	for uid in uids:
 		var t := Rules.find(state, uid)
-		_add_button("%s %d/%d" % [t.name, t.hp, t.max_hp], on_pick.bind(uid), false, "Choose a target (or click one).")
-		_views[uid].targetable = true
+		var v: UnitView = _views[uid]
+		var b := _add_button("%s %d/%d" % [t.name, t.hp, t.max_hp], on_pick.bind(uid), false, "Choose a target (or click one).")
+		b.mouse_entered.connect(func(): v.lit = true)
+		b.mouse_exited.connect(func(): v.lit = false)
+		b.focus_entered.connect(func(): v.lit = true)
+		b.focus_exited.connect(func(): v.lit = false)
+		v.targetable = true
 	_add_back_button(on_back)
 	_menu_desc.text = "Choose a target (or click one)."
 	_pending_target_pick = on_pick
@@ -1237,6 +1243,8 @@ class UnitView extends Control:
 		set(v):
 			threatened = v
 			queue_redraw()
+	var lit := false  # hovered as a target (the unit or its target button): a spotlight from above
+	var _hovered := false
 	var _sprite: TextureRect
 	var _hp_bar: ProgressBar
 	var _sp_bar: ProgressBar
@@ -1260,6 +1268,8 @@ class UnitView extends Control:
 		_px = px
 		size = Vector2(84, px + 34)
 		mouse_filter = MOUSE_FILTER_STOP
+		mouse_entered.connect(func(): _hovered = true)
+		mouse_exited.connect(func(): _hovered = false)
 		_sprite = TextureRect.new()
 		_sprite.texture = tex
 		_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1525,7 +1535,7 @@ class UnitView extends Control:
 		if not _dead and not _busy:
 			# Idle breathing bob (flyers flap up and down more).
 			_sprite.position.y = sin(_t * (5.0 if flying else 2.6) + _phase) * (3.0 if flying else 1.2)
-		if targetable or active or pose != "":
+		if targetable or active or threatened or pose != "":
 			queue_redraw()
 		if is_instance_valid(_pose_icon) and pose == "item":
 			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
@@ -1564,11 +1574,28 @@ class UnitView extends Control:
 			# Monsters' turn marker floats above their intent icon.
 			var y := (_intent_box.position.y - 9.0 if _intent_box else _head_y - 20.0) + sin(_t * 6.0) * 2.0
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y), Vector2(x + 5, y), Vector2(x, y + 6)]), Color("f1c40f"))
+		# Targets get a soft ring of light on the floor; the one under the mouse (or whose target
+		# button is hovered) gets a spotlight from above. Threatened heroes get a red ring.
 		if targetable:
-			var a := 0.5 + 0.5 * sin(_t * 8.0)
-			draw_rect(Rect2(Vector2(2, -2), Vector2(size.x - 4, _px + 4)), Color(1, 0.85, 0.2, a), false, 1.0)
+			var spot := targetable and (lit or _hovered)
+			var gold := Color(1, 0.9, 0.5)
+			if spot:
+				var top := Color(gold, 0.0)
+				var bottom := Color(gold, 0.45)
+				var w := _px * 0.42
+				draw_polygon(PackedVector2Array([Vector2(42 - 8, _head_y - 24), Vector2(42 + 8, _head_y - 24),
+					Vector2(42 + w, feet_y()), Vector2(42 - w, feet_y())]), PackedColorArray([top, top, bottom, bottom]))
+			_floor_ring(gold, (0.9 if spot else 0.35 + 0.25 * sin(_t * 6.0)), spot)
 		if threatened:
-			draw_rect(Rect2(Vector2(2, -2), Vector2(size.x - 4, _px + 4)), Color(1, 0.3, 0.3, 0.9), false, 1.0)
+			_floor_ring(Color(1, 0.3, 0.3), 0.6 + 0.3 * sin(_t * 8.0), false)
+
+	## An ellipse of light on the floor around the unit's feet (filled when brightly lit).
+	func _floor_ring(color: Color, alpha: float, filled: bool) -> void:
+		draw_set_transform(Vector2(42, feet_y() - 1), 0.0, Vector2(1.0, 0.32))
+		if filled:
+			draw_circle(Vector2.ZERO, _px * 0.5, Color(color, 0.3))
+		draw_arc(Vector2.ZERO, _px * 0.5, 0, TAU, 32, Color(color, alpha), 3.0)
+		draw_set_transform(Vector2.ZERO)
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
