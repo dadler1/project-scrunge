@@ -297,11 +297,10 @@ func on_state(s: Dictionary, events: Array) -> void:
 			v.refresh(c)
 	_layout(true)
 	_refresh_turn_bar()
-	var actor := Rules.find(state, state.get("active", -1))
+	# No turn banners: the turn order bar, the menu and the intents already say whose turn it is.
 	match state.phase:
 		"player_turn", "enemy_turn":
-			_banner.text = "Round %d - %s's turn" % [state.round, actor.name]
-			_banner.add_theme_color_override("font_color", Color("f1c40f"))
+			_banner.text = ""
 		"victory":
 			_banner.text = "VICTORY!"
 		"defeat":
@@ -380,8 +379,6 @@ func on_intent(intent: Dictionary) -> void:
 	var attacker := Rules.find(state, intent.attacker)
 	var names: Array = intent.targets.map(func(uid): return Rules.find(state, uid).name)
 	var mine: Array = intent.targets.filter(func(uid): return Rules.find(state, uid).owner == Net.my_id())
-	_banner.text = "!! %s: %s -> %s" % [attacker.name, intent.action.name, ", ".join(names)]
-	_banner.add_theme_color_override("font_color", Color("ff6b6b"))
 	if _views.has(attacker.uid):
 		_views[attacker.uid].windup()
 	for uid in intent.targets:
@@ -670,9 +667,8 @@ func _focus_first() -> void:
 
 
 func _menu_header() -> void:
-	var c := _acting
-	# HP, Mana and stamina are in the strip at the top; the name is under the corner portrait.
-	_menu_title.text = "Your turn" if c.owner == Net.my_id() else ""
+	# No "Your turn": the menu showing up says so. The name is under the corner portrait.
+	_menu_title.text = ""
 
 
 
