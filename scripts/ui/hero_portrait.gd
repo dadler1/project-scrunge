@@ -10,7 +10,8 @@ const FACE_ROWS := 7  # hero sprites are 16x16; the face is above the hands
 
 var track_run := true
 var hero_id := -1
-var _sprite: TextureRect
+var _clip: Control       # the portrait window: clips the art so it never spills out
+var _sprite: TextureRect  # the face fills the window; the shoulders below are clipped, and show on a hop
 var _last := {}  # hp / gold / items of the shown hero, to spot changes
 
 
@@ -19,14 +20,20 @@ func _ready() -> void:
 	size = SIZE
 	custom_minimum_size = SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_clip = Control.new()
+	_clip.position = Vector2(2, 2)
+	_clip.size = SIZE - Vector2(4, 4)
+	_clip.clip_contents = true
+	_clip.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_clip)
 	_sprite = TextureRect.new()
-	_sprite.size = SIZE - Vector2(4, 4)
-	_sprite.position = Vector2(2, 2)
-	_sprite.pivot_offset = _sprite.size / 2.0
+	_sprite.size = _clip.size
+	_sprite.pivot_offset = _clip.size / 2.0
 	_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sprite.stretch_mode = TextureRect.STRETCH_SCALE
 	_sprite.flip_h = true
-	add_child(_sprite)
+	_sprite.mouse_filter = MOUSE_FILTER_IGNORE
+	_clip.add_child(_sprite)
 	Run.changed.connect(_on_run_changed)
 	_refresh()
 
@@ -49,8 +56,8 @@ func play(kind: String) -> void:
 			tw.tween_property(_sprite, "self_modulate", Color.WHITE, 0.35)
 			var shake := create_tween()
 			for i in 4:
-				shake.tween_property(_sprite, "position:x", 2.0 + randf_range(-3, 3), 0.04)
-			shake.tween_property(_sprite, "position:x", 2.0, 0.04)
+				shake.tween_property(_sprite, "position:x", randf_range(-3, 3), 0.04)
+			shake.tween_property(_sprite, "position:x", 0.0, 0.04)
 		"act":
 			tw.tween_property(_sprite, "scale", Vector2(1.2, 1.2), 0.08)
 			tw.tween_property(_sprite, "scale", Vector2.ONE, 0.15)
@@ -58,8 +65,9 @@ func play(kind: String) -> void:
 			_sprite.self_modulate = Color(1, 2.2, 1.2) if kind == "heal" else Color(1.2, 1.5, 2.6)
 			tw.tween_property(_sprite, "self_modulate", Color.WHITE, 0.5)
 		"loot":
-			tw.tween_property(_sprite, "position:y", -4.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			tw.tween_property(_sprite, "position:y", 2.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			# The hop lifts the face and brings the shoulders up into the window, never empty space.
+			tw.tween_property(_sprite, "position:y", -6.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(_sprite, "position:y", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func _refresh() -> void:
@@ -67,12 +75,17 @@ func _refresh() -> void:
 	visible = not h.is_empty()
 	if h.is_empty() or _sprite == null:
 		return
-	_sprite.texture = _face(Art.hero_sprite(h["class"], h.equipment))
+	var tex := _face(Art.hero_sprite(h["class"], h.equipment))
+	_sprite.texture = tex
+	# Width fills the window; the extra rows under the face hang below it, clipped.
+	var w: float = _clip.size.x
+	_sprite.size = Vector2(w, w * tex.get_height() / float(tex.get_width()))
 	tooltip_text = h.name
 
 
-## Just the hero's head: a square around the skin pixels of the face (the top rows only, so the
-## hands don't count), with room for hair or helmet.
+## The hero's head: a square around the skin pixels of the face (the top rows only, so the
+## hands don't count), with room for hair or helmet, plus the shoulders below it (shown only
+## when the portrait hops).
 static func _face(tex: Texture2D) -> Texture2D:
 	var img := tex.get_image()
 	if img == null:
@@ -91,6 +104,7 @@ static func _face(tex: Texture2D) -> Texture2D:
 	var center := box.get_center()
 	var region := Rect2i(center - Vector2i(side, side) / 2, Vector2i(side, side))
 	region.position = region.position.clamp(Vector2i.ZERO, img.get_size() - region.size)  # stay on the sprite
+	region.size.y = mini(side + maxi(3, side / 2), img.get_height() - region.position.y)  # + shoulders
 	var atlas := AtlasTexture.new()
 	atlas.atlas = tex
 	atlas.region = Rect2(region)
