@@ -102,7 +102,6 @@ func _host_setup() -> void:
 func _make_enemy(m: String) -> Dictionary:
 	var md: Dictionary = Data.MONSTERS[m]
 	var hp := int(round(md.stats.hp * (1.0 + 0.5 * (Run.heroes.size() - 1))))
-	var same: Array = state.combatants.filter(func(c): return c.team == "enemy" and c.kind == m)
 	var e := {
 		"uid": _next_enemy_uid, "team": "enemy", "owner": 0, "name": md.name, "kind": m,
 		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "matk": md.stats.matk,
@@ -110,11 +109,6 @@ func _make_enemy(m: String) -> Dictionary:
 		"elite": md.get("elite", false), "boss": md.get("boss", false), "intent": {},
 	}
 	_next_enemy_uid += 1
-	# Duplicates get letters: Slime A, Slime B, ...
-	if same.size() == 1:
-		same[0].name = md.name + " A"
-	if not same.is_empty():
-		e.name += " " + ("ABCDEFGH"[same.size()] if same.size() < 8 else str(same.size() + 1))
 	if md.has("pattern"):
 		e.pattern_i = 0
 	return e
