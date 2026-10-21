@@ -717,6 +717,10 @@ func _show_list(kind: String) -> void:
 		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id),
 			_rows(Rules.ability_rows(id, c)))
 		RichTip.attach(b, Rules.ability_tooltip(id, c))
+		# Icon, name on the left, cost badge on the right.
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 8)
+		b.add_theme_constant_override("icon_max_width", 12)
 		if a.cost > 0:
 			var badge := Art.icon_label("i_sp", str(a.cost), 8, Color("a8ccff"))
 			badge.mouse_filter = MOUSE_FILTER_IGNORE
