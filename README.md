@@ -124,6 +124,26 @@ Networking model: the host runs all game logic. Clients only send their choices 
 results, and everyone (host included) renders the snapshots the host broadcasts. Single
 player runs the same code through Godot's offline multiplayer peer.
 
+## Playtest builds (Windows)
+
+`.github/workflows/playtest-build.yml` builds `Scrunge.exe` on GitHub every 3 days (skipped when
+nothing changed since the last upload) and uploads it with butler to the private itch.io page
+`diodev1/project-scrunge` (channel `windows`). Start a build any time from the repo's Actions tab
+("Playtest build" > "Run workflow"). It needs the repo secret `BUTLER_API_KEY` (an itch.io API
+key); each successful upload moves the `playtest-last` tag. Builds are also kept as workflow
+artifacts for 14 days.
+
+To build locally (needs Godot 4.7.2 export templates installed):
+
+```bash
+GODOT=/path/to/godot tools/build_windows.sh
+```
+
+This writes `build/windows/` with `Scrunge.exe` (game data embedded) and a player `README.txt`
+(`tools/playtest_readme.txt`). The main menu shows the version (`application/config/version` in
+project.godot) and the build id in the bottom-right corner. Players' logs go to
+`%APPDATA%\Godotpp_userdata\Scrunge The Game\logs`.
+
 ## Testing from the command line
 
 Arguments after `--` are read by `net.gd`:

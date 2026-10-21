@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="Scrunge The Game"
+config/version="0.1.0"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
@@ -22,6 +23,10 @@ Art="*res://scripts/autoload/art.gd"
 Net="*res://scripts/autoload/net.gd"
 Run="*res://scripts/autoload/run.gd"
 Progress="*res://scripts/autoload/progress.gd"
+
+[debug]
+
+file_logging/enable_file_logging=true
 
 [display]
 

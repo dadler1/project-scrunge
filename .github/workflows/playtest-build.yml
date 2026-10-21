@@ -1,0 +1,93 @@
+# Builds the Windows version and uploads it to the private itch.io page for playtesters.
+# Runs every 3 days (skipped when nothing changed since the last upload) and on demand from the
+# Actions tab ("Run workflow"). Needs the repo secret BUTLER_API_KEY (an itch.io API key).
+name: Playtest build
+
+on:
+  schedule:
+    - cron: "0 12 */3 * *"  # 12:00 UTC = 6 AM MDT / 5 AM MST
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to move the playtest-last tag
+
+concurrency: playtest-build
+
+env:
+  GODOT_VERSION: "4.7.2"
+  ITCH_TARGET: diodev1/project-scrunge:windows
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for changes since the last upload
+        id: check
+        run: |
+          last="$(git rev-parse -q --verify 'refs/tags/playtest-last^{commit}' || true)"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$last" = "$(git rev-parse HEAD)" ]; then
+            echo "Nothing new since the last playtest build; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          range="HEAD"
+          if [ -n "$last" ]; then range="$last..HEAD"; fi
+          {
+            echo "changelog<<CHANGELOG_EOF"
+            git log --no-merges --pretty='- %s' "$range" | head -n 40
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "BUILD_STAMP=$(date -u +%Y.%m.%d).$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Install Godot and export templates
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz -d "$RUNNER_TEMP/templates"
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest"
+          mv "$RUNNER_TEMP"/templates/templates/* "$dest/"
+          rm godot.zip templates.tpz
+
+      - name: Build the Windows version
+        if: steps.check.outputs.skip != 'true'
+        env:
+          CHANGELOG: ${{ steps.check.outputs.changelog }}
+        run: bash tools/build_windows.sh
+
+      - name: Keep the build on GitHub too
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scrunge-windows-${{ env.BUILD_STAMP }}
+          path: build/windows
+          retention-days: 14
+
+      - name: Upload to itch.io
+        if: steps.check.outputs.skip != 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::The BUTLER_API_KEY secret is missing (repo Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" push build/windows "$ITCH_TARGET" --userversion "$(cat build/windows/version.txt)"
+
+      - name: Remember this build
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          git tag -f playtest-last
+          git push -f origin refs/tags/playtest-last

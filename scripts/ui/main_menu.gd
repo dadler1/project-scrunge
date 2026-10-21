@@ -6,6 +6,13 @@ var _port_edit: LineEdit
 var _status: Label
 
 
+## The game version plus the build id tools/build_windows.sh bakes in ("dev" in the editor).
+static func build_version() -> String:
+	var v: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
+	var f := FileAccess.open("res://build_info.txt", FileAccess.READ)
+	return "%s (%s)" % [v, f.get_as_text().strip_edges() if f else "dev"]
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var bg := TextureRect.new()
@@ -13,6 +20,14 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(bg)
+	var version := Art.label("v" + build_version(), 7, Color("8a80c0"))
+	version.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	version.offset_right = -4
+	version.offset_bottom = -2
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	version.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(version)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
