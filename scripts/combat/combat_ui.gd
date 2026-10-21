@@ -1335,6 +1335,7 @@ class UnitView extends Control:
 	var _intent_value: Label
 	var _px := 48
 	var _head_y := 0.0  # top of the visible sprite; statuses and the intent sit just above it
+	var _body := Rect2()  # the sprite's visible pixels: the only part that takes the mouse
 	var _intent_glow := false
 	var _t := 0.0
 	var _phase := randf() * TAU
@@ -1397,7 +1398,8 @@ class UnitView extends Control:
 		_status_row = HBoxContainer.new()
 		_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_status_row.add_theme_constant_override("separation", 1)
-		_head_y = _head_top(tex)
+		_body = _body_rect(tex)
+		_head_y = _body.position.y
 		_status_row.position = Vector2(0, y + 1.0)
 		_status_row.size = Vector2(84, 9)
 		add_child(_status_row)
@@ -1425,14 +1427,26 @@ class UnitView extends Control:
 			_intent_box.add_child(_intent_value)
 		shown_hp = c.hp
 
-	## y of the top of the sprite's visible pixels within the view (sprites have empty rows above
-	## short monsters like slimes).
-	func _head_top(tex: Texture2D) -> float:
+	## The sprite's visible pixels within the view (its texture is scaled into a _px square; short
+	## monsters like slimes have empty rows above them).
+	func _body_rect(tex: Texture2D) -> Rect2:
+		var full := Rect2((84 - _px) / 2.0, 0, _px, _px)
 		var img := tex.get_image()
 		if img == null:
-			return 0.0
+			return full
 		var k := minf(_px / float(img.get_width()), _px / float(img.get_height()))
-		return (_px - img.get_height() * k) / 2.0 + img.get_used_rect().position.y * k
+		var origin := full.position + (full.size - Vector2(img.get_size()) * k) / 2.0
+		var used := img.get_used_rect()
+		return Rect2(origin + Vector2(used.position) * k, Vector2(used.size) * k)
+
+	## Only the sprite itself (plus a small margin) can be hovered or clicked, never the empty
+	## space around it, and a fallen monster can't be at all (it fades out but stays in the tree).
+	func _has_point(point: Vector2) -> bool:
+		if _dead and _intent_box:
+			return false
+		var body := _body
+		body.position += _sprite.position - Vector2((84 - _px) / 2.0, 0)  # follows lunges and idles
+		return body.grow(3).has_point(point)
 
 	func _set_intent_glow(on: bool) -> void:
 		_intent_glow = on
@@ -1492,6 +1506,7 @@ class UnitView extends Control:
 		_down_label.visible = not c.alive
 		for ch in _status_row.get_children():
 			ch.queue_free()
+		_status_row.visible = c.alive or c.team == "party"  # fallen monsters show (and catch) nothing
 		# Monster passives first (they never run out), then statuses.
 		if c.team == "enemy":
 			for pas in Data.MONSTERS.get(c.kind, {}).get("passives", []):
@@ -1654,6 +1669,14 @@ class UnitView extends Control:
 
 	func die() -> void:
 		_dead = true
+		if _intent_box:
+			# A fallen monster fades out but stays in the tree: nothing on it may take the mouse
+			# (its intent and status icons used to block the monster that moves into its spot).
+			if _hovered:
+				_set_hovered(false)
+			_intent_glow = false
+			for n in find_children("*", "Control", true, false):
+				n.mouse_filter = MOUSE_FILTER_IGNORE
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_sprite, "modulate", Color(0.35, 0.35, 0.45, 0.6), 0.5)
 		tw.tween_property(_sprite, "rotation", 0.25 if _sprite.flip_h else -0.25, 0.4)
