@@ -637,11 +637,10 @@ func _show_root_menu() -> void:
 	_menu_desc.text = "Choose an action. Hover a monster's intent icon to see exactly what it will do."
 	var c := _acting
 	_add_button("Skills", _show_list.bind("skill"), false, "Unlimited attacks that cost SP.", "i_skill")
-	var cantrips_left: Array = c.cantrips.filter(func(id): return not c.cantrips_used.has(id))
-	_add_button("Cantrips %d" % cantrips_left.size(), _show_list.bind("cantrip"), cantrips_left.is_empty(),
+	# No counts here (and never greyed out): open the list to see what you have left.
+	_add_button("Cantrips", _show_list.bind("cantrip"), false,
 		"Free abilities, once per combat. You hold up to %d." % Data.MAX_CANTRIPS, "i_cantrip")
-	_add_button("Items %d" % c.items.size(), _show_list.bind("item"), c.items.is_empty(),
-		"One-time consumables that cost SP.", "i_item")
+	_add_button("Items", _show_list.bind("item"), false, "One-time consumables that cost SP.", "i_item")
 	var med: float = c.max_sp * Data.MEDITATE_SP[1]
 	_add_button("Meditate", _do_meditate, false, "Restore %d SP (Miss %d, Perfect %d). Timing bar." % [
 		round(med), round(c.max_sp * Data.MEDITATE_SP[0]), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
@@ -672,6 +671,8 @@ func _show_list(kind: String) -> void:
 		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
 		RichTip.attach(b, Rules.ability_tooltip(id, c))
 	_add_button("< Back", _show_root_menu)
+	if ids.is_empty():
+		_menu_desc.text = {"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind]
 	_focus_first()
 
 
