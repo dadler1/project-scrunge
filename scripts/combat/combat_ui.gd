@@ -1342,6 +1342,12 @@ class UnitView extends Control:
 	var _busy := false  # lunging etc.
 	var pose := ""
 	var _pose_color := Color.WHITE
+	# Monster idles (see _idle_step): squish (slimes), flap (bats), dance (goblins), tongue (Mire King).
+	const IDLES := {"slime": "squish", "cave_bat": "flap", "goblin": "dance", "goblin_brute": "dance", "mire_king": "tongue"}
+	var _idle := ""
+	var _base_tex: Texture2D
+	var _frames: Array = []  # alternate idle frames (flap, tongue), when the art has them
+	var _lock := 0.0  # seconds the idle leaves the sprite alone (a wind-up or entrance tween is running)
 	var _pose_icon: TextureRect
 
 	func build(c: Dictionary, tex: Texture2D, px: int) -> void:
@@ -1361,6 +1367,14 @@ class UnitView extends Control:
 		_sprite.mouse_filter = MOUSE_FILTER_IGNORE
 		_sprite.pivot_offset = Vector2(px / 2.0, px)
 		add_child(_sprite)
+		_base_tex = tex
+		if c.team == "enemy":
+			_idle = IDLES.get(c.kind, "")
+			# Extra frames only for the built-in art (a replacement PNG wouldn't match them).
+			var own_png := ResourceLoader.exists(Art.SPRITE_DIR + c.kind + ".png")
+			var frame_ids: Array = {"flap": [c.kind, c.kind + "_flap"], "tongue": [c.kind + "_tongue_a", c.kind + "_tongue_b"]}.get(_idle, [])
+			if not own_png and not frame_ids.is_empty() and frame_ids.all(func(id): return id == c.kind or Art.SPRITES.has(id)):
+				_frames = frame_ids.map(func(id): return Art.sprite(id))
 		var name_label := _outlined(c.name, 8, Color("eeeaff"))
 		name_label.position = Vector2(0, px)
 		name_label.size = Vector2(84, 10)
@@ -1600,6 +1614,7 @@ class UnitView extends Control:
 	## Lunges stay level along the floor; flyers swoop down to strike and fly back up.
 	func lunge(dx: float, heavy := false) -> void:
 		_busy = true
+		_reset_idle()
 		var out_t := 0.16 if heavy else 0.1
 		var tw := create_tween()
 		if heavy:
@@ -1616,6 +1631,8 @@ class UnitView extends Control:
 		_busy = false
 
 	func windup() -> void:
+		_reset_idle()
+		_lock = 0.4
 		var tw := create_tween()
 		tw.tween_property(_sprite, "scale", Vector2(1.08, 0.92), 0.15)
 		tw.tween_property(_sprite, "scale", Vector2.ONE, 0.2)
@@ -1653,6 +1670,7 @@ class UnitView extends Control:
 		cast_glow(Color("f1c40f"))
 
 	func appear() -> void:
+		_lock = 0.35
 		modulate.a = 0.0
 		_sprite.scale = Vector2(0.4, 0.4)
 		var tw := create_tween().set_parallel()
@@ -1662,12 +1680,48 @@ class UnitView extends Control:
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _dead and not _busy:
-			# Idle breathing bob (flyers flap up and down more).
-			_sprite.position.y = sin(_t * (5.0 if flying else 2.6) + _phase) * (3.0 if flying else 1.2)
+			if _lock > 0.0:
+				_lock -= delta
+			else:
+				_idle_step()
 		if targetable or active or threatened or _intent_glow or pose != "":
 			queue_redraw()
 		if is_instance_valid(_pose_icon) and pose == "item":
 			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
+
+	## One frame of the unit's idle loop. Each unit starts at its own phase, so a group of the same
+	## monster never moves in sync.
+	func _idle_step() -> void:
+		var t := _t + _phase
+		match _idle:
+			"squish":  # compress into the floor and spring back up
+				var k := sin(t * 3.2)
+				_sprite.scale = Vector2(1.0 + 0.09 * k, 1.0 - 0.09 * k)
+				_sprite.position.y = 0.0
+			"flap":  # wings beat up and down while it bobs in the air
+				_sprite.position.y = sin(t * 5.0) * 3.0
+				if _frames.size() == 2:
+					_sprite.texture = _frames[int(t * 9.0) % 2]
+			"dance":  # a little jig: hop, lean one way, hop, lean the other
+				var beat := t * 2.6
+				_sprite.position.y = -absf(sin(beat * PI)) * 3.0
+				_sprite.rotation = sin(beat * PI * 0.5) * 0.14
+			"tongue":  # every few seconds the tongue comes out and waggles at the heroes
+				_sprite.position.y = sin(t * 2.0)
+				if _frames.size() == 2 and fmod(t, 3.2) > 1.8:
+					_sprite.texture = _frames[int(t * 8.0) % 2]
+				else:
+					_sprite.texture = _base_tex
+			_:  # breathing bob (flyers bob more)
+				_sprite.position.y = sin(t * (5.0 if flying else 2.6)) * (3.0 if flying else 1.2)
+
+	## Back to the plain standing sprite (before an attack or wind-up).
+	func _reset_idle() -> void:
+		if _idle == "":
+			return
+		_sprite.texture = _base_tex
+		_sprite.rotation = 0.0
+		_sprite.scale = Vector2.ONE
 
 	func _draw() -> void:
 		if not (_dead and _intent_box):
