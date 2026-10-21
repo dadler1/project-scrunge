@@ -1,5 +1,8 @@
 extends Control
 
+const STAT_ICONS := {"hp": "i_hp", "sp": "i_sp", "stamina": "i_stamina", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge",
+	"pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+
 var _list: VBoxContainer
 var _start: Button
 var _add: Button
@@ -109,14 +112,22 @@ func _hero_row(h: Dictionary) -> Control:
 	portrait.flip_h = true
 	hb.add_child(portrait)
 
+	# Name, a one-line class blurb, then the class's base stats as icons (hover one for its name).
 	var info := VBoxContainer.new()
-	info.custom_minimum_size = Vector2(150, 0)
+	info.custom_minimum_size = Vector2(196, 0)
+	info.add_theme_constant_override("separation", 1)
 	var name_text: String = h.name + ("  (you)" if mine else "")
 	info.add_child(Art.label(name_text, 10, Color("f1c40f") if mine else Color("eeeaff")))
 	var cls: Dictionary = Data.CLASSES[h["class"]]
-	var desc := Art.label("%s - %s" % [cls.name, cls.desc], 8, Color("b0a8e0"))
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	info.add_child(desc)
+	info.add_child(Art.label("%s: %s" % [cls.name, cls.desc], 7, Color("b0a8e0")))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 5)
+	for k in STAT_ICONS:
+		var s := Art.icon_label(STAT_ICONS[k], str(cls.stats[k]), 7, Color("eeeaff"))
+		s.tooltip_text = "%s: %s" % [Data.STAT_NAMES[k], Data.STAT_DESCS[k]]
+		s.mouse_filter = MOUSE_FILTER_STOP
+		stats.add_child(s)
+	info.add_child(stats)
 	hb.add_child(info)
 
 	for c in Data.CLASS_ORDER:

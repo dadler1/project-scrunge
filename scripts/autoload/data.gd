@@ -54,7 +54,7 @@ const WEAPON_TYPES := {
 const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
-		"desc": "Sturdy front-liner. High HP and physical resistance.",
+		"desc": "Tough front-liner who shields the party.",
 		"stats": {"hp": 60, "sp": 20, "stamina": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
 		"defense": "shield_wall",
@@ -62,7 +62,7 @@ const CLASSES := {
 	},
 	"hunter": {
 		"name": "Hunter",
-		"desc": "Precise marksman. Slows and marks foes for the party.",
+		"desc": "Marksman who slows and marks foes.",
 		"stats": {"hp": 45, "sp": 25, "stamina": 6, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
 		"defense": "combat_roll",
@@ -70,7 +70,7 @@ const CLASSES := {
 	},
 	"mage": {
 		"name": "Mage",
-		"desc": "Fragile spellcaster. Huge SP pool, area damage and magical resistance.",
+		"desc": "Fragile caster who hits every foe.",
 		"stats": {"hp": 35, "sp": 40, "stamina": 3, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
 		"defense": "ward",
@@ -78,7 +78,7 @@ const CLASSES := {
 	},
 	"rogue": {
 		"name": "Rogue",
-		"desc": "Fast and deadly. Poisons, evades and parries.",
+		"desc": "Quick striker who poisons and parries.",
 		"stats": {"hp": 40, "sp": 30, "stamina": 7, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
 		"defense": "parry",
