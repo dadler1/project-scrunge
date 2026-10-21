@@ -206,20 +206,6 @@ func _add_hero(owner: int, hero_name: String) -> void:
 	_next_hero_id += 1
 
 
-## Single player only: control more than one hero.
-func add_local_hero() -> void:
-	if mode != Mode.SINGLE or heroes.size() >= Data.MAX_PARTY:
-		return
-	_add_hero(1, "%s %d" % [local_name, heroes.size() + 1])
-	roster_changed.emit()
-
-
-func remove_local_hero(hero_id: int) -> void:
-	if mode != Mode.SINGLE or heroes.size() <= 1:
-		return
-	heroes = heroes.filter(func(h): return h.id != hero_id)
-	roster_changed.emit()
-
 
 func request_class(hero_id: int, cls: String) -> void:
 	if is_host():

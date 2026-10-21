@@ -5,7 +5,6 @@ const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "de
 
 var _list: VBoxContainer
 var _start: Button
-var _add: Button
 var _info: Label
 
 
@@ -44,11 +43,6 @@ func _ready() -> void:
 	back.text = "Leave"
 	back.pressed.connect(Net.leave)
 	buttons.add_child(back)
-	if Net.mode == Net.Mode.SINGLE:
-		_add = Button.new()
-		_add.text = "+ Add Hero"
-		_add.pressed.connect(Net.add_local_hero)
-		buttons.add_child(_add)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	buttons.add_child(spacer)
@@ -82,7 +76,7 @@ func _refresh() -> void:
 	var lines := []
 	match Net.mode:
 		Net.Mode.SINGLE:
-			lines.append("Control up to %d heroes yourself." % Data.MAX_PARTY)
+			lines.append("Choose your hero. (Each hero needs its own player: up to %d in co-op.)" % Data.MAX_PARTY)
 		Net.Mode.HOST:
 			var ips := Array(IP.get_local_addresses()).filter(
 				func(a): return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254"))
@@ -93,8 +87,6 @@ func _refresh() -> void:
 	_info.text = "\n".join(lines)
 	_start.visible = Net.is_host()
 	_start.disabled = Net.heroes.is_empty()
-	if _add:
-		_add.disabled = Net.heroes.size() >= Data.MAX_PARTY
 
 
 func _hero_row(h: Dictionary) -> Control:
@@ -138,10 +130,4 @@ func _hero_row(h: Dictionary) -> Control:
 		b.disabled = not mine
 		b.pressed.connect(Net.request_class.bind(h.id, c))
 		hb.add_child(b)
-
-	if Net.mode == Net.Mode.SINGLE and Net.heroes.size() > 1:
-		var rm := Button.new()
-		rm.text = "x"
-		rm.pressed.connect(Net.remove_local_hero.bind(h.id))
-		hb.add_child(rm)
 	return row

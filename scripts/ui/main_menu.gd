@@ -123,8 +123,6 @@ func _port() -> int:
 
 func _on_single() -> void:
 	Net.start_single(_player_name())
-	for i in int(Net.args.get("heroes", "1")) - 1:
-		Net.add_local_hero()
 	get_tree().change_scene_to_file(Net.LOBBY_SCENE)
 
 

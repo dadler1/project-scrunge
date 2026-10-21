@@ -89,7 +89,7 @@ Not built yet: floors 2–4 (new monsters, items, events and bosses per floor), 
 
 Open the project in Godot 4.7 and press Play.
 
-- **Single Player**: control 1–4 heroes yourself (use **+ Add Hero** in party setup).
+- **Single Player**: one hero. More heroes come only from more players (co-op, up to 4).
 - **Host Co-op**: share your IP; friends use **Join Co-op**. Default port is UDP `24545`.
   Over the internet, forward that port on the host's router or use a LAN VPN such as
   Tailscale or ZeroTier.
@@ -167,12 +167,12 @@ godot --headless --path . -- --single --autoplay
 godot --headless --path . -- --host --autoplay --players=2 --bind=127.0.0.1
 godot --headless --path . -- --join=127.0.0.1 --autoplay
 
-# Screenshot a 4-hero fight after 4 seconds
-godot --path . -- --single --heroes=4 --autostart --event=combat --screenshot=C:/temp/shot.png --shot_delay=4
+# Screenshot a fight after 4 seconds
+godot --path . -- --single --autostart --event=combat --screenshot=C:/temp/shot.png --shot_delay=4
 
 # Screenshot the cantrip draft, or jump straight into one kind of room
-godot --path . -- --single --heroes=2 --autostart --seed=7 --screenshot=C:/temp/draft.png --shot_delay=3
-godot --path . -- --single --heroes=2 --autostart --event=shop --screenshot=C:/temp/shop.png --shot_delay=3
+godot --path . -- --single --autostart --seed=7 --screenshot=C:/temp/draft.png --shot_delay=3
+godot --path . -- --single --autostart --event=shop --screenshot=C:/temp/shop.png --shot_delay=3
 ```
 
 - `--event=<type>` starts the run inside a room of that type (`combat`, `elite`, `boss`,
