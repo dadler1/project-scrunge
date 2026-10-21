@@ -23,7 +23,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   shows its real numbers for that hero (damage on Good/Perfect, heal %, status
   strength and duration, what QTE result an effect needs).
 - **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
-  is still spent). Every QTE runs at `Data.QTE_PACE` (1.5x) and no Perfect window is wider than
+  is still spent). Every QTE runs at `Data.QTE_PACE` (2.25x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
   multi-hit, hit everyone, debuff, buff, defend, summon) with the damage. Hover it for the

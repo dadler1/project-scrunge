@@ -8,7 +8,7 @@ const MAX_PARTY := 4
 const QUALITY_NAMES := ["Miss", "Good", "Perfect"]
 const OFFENSE_MULT := [0.0, 1.0, 1.5]
 const MEDITATE_MANA := [0.0, 0.30, 0.45]  # fraction of max Mana restored
-const QTE_PACE := 1.5            # every QTE (attacks, defenses, traps, curses) runs this much faster
+const QTE_PACE := 2.25           # every QTE (attacks, defenses, traps, curses) runs this much faster
 const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider than this, edge to edge
 
 # ---------------------------------------------------------------- stats
