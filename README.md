@@ -95,7 +95,7 @@ Open the project in Godot 4.7 and press Play.
   Tailscale or ZeroTier.
 
 Controls: mouse, or arrow keys/Enter to navigate menus. QTEs use Space/Enter/click and
-arrow keys/WASD. Keys 1–4 pick a defense. Esc backs out of menus.
+arrow keys/WASD; the Mash QTE counts Space only. Keys 1–4 pick a defense. Esc backs out of menus.
 
 ## Art
 

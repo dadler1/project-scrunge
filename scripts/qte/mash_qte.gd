@@ -1,5 +1,6 @@
 extends "res://scripts/qte/qte.gd"
-## Mash the confirm button to fill the meter before time runs out.
+## Mash SPACE to fill the meter before time runs out. Only SPACE counts: clicks and the other
+## confirm keys don't, so the meter can't be filled faster by mashing two inputs at once.
 
 const DURATION := 2.2  # seconds at Data.QTE_PACE 1
 var _presses := 0
@@ -7,7 +8,7 @@ var _target := 12
 
 
 func _begin() -> void:
-	hint = "MASH SPACE / click!"
+	hint = "MASH SPACE!"
 	_target = int(round(11 * speed))
 
 
@@ -18,7 +19,7 @@ func _tick(_delta: float) -> void:
 
 
 func _qte_input(event: InputEvent) -> bool:
-	if not is_confirm(event):
+	if not (event is InputEventKey and event.keycode == KEY_SPACE):
 		return false
 	_presses += 1
 	if _presses >= _target:
