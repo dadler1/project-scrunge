@@ -109,10 +109,12 @@ func _ready() -> void:
 	_hud.size = Vector2(118, 12)
 	_hud.alignment = BoxContainer.ALIGNMENT_END
 	add_child(_hud)
-	# Turn order: everyone's upcoming turns by SPD, split by round.
+	# Turn order: everyone's upcoming turns by SPD, split by round, centered along the top.
 	_turn_bar = HBoxContainer.new()
-	_turn_bar.position = Vector2(150, 1)
-	_turn_bar.size = Vector2(436, 20)
+	_turn_bar.position = Vector2(0, 1)
+	_turn_bar.size = Vector2(640, 25)
+	_turn_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_turn_bar.mouse_filter = MOUSE_FILTER_IGNORE  # spans the screen: don't block the hero strip's tooltips
 	_turn_bar.add_theme_constant_override("separation", 1)
 	add_child(_turn_bar)
 	_banner = Art.label("", 10, Color("f1c40f"))
@@ -308,8 +310,8 @@ func _refresh_turn_bar() -> void:
 		if shown >= 14:
 			break
 		if t.round != last_round:
-			var sep := Art.label("R%d" % t.round, 7, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
-			sep.custom_minimum_size = Vector2(14, 18)
+			var sep := Art.label("R%d" % t.round, 8, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
+			sep.custom_minimum_size = Vector2(14, 22)
 			sep.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_turn_bar.add_child(sep)
 			last_round = t.round
@@ -333,7 +335,7 @@ class TurnSlot extends Control:
 		_tex = tex
 		_now = now
 		_enemy = c.team == "enemy"
-		custom_minimum_size = Vector2(20, 20) if now else Vector2(17, 18)
+		custom_minimum_size = Vector2(25, 25) if now else Vector2(21, 22)
 		mouse_filter = MOUSE_FILTER_STOP
 
 	func _draw() -> void:
