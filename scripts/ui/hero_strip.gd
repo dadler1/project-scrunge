@@ -35,9 +35,10 @@ func refresh() -> void:
 	var c := _combatant
 	var hp: int = c.get("hp", h.hp)
 	var max_hp: int = c.get("max_hp", s.hp)
+	# No name here: the hero's name sits under the corner portrait. The cantrip icons share the
+	# HP bar's row; with two rows (combat), Mana, Stamina and Gold go underneath.
 	var row := _row()
 	add_child(row)
-	row.add_child(Art.label(h.name, 8, Color("f1c40f")))
 	var hp_bar := Art.bar(Art.HP_COLOR, 5)
 	hp_bar.max_value = max_hp
 	hp_bar.value = hp
@@ -46,13 +47,20 @@ func refresh() -> void:
 	hp_bar.tooltip_text = Data.STAT_DESCS.hp
 	row.add_child(hp_bar)
 	row.add_child(Art.icon_label("i_hp", "%d/%d" % [hp, max_hp], 7, Color("ff9a9a")))
+	var stats_row := row
 	if two_rows:
-		row = _row()
-		add_child(row)
-	row.add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
-	row.add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
-	row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
-	var used: Array = c.get("cantrips_used", [])
+		_add_cantrips(row, h, s)
+		stats_row = _row()
+		add_child(stats_row)
+	stats_row.add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
+	stats_row.add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
+	stats_row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
+	if not two_rows:
+		_add_cantrips(row, h, s)
+
+
+func _add_cantrips(row: HBoxContainer, h: Dictionary, s: Dictionary) -> void:
+	var used: Array = _combatant.get("cantrips_used", [])
 	for id in h.cantrips:
 		var icon := TextureRect.new()
 		icon.texture = Art.ability_icon(id)
