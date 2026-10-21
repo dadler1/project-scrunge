@@ -1334,7 +1334,9 @@ class UnitView extends Control:
 	var _sprite: TextureRect
 	var _hp_bar: ProgressBar
 	var _mana_bar: ProgressBar
-	var _hp_label: Label
+	var _stamina_bar: ProgressBar
+	var _bar_labels: Array = []  # "X/Y" inside each bar; only shown while the unit is hovered
+	var _down_label: Label
 	var _status_row: HBoxContainer
 	var _intent_box: HBoxContainer
 	var _intent_icon: TextureRect
@@ -1353,10 +1355,10 @@ class UnitView extends Control:
 	func build(c: Dictionary, tex: Texture2D, px: int) -> void:
 		uid = c.uid
 		_px = px
-		size = Vector2(84, px + 34)
+		size = Vector2(84, px + 46)
 		mouse_filter = MOUSE_FILTER_STOP
-		mouse_entered.connect(func(): _hovered = true)
-		mouse_exited.connect(func(): _hovered = false)
+		mouse_entered.connect(func(): _set_hovered(true))
+		mouse_exited.connect(func(): _set_hovered(false))
 		_sprite = TextureRect.new()
 		_sprite.texture = tex
 		_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1371,26 +1373,26 @@ class UnitView extends Control:
 		name_label.position = Vector2(0, px)
 		name_label.size = Vector2(84, 10)
 		add_child(name_label)
-		_hp_bar = Art.bar(Art.HP_COLOR, 4)
-		_hp_bar.position = Vector2(12, px + 12)
-		_hp_bar.size = Vector2(60, 4)
-		_hp_bar.mouse_filter = MOUSE_FILTER_IGNORE
-		add_child(_hp_bar)
+		# Bars: HP, then (heroes) Mana and Stamina. Their numbers sit inside them, on hover.
+		var y := px + 11.0
+		_hp_bar = _make_bar(Art.HP_COLOR, y, 8)
+		y += 9.0
 		if c.team == "party":
-			_mana_bar = Art.bar(Art.MANA_COLOR, 3)
-			_mana_bar.position = Vector2(12, px + 17)
-			_mana_bar.size = Vector2(60, 3)
-			_mana_bar.mouse_filter = MOUSE_FILTER_IGNORE
-			add_child(_mana_bar)
-		_hp_label = _outlined("", 7, Color("d0c8f0"))
-		_hp_label.position = Vector2(0, px + 20)
-		_hp_label.size = Vector2(84, 9)
-		add_child(_hp_label)
+			_mana_bar = _make_bar(Art.MANA_COLOR, y, 7)
+			y += 8.0
+			_stamina_bar = _make_bar(STAMINA_COLOR, y, 7)
+			y += 8.0
+		_down_label = _outlined("DOWN", 7, Color("ff8a80"))
+		_down_label.position = Vector2(0, px + 9)
+		_down_label.size = Vector2(84, 10)
+		_down_label.visible = false
+		add_child(_down_label)
+		# Statuses and passives: icons under the bars, clear of the intent above the head.
 		_status_row = HBoxContainer.new()
 		_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_status_row.add_theme_constant_override("separation", 1)
 		_head_y = _head_top(tex)
-		_status_row.position = Vector2(0, _head_y - 10)
+		_status_row.position = Vector2(0, y + 1.0)
 		_status_row.size = Vector2(84, 9)
 		add_child(_status_row)
 		if c.team == "enemy":
@@ -1398,7 +1400,7 @@ class UnitView extends Control:
 			# (the damage number to its right).
 			_intent_box = HBoxContainer.new()
 			_intent_box.add_theme_constant_override("separation", 2)
-			_intent_box.position = Vector2(42 - INTENT_SIZE / 2.0, _head_y - 11 - INTENT_SIZE)
+			_intent_box.position = Vector2(42 - INTENT_SIZE / 2.0, _head_y - 3 - INTENT_SIZE)
 			_intent_box.size = Vector2(84 - (42 - INTENT_SIZE / 2.0), INTENT_SIZE)
 			_intent_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 			add_child(_intent_box)
@@ -1433,6 +1435,35 @@ class UnitView extends Control:
 		tw.tween_property(_intent_icon, "self_modulate", Color(1.7, 1.6, 1.2) if on else Color.WHITE, 0.1)
 		queue_redraw()
 
+	const STAMINA_COLOR := Color("6fbf3a")
+
+	## A 60 px wide bar under the sprite with an "X/Y" label centered inside it (hover only).
+	func _make_bar(color: Color, y: float, h: int) -> ProgressBar:
+		var b := Art.bar(color, h)
+		b.position = Vector2(12, y)
+		b.size = Vector2(60, h)
+		b.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(b)
+		var l := _outlined("", 6, Color.WHITE)  # white with a black outline reads on every bar colour
+		l.position = Vector2(0, -4)
+		l.size = Vector2(60, h + 6)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.z_index = 1  # above the next bar down
+		l.visible = _hovered or Net.args.has("bar_numbers")  # debug: --bar_numbers shows them all (screenshots)
+		b.add_child(l)
+		_bar_labels.append(l)
+		return b
+
+	func _set_hovered(on: bool) -> void:
+		_hovered = on
+		for l in _bar_labels:
+			l.visible = on or Net.args.has("bar_numbers")
+
+	func _set_bar(b: ProgressBar, value: int, max_value: int) -> void:
+		b.max_value = max_value
+		b.value = value
+		b.get_child(0).text = "%d/%d" % [value, max_value]
+
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1446,15 +1477,22 @@ class UnitView extends Control:
 
 	func refresh(c: Dictionary) -> void:
 		shown_hp = c.hp
-		_hp_bar.max_value = c.max_hp
-		_hp_bar.value = c.hp
-		var txt := "HP %d/%d" % [c.hp, c.max_hp]
+		_set_bar(_hp_bar, c.hp, c.max_hp)
 		if _mana_bar:
-			_mana_bar.max_value = c.max_mana
-			_mana_bar.value = c.mana
-		_hp_label.text = txt if c.alive else "DOWN"
+			_set_bar(_mana_bar, c.mana, c.max_mana)
+			_set_bar(_stamina_bar, c.get("stamina", 0), c.get("max_stamina", 0))
+		_down_label.visible = not c.alive
 		for ch in _status_row.get_children():
 			ch.queue_free()
+		# Monster passives first (they never run out), then statuses.
+		if c.team == "enemy":
+			for pas in Data.MONSTERS.get(c.kind, {}).get("passives", []):
+				var p_icon := TextureRect.new()
+				p_icon.texture = Art.sprite("s_passive")
+				p_icon.custom_minimum_size = Vector2(8, 8)
+				p_icon.tooltip_text = "Passive - %s: %s" % [pas.name, pas.desc]
+				p_icon.mouse_filter = MOUSE_FILTER_STOP
+				_status_row.add_child(p_icon)
 		var keys: Array = c.status.keys()
 		keys.sort_custom(func(a, b): return _R.STATUS_ORDER.find(a) < _R.STATUS_ORDER.find(b))
 		for k in keys:

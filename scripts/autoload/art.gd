@@ -956,6 +956,7 @@ const SPRITES := {
 	"i_shield_wall": ["gggggggg", "gwnnnnng", "gnnyynng", "gnyyyyng", "gnnyynng", ".gnnnng.", "..gnng..", "...gg..."],
 	"i_ward": ["..pppp..", ".pwc..p.", "pwc...cp", "pc....cp", "p.....cp", "p....ccp", ".pccccp.", "..pppp.."],
 	"i_combat_roll": ["..eeee..", ".e....e.", "e..ee..e", "e.e..e.e", "e.e.ee.e", "e..e...e", ".e....e.", "..eeee.."],
+	"s_passive": ["...g....", "..gwg...", "gggwggg.", ".gwwwg..", "..ggg...", ".gg.gg..", ".g...g..", "........"],  # silver star: a monster passive
 	"s_rage": ["r.r..r.r", ".rrrrrr.", "rrwrrwrr", "rrrrrrrr", "rrkkkkrr", ".rrrrrr.", "..r..r..", "........"],
 	"s_haste": ["y...y...", ".y...y..", "..y...y.", "...y...y", "..y...y.", ".y...y..", "y...y...", "........"],
 	"s_slow": ["cccccc..", ".cwwc...", "..cc....", "..cc....", ".c..c...", "cwwwwc..", "cccccc..", "........"],
