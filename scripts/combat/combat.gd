@@ -73,7 +73,7 @@ func _host_setup() -> void:
 		var s := Run.stats(h)
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
-			"hp": h.hp, "max_hp": s.hp, "sp": int(round(s.sp * Run.start_sp_fraction(h))), "max_sp": s.sp,
+			"hp": h.hp, "max_hp": s.hp, "mana": int(round(s.mana * Run.start_mana_fraction(h))), "max_mana": s.mana,
 			"stamina": s.stamina, "max_stamina": s.stamina,
 			"atk": s.atk, "pow": s.pow, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},

@@ -17,12 +17,12 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
-- **Turn order** by speed. On your turn choose **Skills** (cost SP, QTE), **Cantrips** (free, once
-  per combat, no QTE), **Items** (single use, free, no QTE), **Meditate** (restore SP) or **Revive**
+- **Turn order** by speed. On your turn choose **Skills** (cost Mana, QTE), **Cantrips** (free, once
+  per combat, no QTE), **Items** (single use, free, no QTE), **Meditate** (restore Mana) or **Revive**
   (a fallen ally gets up with 1 HP, once per ally per combat). Every ability's description
   shows its real numbers for that hero (damage on Good/Perfect, heal %, status
   strength and duration, what QTE result an effect needs).
-- **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the SP
+- **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
   is still spent). Every QTE runs at `Data.QTE_PACE` (1.5x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
@@ -44,9 +44,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     completely; later hits land in full. Easier against heavy attacks, harder against light ones.
   - **Block** (everyone, 1 stamina): press on every note; each blocked hit loses 20% + 3% per DEF
     (40% + 4% per DEF on Perfect, up to 85%).
-  - **Shield Wall** (Warrior, 5 SP): an enhanced block for physical attacks (30% / 50% + DEF,
+  - **Shield Wall** (Warrior, 5 Mana): an enhanced block for physical attacks (30% / 50% + DEF,
     up to 90%).
-  - **Ward** (Mage, 5 SP): the magical version, for magic attacks.
+  - **Ward** (Mage, 5 Mana): the magical version, for magic attacks.
   - **Parry** (Rogue): tight timing on every note; Perfect negates a hit.
   - **Combat Roll** (Hunter, 3 stamina): a dodge that also Slows the attacker, pushing it later
     in the turns.

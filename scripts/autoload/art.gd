@@ -16,7 +16,7 @@ const PALETTE := {
 }
 
 const HP_COLOR := Color("d83a3a")
-const SP_COLOR := Color("3d7cf0")
+const MANA_COLOR := Color("3d7cf0")
 const RARITY_COLORS := {"common": Color("d0c8f0"), "uncommon": Color("7ee081"), "rare": Color("7fb2ff"), "epic": Color("d08cff")}
 
 # Weapon each class holds when nothing is equipped, where its hand is (pixel in the 16x16
@@ -949,7 +949,7 @@ const SPRITES := {
 	"c_drain": ["...p....", "..ppp...", ".ppppp..", ".pprpp..", "ppprrpp.", "pprrrpp.", ".ppppp..", "..ppp..."],
 	"g_armor": [".kk..kk.", "knnkknnk", "knnnnnnk", ".knnnnk.", ".knnnnk.", ".knnnnk.", ".kNNNNk.", "..kkkk.."],
 	"g_lucky_charm": [".ee.ee..", "eeeeeee.", ".eeeee..", "eeeeeee.", ".ee.ee..", "...n....", "...n....", "........"],
-	"g_sp_amulet": ["y......y", ".y....y.", "..y..y..", "...yy...", "..kbbk..", ".kbubbk.", "..kbbk..", "...kk..."],
+	"g_mana_amulet": ["y......y", ".y....y.", "..y..y..", "...yy...", "..kbbk..", ".kbubbk.", "..kbbk..", "...kk..."],
 	"g_giants_belt": ["........", "........", "nnnnnnnn", "NNkyykNN", "NNkykkNN", "nnnnnnnn", "........", "........"],
 	"g_focus_ring": ["...pp...", "..pwwp..", "..yppy..", ".y....y.", ".y....y.", ".y....y.", "..yyyy..", "........"],
 	# ---- class defenses and new statuses
@@ -961,7 +961,7 @@ const SPRITES := {
 	"s_slow": ["cccccc..", ".cwwc...", "..cc....", "..cc....", ".c..c...", "cwwwwc..", "cccccc..", "........"],
 	# ---- 8x8 UI icons
 	"i_hp": ["........", ".rr.rr..", "rwrrrrr.", "rrrrrrr.", ".rrrrr..", "..rrr...", "...r....", "........"],
-	"i_sp": ["..kkkk..", ".kubbbk.", "kuwbbbBk", "kubbbbBk", "kbbbbbBk", "kbbbbBBk", ".kBBBBk.", "..kkkk.."],  # blue bauble
+	"i_mana": ["..kkkk..", ".kubbbk.", "kuwbbbBk", "kubbbbBk", "kbbbbbBk", "kbbbbBBk", ".kBBBBk.", "..kkkk.."],  # blue bauble
 	"i_gold": ["..kkkk..", ".kyyyyk.", "kyywyyOk", "kywyyyOk", "kyyyyyOk", "kyyyyOOk", ".kOOOOk.", "..kkkk.."],
 	"i_atk": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
 	"i_mag": ["...p....", "...p....", "..ppp...", "ppppppp.", ".ppppp..", "..ppp...", ".pp.pp..", ".p...p.."],
@@ -1292,7 +1292,7 @@ const VARIANTS := {
 	"g_leather_vest": {"base": "g_armor", "swap": {}},
 	"g_chainmail": {"base": "g_armor", "swap": {"n": "g", "N": "G"}},
 	"g_mage_robe": {"base": "g_armor", "swap": {"n": "b", "N": "B"}},
-	"g_warding_charm": {"base": "g_sp_amulet", "swap": {"b": "p", "u": "w"}},
+	"g_warding_charm": {"base": "g_mana_amulet", "swap": {"b": "p", "u": "w"}},
 }
 
 var _cache := {}
@@ -1391,7 +1391,7 @@ func icon(id: String) -> Texture2D:
 
 const FX_ICONS := {"slash": "a_slash", "smash": "a_smash", "arrow": "a_arrow", "magic": "a_magic", "fire": "a_fire",
 	"frost": "a_frost", "poison": "a_poison", "heal": "s_regen", "buff": "t_buff", "shield": "t_defend",
-	"smoke": "s_evade", "sp": "i_sp", "debuff": "t_debuff"}
+	"smoke": "s_evade", "mana": "i_mana", "debuff": "t_debuff"}
 
 
 ## Icon for a bag entry: a consumable item or a piece of gear.
@@ -1533,12 +1533,12 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 	return l
 
 
-# SP and stamina are shown as baubles, never as "SP" / "STA": text says {sp} / {sta}, which
-# rich() turns into the bauble icons and words() into "Skill Points" / "Stamina" (tooltips).
-const STAT_TOKENS := {"{sp}": ["i_sp", "Skill Points"], "{sta}": ["i_stamina", "Stamina"]}
+# Mana and stamina are shown as baubles, not words: text says {mana} / {sta}, which
+# rich() turns into the bauble icons and words() into "Mana" / "Stamina" (tooltips).
+const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"]}
 
 
-## Text with {sp} / {sta} as BBCode with the baubles inline (for RichTextLabels).
+## Text with {mana} / {sta} as BBCode with the baubles inline (for RichTextLabels).
 func rich(text: String) -> String:
 	for t in STAT_TOKENS:
 		if text.contains(t):
@@ -1561,7 +1561,7 @@ func _inline_path(id: String) -> String:
 	return tex.resource_path
 
 
-## A one-line label that shows {sp} / {sta} as baubles.
+## A one-line label that shows {mana} / {sta} as baubles.
 func rich_label(text: String, size := 10, color := Color("eeeaff")) -> RichTextLabel:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true

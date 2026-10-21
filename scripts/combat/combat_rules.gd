@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pure combat math, run only on the host (the describe_* and turn order helpers also run on
 ## clients). Mutates combatant dictionaries in `state` and appends UI events:
-## {"type": "act"|"strike"|"damage"|"heal"|"sp"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon", ...}
+## {"type": "act"|"strike"|"damage"|"heal"|"mana"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon", ...}
 ##
 ## Damage: physical = ATK x power, minus half the target's PRES; magic = MATK x power, minus half
 ## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
@@ -115,12 +115,12 @@ static func heal(target: Dictionary, amount: int, events: Array) -> void:
 	events.append({"type": "heal", "uid": target.uid, "amount": target.hp - before})
 
 
-static func restore_sp(target: Dictionary, amount: int, events: Array) -> void:
-	if not target.has("max_sp"):
+static func restore_mana(target: Dictionary, amount: int, events: Array) -> void:
+	if not target.has("max_mana"):
 		return
-	var before: int = target.sp
-	target.sp = mini(target.max_sp, target.sp + amount)
-	events.append({"type": "sp", "uid": target.uid, "amount": target.sp - before})
+	var before: int = target.mana
+	target.mana = mini(target.max_mana, target.mana + amount)
+	events.append({"type": "mana", "uid": target.uid, "amount": target.mana - before})
 
 
 static func effect_turns(eff: Dictionary, quality: int) -> int:
@@ -244,7 +244,7 @@ static func has_qte(a: Dictionary) -> bool:
 
 static func can_use(actor: Dictionary, ability_id: String) -> bool:
 	var a := Data.ability(ability_id)
-	if a.is_empty() or actor.sp < a.cost:
+	if a.is_empty() or actor.mana < a.cost:
 		return false
 	match a.kind:
 		"skill": return actor.skills.has(ability_id)
@@ -263,9 +263,9 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				log_event(events, "%s can't focus (Miss)." % actor.name)
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
-			events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": "sp"})
+			events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": "mana"})
 			log_event(events, "%s meditates (%s)." % [actor.name, qname])
-			restore_sp(actor, int(round(actor.max_sp * Data.MEDITATE_SP[q])), events)
+			restore_mana(actor, int(round(actor.max_mana * Data.MEDITATE_MANA[q])), events)
 			return true
 		"revive":
 			var t := find(state, int(p.get("target", -1)))
@@ -298,13 +298,13 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				targets = [tid]
 			if targets.is_empty():
 				return false
-			actor.sp -= a.cost
+			actor.mana -= a.cost
 			if a.kind == "cantrip":
 				actor.cantrips_used.append(id)
 			elif a.kind == "item":
 				actor.items.erase(id)
 			if q == 0:
-				# A missed QTE does nothing at all (the SP, item or cantrip is still spent).
+				# A missed QTE does nothing at all (the Mana, item or cantrip is still spent).
 				log_event(events, "%s uses %s... and misses!" % [actor.name, a.name])
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
@@ -339,15 +339,15 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				var t := find(state, tid)
 				if a.has("heal"):
 					heal(t, int(round(t.max_hp * a.heal * (1.0 if a.get("heal_fixed", false) else mult))), events)
-				if a.has("sp_restore"):
-					restore_sp(t, int(round(t.max_sp * a.sp_restore * mult)), events)
+				if a.has("mana_restore"):
+					restore_mana(t, int(round(t.max_mana * a.mana_restore * mult)), events)
 				for eff in a.get("effects", []):
 					if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 						add_status(t, eff, actor, q, events)
 			if a.has("lifesteal") and dealt > 0:
 				heal(actor, int(round(dealt * a.lifesteal)), events)
-			if a.has("sp_gain"):
-				restore_sp(actor, a.sp_gain, events)
+			if a.has("mana_gain"):
+				restore_mana(actor, a.mana_gain, events)
 			for eff in a.get("self_effects", []):
 				add_status(actor, eff, actor, q, events)
 			return true
@@ -450,10 +450,10 @@ static func block_share(d: Dictionary, def_stat: float, q: int, dtype: String) -
 	return share
 
 
-## Whether a hero can afford a defense right now (SP and stamina).
+## Whether a hero can afford a defense right now (Mana and stamina).
 static func can_defend(target: Dictionary, defense: String) -> bool:
 	var d: Dictionary = Data.DEFENSES.get(defense, {})
-	return target.get("sp", 0) >= d.get("sp_cost", 0) and target.get("stamina", 0) >= d.get("stamina_cost", 0)
+	return target.get("mana", 0) >= d.get("mana_cost", 0) and target.get("stamina", 0) >= d.get("stamina_cost", 0)
 
 
 static func restore_stamina(target: Dictionary, amount: int, events: Array) -> void:
@@ -480,9 +480,9 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	var names: Array = []
 	var took := 0
 	var rolled := false
-	if d.has("sp_cost"):
-		target.sp = maxi(0, target.sp - d.sp_cost)
-		events.append({"type": "sp", "uid": target.uid, "amount": -d.sp_cost})
+	if d.has("mana_cost"):
+		target.mana = maxi(0, target.mana - d.mana_cost)
+		events.append({"type": "mana", "uid": target.uid, "amount": -d.mana_cost})
 	if d.has("stamina_cost"):
 		restore_stamina(target, -d.stamina_cost, events)
 	for i in hits:
@@ -534,7 +534,7 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if rolled and d.has("on_success") and attacker.alive:
 		add_status(attacker, d.on_success, target, 1, events)
 	if defense == "parry" and perfects == hits and target.alive:
-		restore_sp(target, d.sp_on_perfect, events)
+		restore_mana(target, d.mana_on_perfect, events)
 	if counter_power > 0.0 and target.alive and attacker.alive:
 		log_event(events, "%s counters!" % target.name)
 		events.append({"type": "strike", "uid": target.uid, "targets": [attacker.uid], "fx": "slash", "hit": 0})
@@ -589,7 +589,7 @@ static func status_tooltip(type: String, st: Dictionary) -> String:
 	return status_text(type, st.get("amount", 0.0), st.get("turns", 1))
 
 
-## Full description of an ability with real numbers for this user (stats: atk, matk, max_hp, max_sp).
+## Full description of an ability with real numbers for this user (stats: atk, matk, max_hp, max_mana).
 static func describe_ability(id: String, user: Dictionary) -> String:
 	var a := Data.ability(id)
 	if a.is_empty():
@@ -618,12 +618,12 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 			lines.append("Heals %s for %s of max HP%s." % [who, pct(a.heal), hp_txt])
 		else:
 			lines.append("Heals %s for %s of max HP%s (Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 1.5)])
-	if a.has("sp_restore"):
-		lines.append("Restores %s of max Skill Points%s." % [pct(a.sp_restore), " (Perfect %s)" % pct(a.sp_restore * 1.5) if qte else ""])
+	if a.has("mana_restore"):
+		lines.append("Restores %s of max Mana%s." % [pct(a.mana_restore), " (Perfect %s)" % pct(a.mana_restore * 1.5) if qte else ""])
 	if a.has("lifesteal"):
 		lines.append("Heals you for %s of the damage dealt." % pct(a.lifesteal))
-	if a.has("sp_gain"):
-		lines.append("Restores %d Skill Points to you." % a.sp_gain)
+	if a.has("mana_gain"):
+		lines.append("Restores %d Mana to you." % a.mana_gain)
 	for eff in a.get("effects", []):
 		if qte or eff.get("min_quality", 0) < 2:  # without a QTE, Perfect-only effects never happen
 			lines.append(_effect_line(eff, user, who, qte))
@@ -631,7 +631,7 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		lines.append(_effect_line(eff, user, "yourself", qte))
 	var meta: Array = []
 	if a.cost > 0:
-		meta.append("Costs %d Skill Points." % a.cost)
+		meta.append("Costs %d Mana." % a.cost)
 	match a.kind:
 		"cantrip": meta.append("Once per combat.")
 		"item": meta.append("Single use.")
@@ -666,7 +666,7 @@ const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
 
 
 ## Tooltip for a skill, cantrip or consumable: cost and what each QTE result does with
-## this user's numbers (stats: atk, matk, max_hp, max_sp). type_label overrides the header type.
+## this user's numbers (stats: atk, matk, max_hp, max_mana). type_label overrides the header type.
 static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> String:
 	var a := Data.ability(id)
 	if a.is_empty():
@@ -680,7 +680,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 		"cantrip":
 			lines.append("~Free, once per combat")
 	if a.kind == "skill":
-		lines.append("{sp}: %d" % a.cost)
+		lines.append("{mana}: %d" % a.cost)
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
@@ -722,12 +722,12 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 		if a.target == "self" and user.has("max_hp"):
 			hp_txt = " (~%d HP)" % round(user.max_hp * share)
 		parts.append("heals %s for %s of max HP%s" % [who, pct(share), hp_txt])
-	if a.has("sp_restore"):
-		parts.append("restores %s of max {sp}" % pct(a.sp_restore * mult))
+	if a.has("mana_restore"):
+		parts.append("restores %s of max {mana}" % pct(a.mana_restore * mult))
 	if a.has("lifesteal"):
 		parts.append("you heal %s of the damage dealt" % pct(a.lifesteal))
-	if a.has("sp_gain"):
-		parts.append("+%d {sp} for you" % a.sp_gain)
+	if a.has("mana_gain"):
+		parts.append("+%d {mana} for you" % a.mana_gain)
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])
@@ -755,7 +755,7 @@ static func ability_rows(id: String, user: Dictionary) -> Array:
 		rows.append(["Hit", outcome_text(id, user, 1, true)])
 		rows.append(["Perfect", outcome_text(id, user, 2, true)])
 		if a.cost > 0:
-			rows.append(["Cost", "%d {sp}" % a.cost])
+			rows.append(["Cost", "%d {mana}" % a.cost])
 		rows.append(["QTE", {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash",
 			"direction": "reaction arrow"}.get(a.qte, a.qte) + (" (harder)" if a.get("qte_speed", 1.0) > 1.0 else "")])
 	else:
@@ -790,7 +790,7 @@ static func gear_tooltip(id: String) -> String:
 		lines.append("#Skills")
 		for s in wt.skills:
 			var sk := Data.ability(s)
-			lines.append("%s: %s" % [sk.name, "%d {sp}" % sk.cost if sk.cost > 0 else "free"])
+			lines.append("%s: %s" % [sk.name, "%d {mana}" % sk.cost if sk.cost > 0 else "free"])
 	lines.append("")
 	lines.append("Value: %d gold" % Data.price(id))
 	return "\n".join(lines)

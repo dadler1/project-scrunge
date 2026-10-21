@@ -1,6 +1,6 @@
 extends Panel
 ## The controlled hero's portrait in the bottom-left corner. It reacts to what happens to them:
-## play("hit" | "act" | "heal" | "sp" | "loot"). Out of combat (track_run) it watches Run itself:
+## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
 ## losing HP shakes it, healing glows, gaining gold or items (loot, shopping) makes it hop.
 ## In combat, combat_ui calls play() as the fight's events play out.
 
@@ -54,7 +54,7 @@ func play(kind: String) -> void:
 		"act":
 			tw.tween_property(_sprite, "scale", Vector2(1.2, 1.2), 0.08)
 			tw.tween_property(_sprite, "scale", Vector2.ONE, 0.15)
-		"heal", "sp":
+		"heal", "mana":
 			_sprite.self_modulate = Color(1, 2.2, 1.2) if kind == "heal" else Color(1.2, 1.5, 2.6)
 			tw.tween_property(_sprite, "self_modulate", Color.WHITE, 0.5)
 		"loot":

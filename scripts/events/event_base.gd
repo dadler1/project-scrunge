@@ -223,7 +223,7 @@ func make_button(text: String, cb: Callable, disabled := false, min_size := Vect
 	var b := Button.new()
 	b.text = text
 	if text.contains("{"):
-		# {sp} / {sta}: show the text as rich text over the button so the baubles can sit inline.
+		# {mana} / {sta}: show the text as rich text over the button so the baubles can sit inline.
 		b.text = ""
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

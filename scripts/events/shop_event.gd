@@ -158,7 +158,7 @@ func render() -> void:
 	body.add_child(grid)
 	var user := Run.stats(buyer)
 	user.max_hp = user.hp
-	user.max_sp = user.sp
+	user.max_mana = user.mana
 	# Each piece of stock: an icon tile (click to buy, price under it) with its details always shown.
 	for i in state.stock.size():
 		var entry: Dictionary = state.stock[i]

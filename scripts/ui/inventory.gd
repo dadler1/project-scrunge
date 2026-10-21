@@ -139,14 +139,14 @@ func _build_left(h: Dictionary) -> void:
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
 	var formula := "ATK = %d weapon + %d%% of %d POW (%s)" % [w.get("dmg", 0), round(Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5) * 100),
 		s.pow, w.get("speed", "bare hands")]
-	var icons := {"sp": "i_sp", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	var icons := {"mana": "i_mana", "stamina": "i_stamina", "atk": "i_atk", "pow": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 	var table := PanelContainer.new()
 	table.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 3))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 0)
 	table.add_child(rows)
 	var n := 0
-	for group in [["sp", "stamina"], ["atk", "pow", "matk"], ["def", "pres", "mres"], ["spd"]]:
+	for group in [["mana", "stamina"], ["atk", "pow", "matk"], ["def", "pres", "mres"], ["spd"]]:
 		if n > 0:
 			var gap := Control.new()
 			gap.custom_minimum_size = Vector2(0, 3)
@@ -155,8 +155,8 @@ func _build_left(h: Dictionary) -> void:
 			var diff: int = s[k] - base[k] if base.has(k) else 0
 			var tip: String = Data.STAT_DESCS[k] + ("
 You: " + formula if k == "atk" else "")
-			# SP and stamina are just their baubles (the tooltip names them).
-			var stat_name: String = "" if k in ["sp", "stamina"] else Data.STAT_NAMES[k]
+			# Mana and stamina are just their baubles (the tooltip names them).
+			var stat_name: String = "" if k in ["mana", "stamina"] else Data.STAT_NAMES[k]
 			rows.add_child(_stat_row(Art.sprite(icons[k]), stat_name, s[k], diff, tip, n % 2 == 1))
 			n += 1
 	_left.add_child(table)
@@ -298,7 +298,7 @@ func item_tooltip(id: String, h: Dictionary) -> String:
 		return Rules.gear_tooltip(id) + sells
 	var user := Run.stats(h)
 	user.max_hp = user.hp
-	user.max_sp = user.sp
+	user.max_mana = user.mana
 	return Rules.ability_tooltip(id, user) + sells
 
 
@@ -322,7 +322,7 @@ func _build_right(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var user := s.duplicate()
 	user.max_hp = s.hp
-	user.max_sp = s.sp
+	user.max_mana = s.mana
 	var base := Run.base_skills(h)
 	var skills := Run.skills(h)
 	var wt: String = Run.weapon_type(h)
@@ -386,7 +386,7 @@ func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
 	var n := Art.label(a.name, 8, Color("eeeaff"))
 	n.mouse_filter = MOUSE_FILTER_IGNORE
 	col.add_child(n)
-	var t := Art.rich_label(tag + ("  %d {sp}" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
+	var t := Art.rich_label(tag + ("  %d {mana}" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
 	col.add_child(t)
 	row.add_child(col)
 	return row

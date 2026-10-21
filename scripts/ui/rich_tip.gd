@@ -41,8 +41,8 @@ func _make_custom_tooltip(for_text: String) -> Object:
 	return build(for_text)
 
 
-## inline: shown on a screen rather than as a tooltip, so {sp} / {sta} become baubles; tooltips
-## spell them out ("Skill Points").
+## inline: shown on a screen rather than as a tooltip, so {mana} / {sta} become baubles; tooltips
+## spell them out ("Mana").
 static func build(text: String, width := WIDTH, inline := false) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 1)

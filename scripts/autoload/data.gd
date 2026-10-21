@@ -4,10 +4,10 @@ extends Node
 
 const MAX_PARTY := 4
 
-# QTE quality: 0 = Miss, 1 = Good, 2 = Perfect. A Miss does nothing (the SP is still spent).
+# QTE quality: 0 = Miss, 1 = Good, 2 = Perfect. A Miss does nothing (the Mana is still spent).
 const QUALITY_NAMES := ["Miss", "Good", "Perfect"]
 const OFFENSE_MULT := [0.0, 1.0, 1.5]
-const MEDITATE_SP := [0.0, 0.30, 0.45]  # fraction of max SP restored
+const MEDITATE_MANA := [0.0, 0.30, 0.45]  # fraction of max Mana restored
 const QTE_PACE := 1.5            # every QTE (attacks, defenses, traps, curses) runs this much faster
 const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider than this, edge to edge
 
@@ -22,13 +22,13 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 #   defense gets some back mid-fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
-# SP and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
-const STAT_NAMES := {"hp": "HP", "sp": "Skill Points", "stamina": "Stamina", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
+# Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
+const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
 	"pres": "PRES", "mres": "MRES", "spd": "SPD"}
-const STAT_ORDER := ["hp", "sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
+const STAT_ORDER := ["hp", "mana", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
-	"sp": "Skill Points. Skills cost them; Meditate restores them.",
+	"mana": "Mana. Skills cost it; Meditate restores it.",
 	"stamina": "Stamina. Block costs 1, Dodge and Combat Roll cost 3. Full at the start of every fight; the Rest defense gets 2-3 back.",
 	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
@@ -58,7 +58,7 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Tough front-liner who shields the party.",
-		"stats": {"hp": 60, "sp": 20, "stamina": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "mana": 20, "stamina": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
 		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
@@ -66,7 +66,7 @@ const CLASSES := {
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Marksman who slows and marks foes.",
-		"stats": {"hp": 45, "sp": 25, "stamina": 6, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "mana": 25, "stamina": 6, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
 		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
@@ -74,7 +74,7 @@ const CLASSES := {
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who hits every foe.",
-		"stats": {"hp": 35, "sp": 40, "stamina": 3, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "mana": 40, "stamina": 3, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
 		"defense": "ward",
 		"items": ["health_potion", "bomb"],
@@ -82,7 +82,7 @@ const CLASSES := {
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker who poisons and parries.",
-		"stats": {"hp": 40, "sp": 30, "stamina": 7, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "mana": 30, "stamina": 7, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
 		"defense": "parry",
 		"items": ["health_potion", "bomb"],
@@ -94,8 +94,8 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # target: enemy | all_enemies | ally | all_allies | self
 # stat/power: damage per hit = stat x power (hits: number of hits). stat atk = physical damage
 # (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
-# heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). sp_restore: fraction of max SP. lifesteal: heal self for a
-# fraction of damage dealt. sp_gain: flat SP for the user.
+# heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). mana_restore: fraction of max Mana. lifesteal: heal self for a
+# fraction of damage dealt. mana_gain: flat Mana for the user.
 # effects: applied to targets (min_quality = QTE quality needed, max_quality = best quality it still
 # applies on). self_effects: applied to the user.
 # qte: timing | sequence | mash | direction ; qte_speed scales difficulty (skills only: cantrips and
@@ -177,7 +177,7 @@ const ABILITIES := {
 		"effects": [{"type": "vuln", "turns": 3, "amount": 0.3, "min_quality": 1}], "desc": "Aimed Strike, evolved: marks the prey."},
 	"arcane_missiles": {"name": "Arcane Missiles", "kind": "skill", "cost": 0, "target": "enemy", "stat": "matk", "power": 0.45, "hits": 3, "qte": "sequence", "fx": "magic",
 		"desc": "Arcane Bolt, evolved: a volley of seeking bolts."},
-	"mana_bolt": {"name": "Mana Bolt", "kind": "skill", "cost": 0, "target": "enemy", "stat": "matk", "power": 1.15, "sp_gain": 3, "qte": "sequence", "fx": "magic",
+	"mana_bolt": {"name": "Mana Bolt", "kind": "skill", "cost": 0, "target": "enemy", "stat": "matk", "power": 1.15, "mana_gain": 3, "qte": "sequence", "fx": "magic",
 		"desc": "Arcane Bolt, evolved: siphons mana."},
 	"inferno": {"name": "Inferno", "kind": "skill", "cost": 12, "target": "all_enemies", "stat": "matk", "power": 1.1, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
 		"desc": "Fireball, evolved: a sea of flame."},
@@ -222,7 +222,7 @@ const ABILITIES := {
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Sand, right in the eyes."},
 	"rally": {"name": "Rally", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.12, "fx": "buff",
 		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2}], "desc": "Stand together."},
-	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "sp_restore": 0.6, "fx": "sp",
+	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "mana_restore": 0.6, "fx": "mana",
 		"desc": "Clear your mind."},
 	"fireworks": {"name": "Fireworks", "kind": "cantrip", "cost": 0, "target": "all_enemies", "flat": 8, "fx": "fire",
 		"effects": [{"type": "vuln", "turns": 1, "amount": 0.2, "min_quality": 2}], "desc": "Loud, bright and painful."},
@@ -240,7 +240,7 @@ const ABILITIES := {
 		"desc": "Light fuse, throw, duck."},
 	"elixir": {"name": "Elixir", "kind": "item", "cost": 0, "target": "all_allies", "heal": 0.25, "fx": "heal",
 		"desc": "Shared around the party."},
-	"smelling_salts": {"name": "Smelling Salts", "kind": "item", "cost": 0, "target": "self", "sp_restore": 0.5, "fx": "sp",
+	"smelling_salts": {"name": "Smelling Salts", "kind": "item", "cost": 0, "target": "self", "mana_restore": 0.5, "fx": "mana",
 		"desc": "Wakes the mind right up."},
 }
 
@@ -297,7 +297,7 @@ const STATUSES := {
 # instead of SPACE (dodges; harder against light attacks, easier against heavy ones).
 # block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
 # cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
-# the other type). sp_cost / stamina_cost: spent to use it. stamina_gain: stamina back per quality.
+# the other type). mana_cost / stamina_cost: spent to use it. stamina_gain: stamina back per quality.
 # short: a one-line "how", shown in the combat menu's hover box (desc is the full tooltip).
 # Everyone has Dodge, Block and Rest; each class adds its own (CLASSES.defense).
 const DEFENSES := {
@@ -308,17 +308,17 @@ const DEFENSES := {
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
 		"short": "Press SPACE on every note.",
 		"desc": "1 Stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
-	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
+	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "mana_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
 		"short": "Press SPACE on every note. Best vs physical.",
-		"desc": "Warrior, 5 Skill Points. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
-	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
+		"desc": "Warrior, 5 Mana. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
+	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "mana_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
 		"short": "Press SPACE on every note. Best vs magic.",
-		"desc": "Mage, 5 Skill Points. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
-	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "sp_on_perfect": 5,
+		"desc": "Mage, 5 Mana. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
+	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "mana_on_perfect": 5,
 		"short": "Tight SPACE on every note: Perfect negates, Good halves.",
-		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 Skill Points."},
+		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 Mana."},
 	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "stamina_cost": 3,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
 		"short": "Arrow on the first note: dodge it and Slow the attacker.",
@@ -417,7 +417,7 @@ const EQUIPMENT := {
 	"chainmail": {"name": "Chainmail", "slot": "armor", "stats": {"pres": 4, "spd": -1}, "look": {"light": "g", "dark": "G"}},
 	"mage_robe": {"name": "Mage Robe", "slot": "armor", "stats": {"mres": 3, "matk": 1}, "look": {"light": "b", "dark": "B"}},
 	"lucky_charm": {"name": "Lucky Charm", "slot": "trinket", "stats": {"spd": 2}},
-	"sp_amulet": {"name": "Spirit Amulet", "slot": "trinket", "stats": {"sp": 8}},
+	"mana_amulet": {"name": "Spirit Amulet", "slot": "trinket", "stats": {"mana": 8}},
 	"giants_belt": {"name": "Giant's Belt", "slot": "trinket", "stats": {"hp": 15}},
 	"focus_ring": {"name": "Focus Ring", "slot": "trinket", "stats": {"def": 3}},
 	"warding_charm": {"name": "Warding Charm", "slot": "trinket", "stats": {"mres": 3}},
@@ -425,7 +425,7 @@ const EQUIPMENT := {
 const SLOTS := ["weapon", "armor", "trinket"]
 # Gear that can drop or be sold (starting weapons included).
 const LOOT_GEAR := ["rusty_sword", "war_axe", "hunting_bow", "oak_staff", "bone_knife", "leather_vest", "chainmail",
-	"mage_robe", "lucky_charm", "sp_amulet", "giants_belt", "focus_ring", "warding_charm"]
+	"mage_robe", "lucky_charm", "mana_amulet", "giants_belt", "focus_ring", "warding_charm"]
 
 const FLOOR_ENCOUNTERS := {
 	1: {
@@ -461,7 +461,7 @@ const ROOM_SCENES := {
 
 # ---------------------------------------------------------------- lasting modifiers
 # stats: flat bonus. stat_mult: multiplier. qte_speed: QTE speed multiplier (higher = harder).
-# start_sp: fraction of SP at the start of each fight. post_combat_heal: fraction of max HP.
+# start_mana: fraction of Mana at the start of each fight. post_combat_heal: fraction of max HP.
 # req: stat a hero needs to receive this boon.
 const CURSES := {
 	"frail": {"name": "Frail", "desc": "Max HP -15%.", "stat_mult": {"hp": 0.85}},
@@ -469,7 +469,7 @@ const CURSES := {
 	"withered": {"name": "Withered", "desc": "POW and MATK -20%.", "stat_mult": {"pow": 0.8, "matk": 0.8}},
 	"brittle": {"name": "Brittle", "desc": "PRES and MRES -2.", "stats": {"pres": -2, "mres": -2}},
 	"clumsy": {"name": "Clumsy", "desc": "DEF -3: tighter defense timing.", "stats": {"def": -3}},
-	"drained": {"name": "Drained", "desc": "Start every fight with half your {sp}.", "start_sp": 0.5},
+	"drained": {"name": "Drained", "desc": "Start every fight with half your {mana}.", "start_mana": 0.5},
 	"jinxed": {"name": "Jinxed", "desc": "Your QTEs run 25% faster.", "qte_speed": 1.25},
 }
 const BOONS := {
@@ -480,7 +480,7 @@ const BOONS := {
 	"stone_skin": {"name": "Stone Skin", "desc": "PRES +3.", "stats": {"pres": 3}, "req": {"stat": "pres", "min": 3}},
 	"spirit_shell": {"name": "Spirit Shell", "desc": "MRES +3.", "stats": {"mres": 3}, "req": {"stat": "mres", "min": 3}},
 	"keen_reflexes": {"name": "Keen Reflexes", "desc": "DEF +3: wider defense timing.", "stats": {"def": 3}},
-	"deep_well": {"name": "Deep Well", "desc": "+10 max {sp}.", "stats": {"sp": 10}},
+	"deep_well": {"name": "Deep Well", "desc": "+10 max {mana}.", "stats": {"mana": 10}},
 	"lucky_star": {"name": "Lucky Star", "desc": "Your QTEs run 20% slower.", "qte_speed": 0.8},
 	"regeneration": {"name": "Regeneration", "desc": "Heal 12% max HP after every fight.", "post_combat_heal": 0.12},
 }
@@ -494,7 +494,7 @@ const PRICES := {
 	"assassinate": 45, "drain": 45,
 	"iron_sword": 30, "rusty_sword": 40, "war_axe": 52, "short_bow": 30, "hunting_bow": 44, "apprentice_staff": 30,
 	"oak_staff": 46, "dagger": 30, "bone_knife": 42, "leather_vest": 40, "chainmail": 52, "mage_robe": 44,
-	"lucky_charm": 38, "sp_amulet": 40, "giants_belt": 50, "focus_ring": 40, "warding_charm": 40,
+	"lucky_charm": 38, "mana_amulet": 40, "giants_belt": 50, "focus_ring": 40, "warding_charm": 40,
 }
 const SHOP_STOCK := {"equipment": 3, "item": 3, "cantrip": 2}
 const SHOP_CLEANSE_PRICE := 35
@@ -649,9 +649,9 @@ func equip_desc(id: String) -> String:
 	return ". ".join(parts)
 
 
-## A stat's name in text: SP and stamina as {sp} / {sta} (baubles on screen, words in tooltips).
+## A stat's name in text: Mana and stamina as {mana} / {sta} (baubles on screen, words in tooltips).
 func stat_label(k: String) -> String:
-	return {"sp": "{sp}", "stamina": "{sta}"}.get(k, STAT_NAMES[k])
+	return {"mana": "{mana}", "stamina": "{sta}"}.get(k, STAT_NAMES[k])
 
 
 func req_text(req: Dictionary) -> String:

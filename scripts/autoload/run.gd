@@ -225,10 +225,10 @@ func qte_speed(hero_id: int) -> float:
 	return mult
 
 
-func start_sp_fraction(h: Dictionary) -> float:
+func start_mana_fraction(h: Dictionary) -> float:
 	var f := 1.0
 	for m in modifiers(h):
-		f = minf(f, m.get("start_sp", 1.0))
+		f = minf(f, m.get("start_mana", 1.0))
 	return f
 
 

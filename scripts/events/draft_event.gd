@@ -59,7 +59,7 @@ func render() -> void:
 		elif h.owner == Net.my_id():
 			var user := Run.stats(h)
 			user.max_hp = user.hp
-			user.max_sp = user.sp
+			user.max_mana = user.mana
 			for id in state.offers.get(h.id, []):
 				var b := RichTip.tile(Art.ability_icon(id), Data.ability(id).name, Rules.ability_tooltip(id, user), Vector2(76, 46))
 				b.pressed.connect(send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}))

@@ -42,11 +42,11 @@ const FX_COLORS := {
 	"slash": Color.WHITE, "smash": Color("c9b48a"), "arrow": Color("e8d8a0"), "magic": Color("c18cff"),
 	"fire": Color("ff9a3c"), "frost": Color("8fe3ff"), "poison": Color("8fd14f"), "heal": Color("7ee081"),
 	"buff": Color("f1c40f"), "shield": Color("7fd8e8"), "debuff": Color("b267d6"), "smoke": Color("b0b0c0"),
-	"sp": Color("7fb2ff"), "summon": Color("b267d6"),
+	"mana": Color("7fb2ff"), "summon": Color("b267d6"),
 }
 const PROJECTILE_FX := ["arrow", "magic", "fire", "frost", "poison"]
 # Sounds (Sfx) for an action's effect when it starts (spells, buffs...) and for each strike.
-const CAST_SOUNDS := {"magic": "magic", "fire": "fire", "frost": "frost", "heal": "heal", "sp": "heal", "buff": "buff",
+const CAST_SOUNDS := {"magic": "magic", "fire": "fire", "frost": "frost", "heal": "heal", "mana": "heal", "buff": "buff",
 	"shield": "buff", "debuff": "debuff", "poison": "poison", "smoke": "dodge", "summon": "summon"}
 const STRIKE_SOUNDS := {"slash": "slash", "smash": "smash", "arrow": "arrow", "magic": "magic", "fire": "fire",
 	"frost": "frost", "poison": "poison"}
@@ -494,10 +494,10 @@ func _play_event(e: Dictionary) -> void:
 				v.shown_hp += e.amount
 				_float(v, "+%d" % e.amount, Color("7ee081"))
 				_fx.rise(v.center(), Color("7ee081"), 8)
-		"sp":
+		"mana":
 			if e.uid == _shown_hero and e.amount > 0:
-				_portrait.play("sp")
-			_float(v, ("+%d {sp}" if e.amount >= 0 else "%d {sp}") % e.amount, Color("7fb2ff"))
+				_portrait.play("mana")
+			_float(v, ("+%d {mana}" if e.amount >= 0 else "%d {mana}") % e.amount, Color("7fb2ff"))
 		"stamina":
 			if e.amount != 0:
 				_float(v, ("+%d {sta}" if e.amount > 0 else "%d {sta}") % e.amount, Color("c8e86b"))
@@ -557,7 +557,7 @@ func _play_act(e: Dictionary) -> void:
 		await _wait(0.12)
 		return
 	var self_cast: bool = targets.size() == 1 and targets[0] == actor
-	var friendly: bool = fx in ["heal", "buff", "shield", "sp", "smoke"] or self_cast
+	var friendly: bool = fx in ["heal", "buff", "shield", "mana", "smoke"] or self_cast
 	if not friendly and fx != "summon":
 		await actor.lunge(actor.face_dir() * 10.0)
 	else:
@@ -567,7 +567,7 @@ func _play_act(e: Dictionary) -> void:
 		match fx:
 			"poison", "debuff":
 				_fx.rise(t.center(), color, 10)
-			"heal", "buff", "sp":
+			"heal", "buff", "mana":
 				_fx.rise(t.center(), color, 12)
 			"shield":
 				_fx.ring(t.center(), color)
@@ -689,7 +689,7 @@ func _focus_first() -> void:
 
 func _menu_header() -> void:
 	var c := _acting
-	# HP, SP and stamina are in the strip at the top.
+	# HP, Mana and stamina are in the strip at the top.
 	_menu_title.text = "%s (%s)" % [c.name, Data.CLASSES[c.kind].name]
 
 
@@ -698,14 +698,14 @@ func _show_root_menu() -> void:
 	_clear_menu()
 	_menu_header()
 	var c := _acting
-	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks. Most cost {sp}.", "i_skill")
+	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks. Most cost {mana}.", "i_skill")
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false,
 		"Free, once per fight.", "i_cantrip")
 	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item")
-	var med: float = c.max_sp * Data.MEDITATE_SP[1]
-	_add_button("Meditate", _do_meditate, false, "Restore %d {sp} (Perfect %d). Timing bar." % [
-		round(med), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
+	var med: float = c.max_mana * Data.MEDITATE_MANA[1]
+	_add_button("Meditate", _do_meditate, false, "Restore %d {mana} (Perfect %d). Timing bar." % [
+		round(med), round(c.max_mana * Data.MEDITATE_MANA[2])], "i_meditate")
 	var downed := Rules.valid_targets(state, c, "downed_ally")
 	_add_button("Revive", _show_revive, downed.is_empty(),
 		"Bring a fallen ally back at 1 HP (once each per fight). Button mash.", "i_revive")
@@ -736,7 +736,7 @@ func _show_list(kind: String) -> void:
 		b.add_theme_font_size_override("font_size", 8)
 		b.add_theme_constant_override("icon_max_width", 12)
 		if a.cost > 0:
-			var badge := Art.icon_label("i_sp", str(a.cost), 8, Color("a8ccff"))
+			var badge := Art.icon_label("i_mana", str(a.cost), 8, Color("a8ccff"))
 			badge.mouse_filter = MOUSE_FILTER_IGNORE
 			badge.alignment = BoxContainer.ALIGNMENT_END
 			badge.anchor_left = 1.0
@@ -915,7 +915,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		if d.has("block"):
 			var def_stat := Rules.stat(target, "def")
 			rows.append(["Blocks", "%s (Perfect %s)" % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype))]])
-		var cost: String = "%d {sta}" % d.stamina_cost if d.has("stamina_cost") else ("%d {sp}" % d.sp_cost if d.has("sp_cost") else "free")
+		var cost: String = "%d {sta}" % d.stamina_cost if d.has("stamina_cost") else ("%d {mana}" % d.mana_cost if d.has("mana_cost") else "free")
 		var affordable := Rules.can_defend(target, key)
 		rows.append(["Cost", cost + ("" if affordable else "  [color=#ff8a80](not enough)[/color]")])
 		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, d.desc, "i_" + key, null, _rows(rows))
@@ -1190,7 +1190,7 @@ func _log_line(bbcode: String) -> void:
 		print("[combat] ", bbcode)
 
 
-## Floating text over a unit; {sp} / {sta} show as baubles.
+## Floating text over a unit; {mana} / {sta} show as baubles.
 func _float(v: Control, text: String, color: Color) -> void:
 	if v == null:
 		return
@@ -1319,7 +1319,7 @@ class UnitView extends Control:
 	var _hovered := false
 	var _sprite: TextureRect
 	var _hp_bar: ProgressBar
-	var _sp_bar: ProgressBar
+	var _mana_bar: ProgressBar
 	var _hp_label: Label
 	var _status_row: HBoxContainer
 	var _intent_box: HBoxContainer
@@ -1363,11 +1363,11 @@ class UnitView extends Control:
 		_hp_bar.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(_hp_bar)
 		if c.team == "party":
-			_sp_bar = Art.bar(Art.SP_COLOR, 3)
-			_sp_bar.position = Vector2(12, px + 17)
-			_sp_bar.size = Vector2(60, 3)
-			_sp_bar.mouse_filter = MOUSE_FILTER_IGNORE
-			add_child(_sp_bar)
+			_mana_bar = Art.bar(Art.MANA_COLOR, 3)
+			_mana_bar.position = Vector2(12, px + 17)
+			_mana_bar.size = Vector2(60, 3)
+			_mana_bar.mouse_filter = MOUSE_FILTER_IGNORE
+			add_child(_mana_bar)
 		_hp_label = _outlined("", 7, Color("d0c8f0"))
 		_hp_label.position = Vector2(0, px + 20)
 		_hp_label.size = Vector2(84, 9)
@@ -1435,9 +1435,9 @@ class UnitView extends Control:
 		_hp_bar.max_value = c.max_hp
 		_hp_bar.value = c.hp
 		var txt := "HP %d/%d" % [c.hp, c.max_hp]
-		if _sp_bar:
-			_sp_bar.max_value = c.max_sp
-			_sp_bar.value = c.sp
+		if _mana_bar:
+			_mana_bar.max_value = c.max_mana
+			_mana_bar.value = c.mana
 		_hp_label.text = txt if c.alive else "DOWN"
 		for ch in _status_row.get_children():
 			ch.queue_free()

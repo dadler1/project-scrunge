@@ -1,8 +1,8 @@
 extends VBoxContainer
-## The controlled hero's stats along the top of the screen: HP bar, SP, stamina, gold and an icon
+## The controlled hero's stats along the top of the screen: HP bar, Mana, stamina, gold and an icon
 ## per cantrip (hover for its tooltip). Used on the door screen, in events and in combat. Out of
-## combat it reads Run (SP and stamina are full there); in combat combat_ui passes the hero's
-## combatant so HP, SP, stamina and used cantrips are live.
+## combat it reads Run (Mana and stamina are full there); in combat combat_ui passes the hero's
+## combatant so HP, Mana, stamina and used cantrips are live.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -49,7 +49,7 @@ func refresh() -> void:
 	if two_rows:
 		row = _row()
 		add_child(row)
-	row.add_child(_stat("i_sp", "%d/%d" % [c.get("sp", s.sp), c.get("max_sp", s.sp)], Color("7fb2ff"), "sp"))
+	row.add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
 	row.add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
 	row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
 	var used: Array = c.get("cantrips_used", [])
@@ -64,7 +64,7 @@ func refresh() -> void:
 			icon.modulate = Color(1, 1, 1, 0.35)  # already used this fight
 		var user := s.duplicate()
 		user.max_hp = s.hp
-		user.max_sp = s.sp
+		user.max_mana = s.mana
 		RichTip.attach(icon, Rules.ability_tooltip(id, user) + ("\n~Already used this fight." if used.has(id) else ""))
 		row.add_child(icon)
 
