@@ -26,6 +26,7 @@ const QTE_SCRIPTS := {
 const PANEL_Y := 262.0
 const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
 const MENU_W := 290.0  # width of the action menu (left of the combat log)
+const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
@@ -63,7 +64,9 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: VBoxContainer  # top-right: "Floor 1" (+ ELITE / BOSS) over the room circles
-var _hero_strip: HeroStrip
+var _gold_strip: HeroStrip      # top-left: gold
+var _cantrip_strip: HeroStrip   # top-right, left of the room circles
+var _resource_strip: HeroStrip  # HP / Mana / Stamina, large, above the action buttons
 var _portrait: HeroPortrait
 var _shown_hero := -1  # uid of my hero the top strip and corner portrait follow
 var _turn_bar: HBoxContainer
@@ -105,12 +108,18 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
-	# The controlled hero's stats top-left (floor and room top-right); their portrait goes in the
-	# bottom-left corner, over the action panel (added after it, below).
-	_hero_strip = HeroStrip.new()
-	_hero_strip.two_rows = true
-	_hero_strip.position = Vector2(4, 2)
-	add_child(_hero_strip)
+	# The controlled hero's gold top-left and cantrips top-right (left of the floor and room);
+	# HP / Mana / Stamina sit above the action buttons, their portrait in the bottom-left corner
+	# over the action panel (both added with it, below).
+	_gold_strip = HeroStrip.new()
+	_gold_strip.parts = ["gold"]
+	_gold_strip.position = Vector2(4, 4)
+	add_child(_gold_strip)
+	_cantrip_strip = HeroStrip.new()
+	_cantrip_strip.parts = ["cantrips"]
+	_cantrip_strip.position = Vector2(CANTRIPS_RIGHT, 14)
+	_cantrip_strip.grow_horizontal = GROW_DIRECTION_BEGIN  # its right edge stays put
+	add_child(_cantrip_strip)
 	_hud = VBoxContainer.new()
 	_hud.position = Vector2(496, 2)
 	_hud.size = Vector2(92, 26)
@@ -153,6 +162,10 @@ func _ready() -> void:
 	menu.size = Vector2(290, 88)
 	menu.add_theme_constant_override("separation", 3)
 	panel.add_child(menu)
+	_resource_strip = HeroStrip.new()
+	_resource_strip.parts = ["resources"]
+	_resource_strip.big = true
+	menu.add_child(_resource_strip)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # never spill into the log
 	_menu_title.custom_minimum_size = Vector2(290, 0)
@@ -317,9 +330,17 @@ func _refresh_turn_bar() -> void:
 		c.queue_free()
 	var last_round := -1
 	var shown := 0
+	# The bar is centered, so it may reach as far left as it reaches right: keep it clear of the
+	# cantrip icons (3 px apart, 10 px each) left of the room circles.
+	var n_cantrips: int = Rules.find(state, _shown_hero).get("cantrips", []).size()
+	var max_w := 2.0 * (CANTRIPS_RIGHT - maxf(0.0, n_cantrips * 13.0 - 3.0) - 6.0 - 320.0)
+	var w := 0.0
 	for t in Rules.turn_order(state, 2):
-		if shown >= 12:  # keeps the bar clear of the hero strip and the Bag at the larger size
+		var now: bool = t.uid == state.get("active", -1) and t.round == state.round
+		var need := (29.0 if now else 24.0) + (17.0 if t.round != last_round else 0.0) + (1.0 if w > 0.0 else 0.0)
+		if shown >= 12 or w + need > max_w:
 			break
+		w += need
 		if t.round != last_round:
 			var sep := Art.label("R%d" % t.round, 9, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
 			sep.custom_minimum_size = Vector2(16, 25)
@@ -328,7 +349,7 @@ func _refresh_turn_bar() -> void:
 			last_round = t.round
 		var c := Rules.find(state, t.uid)
 		var slot := TurnSlot.new()
-		slot.setup(c, c.uid == state.get("active", -1) and t.round == state.round,
+		slot.setup(c, now,
 			Art.hero_sprite(c.kind, c.get("gear", {})) if c.team == "party" else Art.sprite(c.kind))
 		slot.tooltip_text = "%s - SPD %d%s" % [c.name, round(Rules.stat(c, "spd")),
 			"  (slowed)" if c.status.has("slow") else ("  (hasted)" if c.status.has("haste") else "")]
@@ -608,9 +629,16 @@ func _shake(amount: float) -> void:
 
 # ================================================================ action menu
 
+## The line over the menu ("Click a target", the defense prompt...); hidden while empty, so the
+## HP / Mana / Stamina row sits right above the buttons.
+func _set_title(text: String) -> void:
+	_menu_title.text = text
+	_menu_title.visible = text != ""
+
+
 func _set_waiting(text: String) -> void:
 	_clear_menu()
-	_menu_title.text = text
+	_set_title(text)
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
 
 
@@ -668,7 +696,7 @@ func _focus_first() -> void:
 
 func _menu_header() -> void:
 	# No "Your turn": the menu showing up says so. The name is under the corner portrait.
-	_menu_title.text = ""
+	_set_title("")
 
 
 
@@ -729,7 +757,7 @@ func _show_list(kind: String) -> void:
 	_add_back_button(_show_root_menu)
 	_fit_menu()
 	if ids.is_empty():
-		_menu_title.text = {"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind]
+		_set_title({"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind])
 	_focus_first()
 
 
@@ -748,7 +776,7 @@ func _show_revive() -> void:
 func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 	# No buttons: click a highlighted monster or hero (the back arrow or Esc cancels).
 	_clear_menu()
-	_menu_title.text = "Click a target"
+	_set_title("Click a target")
 	for uid in uids:
 		_views[uid].targetable = true
 	_add_back_button(on_back)
@@ -870,7 +898,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var shape := "%d %s %s hit%s" % [hits, force, dtype, "" if hits == 1 else "s"]
 	if action.target == "all":
 		shape += ", hits everyone"
-	_menu_title.text = "!! %s: %s! React (1-%d)" % [action.name, shape, options.size()]
+	_set_title("!! %s: %s! React (1-%d)" % [action.name, shape, options.size()])
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
 	var per := int(round(Rules.expected_damage(attacker, target, Rules.action_stat(action), action.get("power", 1.0), 1.0)))
 	var incoming := "Incoming: ~%d %s%s." % [per, dtype, " x%d hits" % hits if hits > 1 else ""]
@@ -1182,7 +1210,8 @@ func _update_hud() -> void:
 			shown = mine[0]
 			_shown_hero = shown.uid
 	if not shown.is_empty():
-		_hero_strip.show_hero(shown.uid, shown)
+		for strip in [_gold_strip, _cantrip_strip, _resource_strip]:
+			strip.show_hero(shown.uid, shown)
 		_portrait.show_hero(shown.uid)
 
 

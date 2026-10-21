@@ -1,19 +1,24 @@
-extends VBoxContainer
-## The controlled hero's stats along the top of the screen: HP bar, Mana, stamina, gold and an icon
-## per cantrip (hover for its tooltip). Used on the door screen, in events and in combat. Out of
-## combat it reads Run (Mana and stamina are full there); in combat combat_ui passes the hero's
-## combatant so HP, Mana, stamina and used cantrips are live.
+extends HBoxContainer
+## The controlled hero's stats: HP, Mana, stamina and gold as icons with numbers, and an icon per
+## cantrip (hover for its tooltip). Out of combat (door screen, events) it is one row along the top
+## with the cantrips at its right end. Combat splits it up (see `parts`): gold top-left, cantrips
+## top-right, and HP / Mana / Stamina large in the action panel. Out of combat it reads Run (Mana
+## and stamina are full there); in combat combat_ui passes the hero's combatant so HP, Mana,
+## stamina and used cantrips are live.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
-var two_rows := false  # stack the stats under the HP bar (for the narrow corner in combat)
+## What this strip shows: any of "resources" (HP, Mana, Stamina), "gold", "cantrips".
+var parts: Array = ["resources", "gold", "cantrips"]
+var big := false        # larger text and icons (the combat panel)
+var width := 608.0      # with resources and cantrips, the cantrips sit at the right end of this
 var hero_id := -1
 var _combatant := {}
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 1)
+	add_theme_constant_override("separation", 10 if big else 5)
 	Run.changed.connect(refresh)
 	refresh()
 
@@ -33,33 +38,27 @@ func refresh() -> void:
 		return
 	var s := Run.stats(h)
 	var c := _combatant
-	var hp: int = c.get("hp", h.hp)
-	var max_hp: int = c.get("max_hp", s.hp)
-	# No name here: the hero's name sits under the corner portrait. The cantrip icons share the
-	# HP bar's row; with two rows (combat), Mana, Stamina and Gold go underneath.
-	var row := _row()
+	# No HP bar and no name: the ratio is enough, and the name sits under the corner portrait.
+	if parts.has("resources"):
+		add_child(_stat("i_hp", "%d/%d" % [c.get("hp", h.hp), c.get("max_hp", s.hp)], Color("ff9a9a"), "hp"))
+		add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
+		add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
+	if parts.has("gold"):
+		add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
+	if parts.has("cantrips"):
+		if parts.size() > 1:
+			custom_minimum_size.x = width
+			var gap := Control.new()  # pushes the cantrips to the right end
+			gap.size_flags_horizontal = SIZE_EXPAND_FILL
+			gap.mouse_filter = MOUSE_FILTER_IGNORE
+			add_child(gap)
+		_add_cantrips(h, s)
+
+
+func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
 	add_child(row)
-	var hp_bar := Art.bar(Art.HP_COLOR, 5)
-	hp_bar.max_value = max_hp
-	hp_bar.value = hp
-	hp_bar.custom_minimum_size = Vector2(56 if two_rows else 80, 5)
-	hp_bar.size_flags_vertical = SIZE_SHRINK_CENTER
-	hp_bar.tooltip_text = Data.STAT_DESCS.hp
-	row.add_child(hp_bar)
-	row.add_child(Art.icon_label("i_hp", "%d/%d" % [hp, max_hp], 7, Color("ff9a9a")))
-	var stats_row := row
-	if two_rows:
-		_add_cantrips(row, h, s)
-		stats_row = _row()
-		add_child(stats_row)
-	stats_row.add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
-	stats_row.add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
-	stats_row.add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
-	if not two_rows:
-		_add_cantrips(row, h, s)
-
-
-func _add_cantrips(row: HBoxContainer, h: Dictionary, s: Dictionary) -> void:
 	var used: Array = _combatant.get("cantrips_used", [])
 	for id in h.cantrips:
 		var icon := TextureRect.new()
@@ -67,6 +66,7 @@ func _add_cantrips(row: HBoxContainer, h: Dictionary, s: Dictionary) -> void:
 		icon.custom_minimum_size = Vector2(10, 10)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = SIZE_SHRINK_CENTER
 		icon.mouse_filter = MOUSE_FILTER_STOP
 		if used.has(id):
 			icon.modulate = Color(1, 1, 1, 0.35)  # already used this fight
@@ -77,15 +77,14 @@ func _add_cantrips(row: HBoxContainer, h: Dictionary, s: Dictionary) -> void:
 		row.add_child(icon)
 
 
-func _row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
-	return row
-
-
 func _stat(icon_id: String, text: String, color: Color, desc_key: String) -> Control:
-	var l := Art.icon_label(icon_id, text, 7, color)
-	if desc_key != "":
-		l.tooltip_text = Data.STAT_DESCS[desc_key]
-		l.mouse_filter = MOUSE_FILTER_STOP
+	var l := Art.icon_label(icon_id, text, 10 if big else 7, color)
+	if big:
+		var icon: TextureRect = l.get_child(0)
+		icon.custom_minimum_size = Vector2(12, 12)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		l.add_theme_constant_override("separation", 3)
+	l.tooltip_text = Data.STAT_DESCS[desc_key]
+	l.mouse_filter = MOUSE_FILTER_STOP
 	return l
