@@ -7,8 +7,10 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 
 - **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: 2 from the class and
   2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
-- **Stats**: POW and the weapon make up **ATK** (weapon damage + a share of POW set by the weapon's speed:
-  light 60%, medium 85%, heavy 120%). Spells use **MATK** x the spell's power. **DEF** widens
+- **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
+  POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
+  **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Meditate, Revive and
+  trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** widens
   the timing windows of the defense minigames and raises how much Block / Shield Wall / Ward
   negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
@@ -19,21 +21,26 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
 - **Turn order** by speed. On your turn choose **Skills** (cost Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE), **Meditate** (restore Mana) or **Revive**
-  (a fallen ally gets up with 1 HP, once per ally per combat). Every ability's description
-  shows its real numbers for that hero (damage on Good/Perfect, heal %, status
-  strength and duration, what QTE result an effect needs).
+  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). Every ability's tooltip
+  shows its real numbers for that hero. Targets are picked by clicking the monster or hero.
+- **Combat screen**: your stats along the top (HP bar and cantrips, then Mana, Stamina, gold),
+  your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
+  ringed = current, skull = boss). Hover a unit to see the numbers inside its HP / Mana / Stamina
+  bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
+  Stamina, HP and statuses.
 - **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
   is still spent). Every QTE runs at `Data.QTE_PACE` (2.25x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
-  multi-hit, hit everyone, debuff, buff, defend, summon) with the damage. Hover it for the
-  exact ability, its targets, damage after resistance, effects, rhythm and passives.
+  multi-hit, area attack, debuff, buff, defend, summon) with its damage after your resistance.
+  Hover it for a compact card: name, type, target, damage type and one line of what it does.
   Slimes slow heroes who hit them with physical attacks (and rarely bud off more slimes);
   bats favour fast multi-hit attacks and keep re-applying Evade (which only stops one hit, so
   multi-hit attacks beat it); the Goblin Brute makes a heavy attack AND gains Rage every turn.
 - **Battlefield**: everyone stands on the floor in two staggered rows (front row nearer the
   camera); flying monsters (Cave Bats) hover above it with a shadow below and swoop down to bite.
-- **Animations**: idle bobbing, a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
+- **Animations**: monster idles (slimes squish, bats flap, goblins dance, the Mire King waggles
+  its tongue), a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
 - **Rhythm defenses**: each hit of an attack is a note that slides to a strike line; heavy
@@ -187,3 +194,4 @@ godot --path . -- --single --autostart --event=shop --screenshot=C:/temp/shop.pn
 - `--seed=<n>` makes the door rolls repeatable.
 - `--bag` opens the Bag on the door/event screen; `--auto_delay=<s>` holds autoplayed
   defense QTEs and loot screens on screen (both for screenshots).
+- `--bar_numbers` keeps the numbers inside battlefield bars visible (normally hover only).
