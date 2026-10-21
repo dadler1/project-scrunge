@@ -4,7 +4,9 @@ extends Panel
 ## losing HP shakes it, healing glows, gaining gold or items (loot, shopping) makes it hop.
 ## In combat, combat_ui calls play() as the fight's events play out.
 
-const SIZE := Vector2(34, 34)
+const SIZE := Vector2(48, 48)
+const CORNER := Vector2(4, 308)  # the same bottom-left spot on every screen
+const FACE_ROWS := 7  # hero sprites are 16x16; the face is above the hands
 
 var track_run := true
 var hero_id := -1
@@ -13,6 +15,7 @@ var _last := {}  # hp / gold / items of the shown hero, to spot changes
 
 
 func _ready() -> void:
+	position = CORNER
 	size = SIZE
 	custom_minimum_size = SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -64,8 +67,34 @@ func _refresh() -> void:
 	visible = not h.is_empty()
 	if h.is_empty() or _sprite == null:
 		return
-	_sprite.texture = Art.hero_sprite(h["class"], h.equipment)
+	_sprite.texture = _face(Art.hero_sprite(h["class"], h.equipment))
 	tooltip_text = h.name
+
+
+## Just the hero's head: a square around the skin pixels of the face (the top rows only, so the
+## hands don't count), with room for hair or helmet.
+static func _face(tex: Texture2D) -> Texture2D:
+	var img := tex.get_image()
+	if img == null:
+		return tex
+	var skin: Array = [Art.PALETTE.s, Art.PALETTE.S]
+	var box := Rect2i()
+	for y in mini(img.get_height(), FACE_ROWS):
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5 and skin.any(func(k): return c.is_equal_approx(k)):
+				box = Rect2i(x, y, 1, 1) if box.size == Vector2i.ZERO else box.expand(Vector2i(x, y)).expand(Vector2i(x + 1, y + 1))
+	if box.size == Vector2i.ZERO:
+		return tex
+	box = box.grow_individual(1, 2, 1, 0)
+	var side := maxi(box.size.x, box.size.y)
+	var center := box.get_center()
+	var region := Rect2i(center - Vector2i(side, side) / 2, Vector2i(side, side))
+	region.position = region.position.clamp(Vector2i.ZERO, img.get_size() - region.size)  # stay on the sprite
+	var atlas := AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = Rect2(region)
+	return atlas
 
 
 func _snapshot(h: Dictionary) -> Dictionary:

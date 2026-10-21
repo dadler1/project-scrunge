@@ -68,7 +68,6 @@ func _build() -> void:
 	top.add_child(strip)
 	strip.show_hero(shown)
 	var portrait := HeroPortrait.new()
-	portrait.position = Vector2(8, 322)
 	add_child(portrait)
 	portrait.show_hero(shown)
 
@@ -105,7 +104,7 @@ func _build() -> void:
 	bag.pressed.connect(_open_inventory)
 	bottom.add_child(bag)
 	_votes_label = Art.label("", 8, Color("b0a8e0"))
-	_votes_label.position = Vector2(50, 330)
+	_votes_label.position = Vector2(60, 330)
 	_votes_label.size = Vector2(500, 20)
 	add_child(_votes_label)
 	_refresh()

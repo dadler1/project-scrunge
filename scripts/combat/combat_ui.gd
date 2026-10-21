@@ -23,6 +23,7 @@ const QTE_SCRIPTS := {
 	"direction": preload("res://scripts/qte/direction_qte.gd"),
 }
 const PANEL_Y := 262.0
+const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
@@ -96,15 +97,12 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
-	# The controlled hero's stats top-left (floor and room top-right), their portrait bottom-left.
+	# The controlled hero's stats top-left (floor and room top-right); their portrait goes in the
+	# bottom-left corner, over the action panel (added after it, below).
 	_hero_strip = HeroStrip.new()
 	_hero_strip.two_rows = true
 	_hero_strip.position = Vector2(4, 2)
 	add_child(_hero_strip)
-	_portrait = HeroPortrait.new()
-	_portrait.track_run = false  # combat events drive it
-	_portrait.position = Vector2(4, 224)
-	add_child(_portrait)
 	_hud = HBoxContainer.new()
 	_hud.position = Vector2(470, 5)
 	_hud.size = Vector2(118, 12)
@@ -141,15 +139,16 @@ func _ready() -> void:
 	panel.position = Vector2(0, PANEL_Y)
 	panel.size = Vector2(640, 360 - PANEL_Y)
 	add_child(panel)
+	# The menu starts right of the corner portrait.
 	var menu := VBoxContainer.new()
-	menu.position = Vector2(8, 5)
-	menu.size = Vector2(340, 88)
+	menu.position = Vector2(MENU_X, 5)
+	menu.size = Vector2(290, 88)
 	menu.add_theme_constant_override("separation", 3)
 	panel.add_child(menu)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	menu.add_child(_menu_title)
 	_menu_timer = Art.bar(Color("f1c40f"), 4)
-	_menu_timer.custom_minimum_size = Vector2(330, 4)
+	_menu_timer.custom_minimum_size = Vector2(290, 4)
 	_menu_timer.visible = false
 	menu.add_child(_menu_timer)
 	_menu_grid = GridContainer.new()
@@ -181,6 +180,9 @@ func _ready() -> void:
 	panel.add_child(_desc_box)
 	_desc_box.add_child(_menu_desc)
 	_set_desc("")
+	_portrait = HeroPortrait.new()
+	_portrait.track_run = false  # combat events drive it
+	add_child(_portrait)
 
 	_overlay_layer = Control.new()
 	_overlay_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -625,7 +627,7 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.custom_minimum_size = Vector2(110, 18)
+	b.custom_minimum_size = Vector2(94, 18)
 	b.clip_text = true
 	b.add_theme_font_size_override("font_size", 9)
 	if icon_tex:
@@ -899,7 +901,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var affordable := Rules.can_defend(target, key)
 		rows.append(["Cost", cost + ("" if affordable else "  [color=#ff8a80](not enough)[/color]")])
 		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, d.desc, "i_" + key, null, _rows(rows))
-		b.custom_minimum_size = Vector2(82, 18)
+		b.custom_minimum_size = Vector2(70, 18)
 		buttons.append(b)
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
 	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
@@ -937,7 +939,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var q: Control = RhythmQTE.new()
 		q.configure(choice, intent.beats, force, Rules.stat(target, "def"))
 		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - %s vs %s!" % [target.name, Data.DEFENSES[choice].name, action.name])
-		q.position = Vector2(4.0, PANEL_Y + 1.0)
+		q.position = Vector2(MENU_X - 4.0, PANEL_Y + 1.0)
 		# The attacker swings on every beat and the hero reacts to every judged note.
 		q.beat.connect(func(_i):
 			if is_instance_valid(foe_v):
@@ -1121,7 +1123,7 @@ func _run_qte(kind: String, spd: float, caption: String, hero_uid: int) -> int:
 	var q: Control = QTE_SCRIPTS.get(kind, QTE_SCRIPTS.timing).new()
 	q.setup(spd * Run.qte_speed(hero_uid), caption)
 	# Sits over the left side of the bottom panel, where the action menu was.
-	q.position = Vector2(4.0, PANEL_Y + 1.0)
+	q.position = Vector2(MENU_X - 4.0, PANEL_Y + 1.0)
 	_overlay_layer.add_child(q)
 	var quality: int = await q.finished
 	q.queue_free()
