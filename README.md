@@ -63,12 +63,17 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   wins, a tie goes to the host's pick). 7 rooms, then the boss.
 - **Rooms**:
   - **Shop**: each hero spends their own gold on gear, items, cantrips or a curse cleansing.
-  - **Trap**: every hero plays the trap's QTE, or disarms it safely with enough of the right
-    stat (e.g. SPD 8 for the spike pit).
+  - **Trap**: every hero either reacts (the trap's QTE decides the damage) or tries to disarm
+    it: the same QTE, easier with more of the trap's stat (DEX for spike pit and blade, ATK for
+    the cave-in, MATK for hex runes) and with DEX. Good/Perfect disarms it and keeps the loot;
+    a Miss takes the full Miss damage.
   - **Curse**: one hero takes a lasting curse (pick one of two for a gift, or try to resist).
-  - **Boon**: each hero picks one of three lasting blessings; some need a stat (Might: ATK 7).
+  - **Boon**: each hero picks one of three lasting blessings. Some come with a stat check
+    (Might: ATK): a QTE that's easier with more of that stat. A Miss fizzles and brings a random
+    mishap (smitten, a falling rock, a curse, robbed...).
   - **Riddle**: every player answers a multiple-choice riddle or logic puzzle. Parts of some
-    are written in old runes and stay garbled unless one of your heroes has enough MAG.
+    are written in old runes: each player rolls with their best MATK hero and reads none, some
+    or all of the words.
   - **Rest Site**: heal or cleanse a curse.
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
@@ -77,8 +82,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
   only at a merchant, for half the price). Skills and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
-- **Stats in events**: MATK stands for intellect, SPD for dexterity and POW for strength when
-  an event checks them.
+- **Stats in events**: nothing is ever locked behind a stat. Checks use DEX (dexterity), ATK
+  (strength) and MATK (intellect); every point above a check's number makes its QTE 6% slower,
+  every point below 6% faster.
 
 - **Sound**: retro sound effects synthesized at startup (no audio files) for attacks, spells,
   hits, dodges/blocks/parries, misses, deaths and QTE results.

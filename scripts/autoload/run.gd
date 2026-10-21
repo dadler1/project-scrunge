@@ -221,6 +221,15 @@ func meets(h: Dictionary, req: Dictionary) -> bool:
 	return req.is_empty() or stats(h).get(req.stat, 0) >= req.min
 
 
+## QTE speed multiplier for an event stat check (trap disarm, boon): normal at req.min, each
+## point above is Data.STAT_CHECK_STEP slower (easier), each point below faster (harder).
+func check_qte_speed(h: Dictionary, req: Dictionary) -> float:
+	if req.is_empty():
+		return 1.0
+	var diff: int = stats(h).get(req.stat, 0) - req.min
+	return clampf(1.0 - Data.STAT_CHECK_STEP * diff, 0.4, 2.0)
+
+
 ## QTE speed multiplier from boons/curses (higher = harder).
 func qte_speed(hero_id: int) -> float:
 	var mult := 1.0

@@ -3,7 +3,8 @@ extends "res://scripts/events/event_base.gd"
 ## When all have answered, the host reveals the answer. Right: each of that player's heroes
 ## gets gold and a random item. Wrong: each of their heroes takes a little damage.
 ## The answer stays on the host until the reveal. Parts of some questions are written in old
-## runes ([[...]] in Data) and stay garbled unless one of your heroes has the MAG to read them.
+## runes ([[...]] in Data). Each player rolls once to read them, helped by their best hero's
+## MATK: a low roll reads nothing, a middling one some of the words, a great one all of it.
 
 var _answer := -1  # host only
 
@@ -15,8 +16,27 @@ func host_build() -> Dictionary:
 	var options: Array = order.map(func(i): return p.options[i])
 	_answer = order.find(p.answer)
 	var intro: Dictionary = Data.PUZZLE_INTROS[p.kind]
-	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "question": p.q, "req": p.get("req", {}),
-		"options": options, "answers": {}, "correct": -1, "results": []}
+	var req: Dictionary = p.get("req", {})
+	var reading := {}
+	if not req.is_empty():
+		for peer in Net.connected_peers():
+			reading[peer] = _roll_reading(peer, req)
+	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "question": p.q, "req": req,
+		"reading": reading, "options": options, "answers": {}, "correct": -1, "results": []}
+
+
+## Host: one player's attempt at the runes, with their best hero for the stat.
+## level 0 = nothing, 1 = some words, 2 = all of it.
+func _roll_reading(peer: int, req: Dictionary) -> Dictionary:
+	var best := {}
+	for h in heroes_of(peer):
+		if best.is_empty() or Run.stats(h)[req.stat] > Run.stats(best)[req.stat]:
+			best = h
+	if best.is_empty():
+		return {"level": 0, "seed": 0, "reader": ""}
+	var roll: float = randf() + Data.RUNE_ROLL_STEP * (Run.stats(best)[req.stat] - req.min)
+	var level: int = 2 if roll >= Data.RUNE_FULL else (1 if roll >= Data.RUNE_PARTIAL else 0)
+	return {"level": level, "seed": randi(), "reader": best.name, "stat": Run.stats(best)[req.stat]}
 
 
 func host_choice(sender: int, p: Dictionary) -> bool:
@@ -59,10 +79,36 @@ func can_continue(_peer: int) -> bool:
 	return state.get("correct", -1) >= 0
 
 
-## Rune text is readable if any of this player's heroes meets the requirement.
-func _can_read() -> bool:
-	var req: Dictionary = state.get("req", {})
-	return req.is_empty() or my_heroes().any(func(h): return Run.meets(h, req))
+## How much of the runes this player read: 0 nothing, 1 some words, 2 all.
+func _my_reading() -> Dictionary:
+	if state.get("req", {}).is_empty():
+		return {"level": 2}
+	return state.get("reading", {}).get(Net.my_id(), {"level": 0, "seed": 0, "reader": ""})
+
+
+## Rune text as this player sees it: some words readable on a partial reading (at least one
+## readable and one garbled when there are several words).
+func _read_runes(inner: String, reading: Dictionary, part: int) -> String:
+	match int(reading.get("level", 0)):
+		2:
+			return inner
+		0:
+			return "<%s>" % _garble(inner)
+	var words := inner.split(" ")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(reading.get("seed", 0)) + part
+	var shown: Array = []
+	for w in words:
+		shown.append(rng.randf() < 0.5)
+	if words.size() > 1:
+		if not shown.has(true):
+			shown[rng.randi() % words.size()] = true
+		if not shown.has(false):
+			shown[rng.randi() % words.size()] = false
+	var out: Array = []
+	for i in words.size():
+		out.append(words[i] if shown[i] else "<%s>" % _garble(words[i]))
+	return " ".join(out)
 
 
 func _garble(text: String) -> String:
@@ -82,12 +128,13 @@ func _garble(text: String) -> String:
 
 func _question_text() -> String:
 	var q: String = state.question
-	var readable := _can_read()
+	var reading := _my_reading()
 	var re := RegEx.create_from_string("\\[\\[(.*?)\\]\\]")
 	var out := q
+	var part := 0
 	for m in re.search_all(q):
-		var inner := m.get_string(1)
-		out = out.replace(m.get_string(), inner if readable else "<%s>" % _garble(inner))
+		out = out.replace(m.get_string(), _read_runes(m.get_string(1), reading, part))
+		part += 1
 	return out
 
 
@@ -95,12 +142,16 @@ func render() -> void:
 	add_text(_question_text(), 10, Color("7fd8e8"))
 	var req: Dictionary = state.get("req", {})
 	if not req.is_empty():
-		var readers: Array = my_heroes().filter(func(h): return Run.meets(h, req))
-		if readers.is_empty():
-			add_text("Part of this is written in old runes. You need %s (%s) to read it - you'll have to guess." % [
-				Data.req_text(req), Data.STAT_HINTS.get(req.stat, "")], 8, Color("ff8a80"))
-		else:
-			add_text("%s reads the old runes (%s %d)." % [readers[0].name, Data.STAT_NAMES[req.stat], Run.stats(readers[0])[req.stat]], 8, Color("7ee081"))
+		var r := _my_reading()
+		var who: String = r.get("reader", "")
+		var stat := "%s %d" % [Data.STAT_NAMES[req.stat], r.get("stat", 0)]
+		match int(r.level):
+			2:
+				add_text("Part of this is written in old runes. %s reads all of it (%s)." % [who, stat], 8, Color("7ee081"))
+			1:
+				add_text("Part of this is written in old runes. %s makes out some of the words (%s)." % [who, stat], 8, Color("f1c40f"))
+			_:
+				add_text("Part of this is written in old runes. %s can't make out a single word (%s) - you'll have to guess." % [who, stat], 8, Color("ff8a80"))
 	var me := Net.my_id()
 	var mine: int = state.answers.get(me, -1)
 	var grid := GridContainer.new()

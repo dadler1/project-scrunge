@@ -470,7 +470,7 @@ const ROOM_SCENES := {
 # ---------------------------------------------------------------- lasting modifiers
 # stats: flat bonus. stat_mult: multiplier. qte_speed: QTE speed multiplier (higher = harder).
 # start_mana: fraction of Mana at the start of each fight. post_combat_heal: fraction of max HP.
-# req: stat a hero needs to receive this boon.
+# req: a stat check (QTE, see STAT_CHECK_STEP) a hero must pass to receive this boon.
 const CURSES := {
 	"frail": {"name": "Frail", "desc": "Max HP -15%.", "stat_mult": {"hp": 0.85}},
 	"sluggish": {"name": "Sluggish", "desc": "SPD -2.", "stats": {"spd": -2}},
@@ -556,9 +556,35 @@ const BOON_EVENTS := [
 ]
 const BOON_CHOICES := 3
 
+# Stat checks in events never lock an option. A check's "min" is where its QTE runs at normal
+# speed; every point of the stat above it makes the QTE STAT_CHECK_STEP slower (easier), every
+# point below makes it faster (see Run.check_qte_speed).
+const STAT_CHECK_STEP := 0.06
+# The QTE a boon's stat check uses.
+const STAT_CHECK_QTE := {"atk": "mash", "dex": "direction", "spd": "direction", "matk": "sequence",
+	"pres": "mash", "mres": "sequence", "def": "timing"}
+# What happens when a hero fails the QTE for a boon with a requirement: the blessing fizzles and one
+# of these strikes instead. hurt: fraction of max HP (never below 1). gold: gold lost. curse: a
+# random curse. steal: a random consumable from the bag. %s = the hero's name.
+const BOON_MISHAPS := [
+	{"text": "The blessing curdles. A bolt of light smites %s!", "hurt": 0.15},
+	{"text": "A loose rock drops from above and bonks %s on the head!", "hurt": 0.10},
+	{"text": "The magic sours into a curse on %s!", "curse": true},
+	{"text": "Giggling sprites empty %s's purse and flee!", "gold": 15},
+	{"text": "A magpie swoops down and makes off with something from %s's bag!", "steal": true},
+	{"text": "The glade erupts in stinging spores. %s staggers out coughing!", "hurt": 0.08, "gold": 5},
+]
+
+# Old runes in riddles: each player rolls to read them, with their best MATK hero. Roll =
+# randf() + RUNE_ROLL_STEP x (MATK - the riddle's min). Below RUNE_PARTIAL: nothing readable;
+# below RUNE_FULL: some words readable; otherwise all of it.
+const RUNE_ROLL_STEP := 0.1
+const RUNE_PARTIAL := 0.35
+const RUNE_FULL := 0.75
+
 # Multiple-choice riddles and logic puzzles. answer = index into options (shuffled when shown).
-# Text inside [[...]] is written in old runes: unreadable unless one of the answering player's
-# heroes has the req stat (MATK).
+# Text inside [[...]] is written in old runes: each player rolls to read them with their best
+# hero's req stat (MATK) against req.min (see RUNE_ROLL_STEP): none, some or all of the words.
 const PUZZLES := [
 	{"kind": "riddle", "q": "The more you take, the more you leave behind. What am I?",
 		"options": ["Footsteps", "Gold", "Time", "Memories"], "answer": 0},
