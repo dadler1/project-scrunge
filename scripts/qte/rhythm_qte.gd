@@ -143,7 +143,8 @@ func _finish(quality: int) -> void:
 		_result_text = ["HIT!", "DODGED", "DODGED!"][quality]
 	elif _first_only:
 		var gain: Array = Data.DEFENSES.get(defense, {}).get("stamina_gain", [0, 0, 0])
-		_result_text = ["WINDED", "+%d STAMINA" % gain[1], "+%d STAMINA!" % gain[2]][quality]
+		_result_text = ["WINDED", "+%d" % gain[1], "+%d!" % gain[2]][quality]
+		_result_icon = Art.sprite("i_stamina") if quality > 0 else null
 	else:
 		var landed := results.filter(func(r): return r > 0).size()
 		_result_text = "%d/%d %s" % [landed, results.size(), "PERFECT!" if results.all(func(r): return r == 2) else "on beat"]

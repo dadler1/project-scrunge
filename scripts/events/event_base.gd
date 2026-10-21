@@ -223,6 +223,14 @@ func add_text(text: String, size := 9, color := Color("eeeaff")) -> Label:
 func make_button(text: String, cb: Callable, disabled := false, min_size := Vector2(0, 18)) -> Button:
 	var b := Button.new()
 	b.text = text
+	if text.contains("{"):
+		# {sp} / {sta}: show the text as rich text over the button so the baubles can sit inline.
+		b.text = ""
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		center.mouse_filter = MOUSE_FILTER_IGNORE
+		b.add_child(center)
+		center.add_child(Art.rich_label("[center]%s[/center]" % text, 8))
 	b.disabled = disabled
 	b.custom_minimum_size = min_size
 	b.add_theme_font_size_override("font_size", 8)

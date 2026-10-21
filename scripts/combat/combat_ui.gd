@@ -487,10 +487,10 @@ func _play_event(e: Dictionary) -> void:
 		"sp":
 			if e.uid == _shown_hero and e.amount > 0:
 				_portrait.play("sp")
-			_float(v, ("+%d SP" if e.amount >= 0 else "%d SP") % e.amount, Color("7fb2ff"))
+			_float(v, ("+%d {sp}" if e.amount >= 0 else "%d {sp}") % e.amount, Color("7fb2ff"))
 		"stamina":
 			if e.amount != 0:
-				_float(v, ("+%d STA" if e.amount > 0 else "%d STA") % e.amount, Color("c8e86b"))
+				_float(v, ("+%d {sta}" if e.amount > 0 else "%d {sta}") % e.amount, Color("c8e86b"))
 		"shield":
 			_float(v, "(%d)" % e.amount, Color("7fd8e8"))
 			if v:
@@ -632,7 +632,7 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 		b.icon = icon_tex
 	elif icon_id != "":
 		b.icon = Art.sprite(icon_id)
-	b.tooltip_text = desc
+	b.tooltip_text = Art.words(desc)
 	b.pressed.connect(cb)
 	b.mouse_entered.connect(func(): _set_desc(box if box != "" else desc))
 	b.focus_entered.connect(func(): _set_desc(box if box != "" else desc))
@@ -651,7 +651,7 @@ func _add_back_button(cb: Callable) -> Button:
 
 ## Show text in the hover box under the menu (hidden when empty).
 func _set_desc(text: String) -> void:
-	_menu_desc.text = text
+	_menu_desc.text = Art.rich(text)
 	_desc_box.visible = text != ""
 	_desc_box.reset_size.call_deferred()  # shrink back to the new text
 
@@ -673,21 +673,22 @@ func _focus_first() -> void:
 
 func _menu_header() -> void:
 	var c := _acting
-	_menu_title.text = "%s (%s)   HP %d/%d   SP %d/%d   STA %d/%d" % [c.name, Data.CLASSES[c.kind].name, c.hp, c.max_hp,
-		c.sp, c.max_sp, c.get("stamina", 0), c.get("max_stamina", 0)]
+	# HP, SP and stamina are in the strip at the top.
+	_menu_title.text = "%s (%s)" % [c.name, Data.CLASSES[c.kind].name]
+
 
 
 func _show_root_menu() -> void:
 	_clear_menu()
 	_menu_header()
 	var c := _acting
-	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks. Most cost SP.", "i_skill")
+	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks. Most cost {sp}.", "i_skill")
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false,
 		"Free, once per fight.", "i_cantrip")
 	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item")
 	var med: float = c.max_sp * Data.MEDITATE_SP[1]
-	_add_button("Meditate", _do_meditate, false, "Restore %d SP (Perfect %d). Timing bar." % [
+	_add_button("Meditate", _do_meditate, false, "Restore %d {sp} (Perfect %d). Timing bar." % [
 		round(med), round(c.max_sp * Data.MEDITATE_SP[2])], "i_meditate")
 	var downed := Rules.valid_targets(state, c, "downed_ally")
 	_add_button("Revive", _show_revive, downed.is_empty(),
@@ -709,13 +710,21 @@ func _show_list(kind: String) -> void:
 		var label: String = a.name
 		if kind == "item" and ids.count(id) > 1:
 			label += " x%d" % ids.count(id)
-		if a.cost > 0:
-			label += " %dSP" % a.cost
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			label += " (used)"
 		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id),
 			_rows(Rules.ability_rows(id, c)))
 		RichTip.attach(b, Rules.ability_tooltip(id, c))
+		if a.cost > 0:
+			var badge := Art.icon_label("i_sp", str(a.cost), 8, Color("a8ccff"))
+			badge.mouse_filter = MOUSE_FILTER_IGNORE
+			badge.alignment = BoxContainer.ALIGNMENT_END
+			badge.anchor_left = 1.0
+			badge.anchor_right = 1.0
+			badge.anchor_bottom = 1.0
+			badge.offset_left = -30
+			badge.offset_right = -4
+			b.add_child(badge)
 	_add_back_button(_show_root_menu)
 	if ids.is_empty():
 		_set_desc({"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind])
@@ -886,7 +895,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		if d.has("block"):
 			var def_stat := Rules.stat(target, "def")
 			rows.append(["Blocks", "%s (Perfect %s)" % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype))]])
-		var cost: String = "%d stamina" % d.stamina_cost if d.has("stamina_cost") else ("%d SP" % d.sp_cost if d.has("sp_cost") else "free")
+		var cost: String = "%d {sta}" % d.stamina_cost if d.has("stamina_cost") else ("%d {sp}" % d.sp_cost if d.has("sp_cost") else "free")
 		var affordable := Rules.can_defend(target, key)
 		rows.append(["Cost", cost + ("" if affordable else "  [color=#ff8a80](not enough)[/color]")])
 		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, d.desc, "i_" + key, null, _rows(rows))
@@ -1161,14 +1170,15 @@ func _log_line(bbcode: String) -> void:
 		print("[combat] ", bbcode)
 
 
+## Floating text over a unit; {sp} / {sta} show as baubles.
 func _float(v: Control, text: String, color: Color) -> void:
 	if v == null:
 		return
-	var l := Art.label(text, 12, color)
+	var l := Art.rich_label("[center]%s[/center]" % text, 12, color)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 3)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.size = Vector2(UNIT_W, 16)
+	l.fit_content = false
+	l.size = Vector2(UNIT_W, 18)
 	l.position = v.position + Vector2(0, 8 + randf_range(-4, 4))
 	l.z_index = 2
 	_units_layer.add_child(l)
@@ -1408,7 +1418,6 @@ class UnitView extends Control:
 		if _sp_bar:
 			_sp_bar.max_value = c.max_sp
 			_sp_bar.value = c.sp
-			txt += "  SP %d" % c.sp
 		_hp_label.text = txt if c.alive else "DOWN"
 		for ch in _status_row.get_children():
 			ch.queue_free()

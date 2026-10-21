@@ -60,7 +60,7 @@ func render() -> void:
 		if state.picks.has(h.id):
 			var b: String = state.picks[h.id]
 			var txt := "Blessed with %s: %s" % [Data.BOONS[b].name, Data.BOONS[b].desc] if b != "" else "Has every blessing already."
-			row.add_child(Art.label(txt, 9, Color("fff07a")))
+			row.add_child(Art.rich_label(txt, 9, Color("fff07a")))
 		elif h.owner == Net.my_id():
 			var offer: Array = state.offers.get(h.id, [])
 			for b in offer:

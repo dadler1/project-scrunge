@@ -19,6 +19,7 @@ var done := false
 var elapsed := 0.0
 var _result_text := ""
 var _result_color := Color.WHITE
+var _result_icon: Texture2D = null  # drawn after the result text (e.g. the stamina bauble)
 
 
 func setup(qte_speed: float, qte_caption: String) -> Control:
@@ -84,6 +85,9 @@ func _draw() -> void:
 	if done:
 		draw_rect(Rect2(AREA.position - Vector2(4, 4), AREA.size + Vector2(8, 8)), Color(0, 0, 0, 0.6))
 		draw_string(font, Vector2(0, AREA.get_center().y + 7), _result_text, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 20, _result_color)
+		if _result_icon:
+			var w := font.get_string_size(_result_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+			draw_texture_rect(_result_icon, Rect2(Vector2((SIZE.x + w) / 2.0 + 4, AREA.get_center().y - 8), Vector2(16, 16)), false)
 
 
 # ----- helpers for subclasses

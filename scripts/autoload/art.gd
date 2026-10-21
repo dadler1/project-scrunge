@@ -167,7 +167,7 @@ const SPRITES := {
 	"s_slow": ["cccccc..", ".cwwc...", "..cc....", "..cc....", ".c..c...", "cwwwwc..", "cccccc..", "........"],
 	# ---- 8x8 UI icons
 	"i_hp": ["........", ".rr.rr..", "rwrrrrr.", "rrrrrrr.", ".rrrrr..", "..rrr...", "...r....", "........"],
-	"i_sp": ["...b....", "...b....", "..bub...", "..bub...", ".bbubb..", ".bbbbb..", "..bbb...", "........"],
+	"i_sp": ["..kkkk..", ".kubbbk.", "kuwbbbBk", "kubbbbBk", "kbbbbbBk", "kbbbbBBk", ".kBBBBk.", "..kkkk.."],  # blue bauble
 	"i_gold": ["..kkkk..", ".kyyyyk.", "kyywyyOk", "kywyyyOk", "kyyyyyOk", "kyyyyOOk", ".kOOOOk.", "..kkkk.."],
 	"i_atk": ["......gw", ".....gwg", "....gwg.", "...gwg..", "y.gwg...", ".yyg....", ".ny.....", "n.y....."],
 	"i_mag": ["...p....", "...p....", "..ppp...", "ppppppp.", ".ppppp..", "..ppp...", ".pp.pp..", ".p...p.."],
@@ -178,7 +178,7 @@ const SPRITES := {
 	"i_item": ["...nn...", "..kggk..", "..kggk..", ".krrrrk.", "krwrrrrk", "krrrrrRk", ".kRRRRk.", "..kkkk.."],
 	"i_meditate": ["........", "...u....", "..uuu...", "u.uuu.u.", "uu.u.uu.", ".uuuuu..", "..bbb...", "........"],
 	"i_revive": ["...yy...", "..y..y..", "..y..y..", "...yy...", "yyyyyyyy", "...yy...", "...yy...", "...yy..."],
-	"i_stamina": ["....l...", "...ll...", "..llL...", ".llLl...", "lllLlll.", "...lLl..", "...ll...", "...l...."],
+	"i_stamina": ["..kkkk..", ".kleeek.", "klweeeEk", "kleeeeEk", "keeeeeEk", "keeeeEEk", ".kEEEEk.", "..kkkk.."],  # green bauble
 	"i_rest": ["....www.", ".....w..", "....www.", ".ww.....", "..w.....", ".ww.....", "eeeeeee.", "EEEEEEE."],
 	"i_dodge": ["........", "...c....", "..cc....", ".ccccccc", "..cc....", "...c....", "........", "........"],
 	"i_parry": ["g......g", ".g....g.", "..g..g..", "...gg...", "...gg...", "..y..y..", ".y....y.", "y......y"],
@@ -731,9 +731,51 @@ func node_color(type: String) -> Color:
 ## Small helpers for building UI in code.
 func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = words(text)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
+	return l
+
+
+# SP and stamina are shown as baubles, never as "SP" / "STA": text says {sp} / {sta}, which
+# rich() turns into the bauble icons and words() into "Skill Points" / "Stamina" (tooltips).
+const STAT_TOKENS := {"{sp}": ["i_sp", "Skill Points"], "{sta}": ["i_stamina", "Stamina"]}
+
+
+## Text with {sp} / {sta} as BBCode with the baubles inline (for RichTextLabels).
+func rich(text: String) -> String:
+	for t in STAT_TOKENS:
+		if text.contains(t):
+			text = text.replace(t, "[img=8x8]%s[/img]" % _inline_path(STAT_TOKENS[t][0]))
+	return text
+
+
+## The same text with the tokens spelled out (tooltips and plain labels).
+func words(text: String) -> String:
+	for t in STAT_TOKENS:
+		text = text.replace(t, STAT_TOKENS[t][1])
+	return text
+
+
+## A path BBCode [img] can load a sprite from (generated sprites are registered under one).
+func _inline_path(id: String) -> String:
+	var tex := sprite(id)
+	if tex.resource_path == "":
+		tex.take_over_path("res://__inline/%s.tres" % id)
+	return tex.resource_path
+
+
+## A one-line label that shows {sp} / {sta} as baubles.
+func rich_label(text: String, size := 10, color := Color("eeeaff")) -> RichTextLabel:
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.fit_content = true
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.scroll_active = false
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("normal_font_size", size)
+	l.add_theme_color_override("default_color", color)
+	l.text = rich(text)
 	return l
 
 

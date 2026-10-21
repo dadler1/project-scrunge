@@ -155,7 +155,9 @@ func _build_left(h: Dictionary) -> void:
 			var diff: int = s[k] - base[k] if base.has(k) else 0
 			var tip: String = Data.STAT_DESCS[k] + ("
 You: " + formula if k == "atk" else "")
-			rows.add_child(_stat_row(Art.sprite(icons[k]), Data.STAT_NAMES[k], s[k], diff, tip, n % 2 == 1))
+			# SP and stamina are just their baubles (the tooltip names them).
+			var stat_name: String = "" if k in ["sp", "stamina"] else Data.STAT_NAMES[k]
+			rows.add_child(_stat_row(Art.sprite(icons[k]), stat_name, s[k], diff, tip, n % 2 == 1))
 			n += 1
 	_left.add_child(table)
 
@@ -352,12 +354,12 @@ func _build_right(h: Dictionary) -> void:
 		_right.add_child(flow)
 		for id in h.boons:
 			var l := Art.icon_label("i_boon", Data.BOONS[id].name, 8, Color("fff07a"))
-			l.tooltip_text = Data.BOONS[id].desc
+			l.tooltip_text = Art.words(Data.BOONS[id].desc)
 			l.mouse_filter = MOUSE_FILTER_STOP
 			flow.add_child(l)
 		for id in h.curses:
 			var l := Art.icon_label("i_curse", Data.CURSES[id].name, 8, Color("c88ae8"))
-			l.tooltip_text = "Curse: " + Data.CURSES[id].desc
+			l.tooltip_text = "Curse: " + Art.words(Data.CURSES[id].desc)
 			l.mouse_filter = MOUSE_FILTER_STOP
 			flow.add_child(l)
 
@@ -384,8 +386,7 @@ func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
 	var n := Art.label(a.name, 8, Color("eeeaff"))
 	n.mouse_filter = MOUSE_FILTER_IGNORE
 	col.add_child(n)
-	var t := Art.label(tag + ("  %dSP" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
-	t.mouse_filter = MOUSE_FILTER_IGNORE
+	var t := Art.rich_label(tag + ("  %d {sp}" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
 	col.add_child(t)
 	row.add_child(col)
 	return row

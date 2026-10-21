@@ -22,12 +22,13 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 #   defense gets some back mid-fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
-const STAT_NAMES := {"hp": "HP", "sp": "SP", "stamina": "STA", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
+# SP and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
+const STAT_NAMES := {"hp": "HP", "sp": "Skill Points", "stamina": "Stamina", "atk": "ATK", "pow": "POW", "matk": "MATK", "def": "DEF",
 	"pres": "PRES", "mres": "MRES", "spd": "SPD"}
 const STAT_ORDER := ["hp", "sp", "stamina", "atk", "pow", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
-	"sp": "Skill points. Skills cost SP; Meditate restores it.",
+	"sp": "Skill Points. Skills cost them; Meditate restores them.",
 	"stamina": "Stamina. Block costs 1, Dodge and Combat Roll cost 3. Full at the start of every fight; the Rest defense gets 2-3 back.",
 	"atk": "Attack = weapon damage + POW x weapon speed factor. Physical skills deal ATK x their power.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
@@ -302,29 +303,29 @@ const STATUSES := {
 const DEFENSES := {
 	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "stamina_cost": 3,
 		"short": "Press the arrow on the first note to dodge that hit.",
-		"desc": "3 stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
+		"desc": "3 Stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
 	"block": {"name": "Block", "window": [0.14, 0.06], "stamina_cost": 1,
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
 		"short": "Press SPACE on every note.",
-		"desc": "1 stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
+		"desc": "1 Stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
 	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "sp_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
 		"short": "Press SPACE on every note. Best vs physical.",
-		"desc": "Warrior, 5 SP. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
+		"desc": "Warrior, 5 Skill Points. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
 	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "sp_cost": 5,
 		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
 		"short": "Press SPACE on every note. Best vs magic.",
-		"desc": "Mage, 5 SP. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
+		"desc": "Mage, 5 Skill Points. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
 	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "sp_on_perfect": 5,
 		"short": "Tight SPACE on every note: Perfect negates, Good halves.",
-		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 SP."},
+		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. All Perfect: +5 Skill Points."},
 	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "stamina_cost": 3,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
 		"short": "Arrow on the first note: dodge it and Slow the attacker.",
-		"desc": "Hunter, 3 stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
+		"desc": "Hunter, 3 Stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
 	"rest": {"name": "Rest", "window": [0.14, 0.06], "first_only": true, "stamina_gain": [0, 2, 3],
-		"short": "Take the hit; SPACE on the first note for +2-3 stamina.",
-		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 stamina, Perfect: +3."},
+		"short": "Take the hit; SPACE on the first note for +2-3 {sta}.",
+		"desc": "Take the attack in full and catch your breath: press SPACE on the FIRST note. Good: +2 Stamina, Perfect: +3."},
 	# Not assigned to any class right now.
 	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.0, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
 		"short": "Take 75% of each hit; timed notes strike back.",
@@ -468,7 +469,7 @@ const CURSES := {
 	"withered": {"name": "Withered", "desc": "POW and MATK -20%.", "stat_mult": {"pow": 0.8, "matk": 0.8}},
 	"brittle": {"name": "Brittle", "desc": "PRES and MRES -2.", "stats": {"pres": -2, "mres": -2}},
 	"clumsy": {"name": "Clumsy", "desc": "DEF -3: tighter defense timing.", "stats": {"def": -3}},
-	"drained": {"name": "Drained", "desc": "Start every fight with half SP.", "start_sp": 0.5},
+	"drained": {"name": "Drained", "desc": "Start every fight with half your {sp}.", "start_sp": 0.5},
 	"jinxed": {"name": "Jinxed", "desc": "Your QTEs run 25% faster.", "qte_speed": 1.25},
 }
 const BOONS := {
@@ -479,7 +480,7 @@ const BOONS := {
 	"stone_skin": {"name": "Stone Skin", "desc": "PRES +3.", "stats": {"pres": 3}, "req": {"stat": "pres", "min": 3}},
 	"spirit_shell": {"name": "Spirit Shell", "desc": "MRES +3.", "stats": {"mres": 3}, "req": {"stat": "mres", "min": 3}},
 	"keen_reflexes": {"name": "Keen Reflexes", "desc": "DEF +3: wider defense timing.", "stats": {"def": 3}},
-	"deep_well": {"name": "Deep Well", "desc": "SP +10.", "stats": {"sp": 10}},
+	"deep_well": {"name": "Deep Well", "desc": "+10 max {sp}.", "stats": {"sp": 10}},
 	"lucky_star": {"name": "Lucky Star", "desc": "Your QTEs run 20% slower.", "qte_speed": 0.8},
 	"regeneration": {"name": "Regeneration", "desc": "Heal 12% max HP after every fight.", "post_combat_heal": 0.12},
 }

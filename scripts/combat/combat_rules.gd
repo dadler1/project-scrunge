@@ -619,11 +619,11 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		else:
 			lines.append("Heals %s for %s of max HP%s (Perfect %s)." % [who, pct(a.heal), hp_txt, pct(a.heal * 1.5)])
 	if a.has("sp_restore"):
-		lines.append("Restores %s of max SP%s." % [pct(a.sp_restore), " (Perfect %s)" % pct(a.sp_restore * 1.5) if qte else ""])
+		lines.append("Restores %s of max Skill Points%s." % [pct(a.sp_restore), " (Perfect %s)" % pct(a.sp_restore * 1.5) if qte else ""])
 	if a.has("lifesteal"):
 		lines.append("Heals you for %s of the damage dealt." % pct(a.lifesteal))
 	if a.has("sp_gain"):
-		lines.append("Restores %d SP to you." % a.sp_gain)
+		lines.append("Restores %d Skill Points to you." % a.sp_gain)
 	for eff in a.get("effects", []):
 		if qte or eff.get("min_quality", 0) < 2:  # without a QTE, Perfect-only effects never happen
 			lines.append(_effect_line(eff, user, who, qte))
@@ -631,7 +631,7 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		lines.append(_effect_line(eff, user, "yourself", qte))
 	var meta: Array = []
 	if a.cost > 0:
-		meta.append("Costs %d SP." % a.cost)
+		meta.append("Costs %d Skill Points." % a.cost)
 	match a.kind:
 		"cantrip": meta.append("Once per combat.")
 		"item": meta.append("Single use.")
@@ -680,7 +680,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 		"cantrip":
 			lines.append("~Free, once per combat")
 	if a.kind == "skill":
-		lines.append("SP: %d" % a.cost)
+		lines.append("Skill Points: %d" % a.cost)
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
@@ -693,7 +693,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 	if a.kind == "item":
 		lines.append("")
 		lines.append("Value: %d gold" % Data.price(id))
-	return "\n".join(lines)
+	return Art.words("\n".join(lines))
 
 
 ## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
@@ -723,11 +723,11 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 			hp_txt = " (~%d HP)" % round(user.max_hp * share)
 		parts.append("heals %s for %s of max HP%s" % [who, pct(share), hp_txt])
 	if a.has("sp_restore"):
-		parts.append("restores %s of max SP" % pct(a.sp_restore * mult))
+		parts.append("restores %s of max {sp}" % pct(a.sp_restore * mult))
 	if a.has("lifesteal"):
 		parts.append("you heal %s of the damage dealt" % pct(a.lifesteal))
 	if a.has("sp_gain"):
-		parts.append("+%d SP for you" % a.sp_gain)
+		parts.append("+%d {sp} for you" % a.sp_gain)
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])
@@ -755,7 +755,7 @@ static func ability_rows(id: String, user: Dictionary) -> Array:
 		rows.append(["Hit", outcome_text(id, user, 1, true)])
 		rows.append(["Perfect", outcome_text(id, user, 2, true)])
 		if a.cost > 0:
-			rows.append(["Cost", "%d SP" % a.cost])
+			rows.append(["Cost", "%d {sp}" % a.cost])
 		rows.append(["QTE", {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash",
 			"direction": "reaction arrow"}.get(a.qte, a.qte) + (" (harder)" if a.get("qte_speed", 1.0) > 1.0 else "")])
 	else:
@@ -790,7 +790,7 @@ static func gear_tooltip(id: String) -> String:
 		lines.append("#Skills")
 		for s in wt.skills:
 			var sk := Data.ability(s)
-			lines.append("%s: %s" % [sk.name, "%d SP" % sk.cost if sk.cost > 0 else "free"])
+			lines.append("%s: %s" % [sk.name, "%d Skill Points" % sk.cost if sk.cost > 0 else "free"])
 	lines.append("")
 	lines.append("Value: %d gold" % Data.price(id))
 	return "\n".join(lines)
