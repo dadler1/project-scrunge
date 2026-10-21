@@ -118,14 +118,14 @@ func _ready() -> void:
 	# Turn order: everyone's upcoming turns by SPD, split by round, centered along the top.
 	_turn_bar = HBoxContainer.new()
 	_turn_bar.position = Vector2(0, 1)
-	_turn_bar.size = Vector2(640, 25)
+	_turn_bar.size = Vector2(640, 30)
 	_turn_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_turn_bar.mouse_filter = MOUSE_FILTER_IGNORE  # spans the screen: don't block the hero strip's tooltips
 	_turn_bar.add_theme_constant_override("separation", 1)
 	add_child(_turn_bar)
 	_banner = Art.label("", 10, Color("f1c40f"))
 	# Alerts sit on the wall, above both sides.
-	_banner.position = Vector2(170, 28)
+	_banner.position = Vector2(170, 32)
 	_banner.size = Vector2(300, 36)
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -328,11 +328,11 @@ func _refresh_turn_bar() -> void:
 	var last_round := -1
 	var shown := 0
 	for t in Rules.turn_order(state, 2):
-		if shown >= 14:
+		if shown >= 12:  # keeps the bar clear of the hero strip and the Bag at the larger size
 			break
 		if t.round != last_round:
-			var sep := Art.label("R%d" % t.round, 8, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
-			sep.custom_minimum_size = Vector2(14, 22)
+			var sep := Art.label("R%d" % t.round, 9, Color("f1c40f") if t.round == state.round else Color("8a80c0"))
+			sep.custom_minimum_size = Vector2(16, 25)
 			sep.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_turn_bar.add_child(sep)
 			last_round = t.round
@@ -356,15 +356,17 @@ class TurnSlot extends Control:
 		_tex = tex
 		_now = now
 		_enemy = c.team == "enemy"
-		custom_minimum_size = Vector2(25, 25) if now else Vector2(21, 22)
+		custom_minimum_size = Vector2(29, 29) if now else Vector2(24, 25)
 		mouse_filter = MOUSE_FILTER_STOP
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color("120f22"))
-		draw_texture_rect(_tex, r.grow(-1), false)
+		draw_texture_rect(_tex, r.grow(-2), false)
 		var col := Color("f1c40f") if _now else (Color("c0392b") if _enemy else Color("3d7cf0"))
-		draw_rect(r, col, false, 2.0 if _now else 1.0)
+		# Borders are drawn inside the slot so neighbours never overlap.
+		var w := 3.0 if _now else 2.0
+		draw_rect(r.grow(-w / 2.0), col, false, w)
 
 
 func on_turn(uid: int) -> void:
