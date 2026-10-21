@@ -11,6 +11,10 @@ const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const SLOT_SIZE := Vector2(30, 30)
 
+## The Bag spells stats out in full (elsewhere they keep their short forms).
+const FULL_STAT_NAMES := {"mana": "Mana", "stamina": "Stamina", "dex": "Dexterity", "atk": "Attack",
+	"matk": "Magic Attack", "def": "Defense", "pres": "Physical Resistance", "mres": "Magic Resistance", "spd": "Speed"}
+
 var _hero_id := -1
 var _selected := {}  # {"kind": "bag"|"equip", "index": int, "slot": String}
 var _tabs: HBoxContainer
@@ -157,8 +161,7 @@ func _build_left(h: Dictionary) -> void:
 			var diff: int = s[k] - base[k] if base.has(k) else 0
 			var tip: String = Data.STAT_DESCS[k] + ("
 You: " + formula if k == "atk" else "")
-			# Mana and stamina are just their baubles (the tooltip names them).
-			var stat_name: String = "" if k in ["mana", "stamina"] else Data.STAT_NAMES[k]
+			var stat_name: String = FULL_STAT_NAMES[k]
 			rows.add_child(_stat_row(Art.sprite(icons[k]), stat_name, s[k], diff, tip, n % 2 == 1))
 			n += 1
 	_left.add_child(table)
