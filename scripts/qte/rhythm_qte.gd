@@ -113,6 +113,7 @@ func _tick(_delta: float) -> void:
 
 func _judge(q: int) -> void:
 	results.append(q)
+	Sfx.play(["qte_miss", "qte_good", "qte_perfect"][q])  # instant feedback on every note
 	_marks.append({"q": q, "t": elapsed})
 	judged.emit(_judged, q)
 	_judged += 1

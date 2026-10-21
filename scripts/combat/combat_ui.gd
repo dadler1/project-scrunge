@@ -45,6 +45,13 @@ const FX_COLORS := {
 	"sp": Color("7fb2ff"), "summon": Color("b267d6"),
 }
 const PROJECTILE_FX := ["arrow", "magic", "fire", "frost", "poison"]
+# Sounds (Sfx) for an action's effect when it starts (spells, buffs...) and for each strike.
+const CAST_SOUNDS := {"magic": "magic", "fire": "fire", "frost": "frost", "heal": "heal", "sp": "heal", "buff": "buff",
+	"shield": "buff", "debuff": "debuff", "poison": "poison", "smoke": "dodge", "summon": "summon"}
+const STRIKE_SOUNDS := {"slash": "slash", "smash": "smash", "arrow": "arrow", "magic": "magic", "fire": "fire",
+	"frost": "frost", "poison": "poison"}
+const GUARD_SOUNDS := {"DODGE": "dodge", "ROLL": "dodge", "EVADE": "dodge", "BLOCK": "block", "WALL": "block",
+	"WARD": "block", "PARRY": "parry"}
 
 var combat: Node
 var state := {}
@@ -472,6 +479,7 @@ func _play_event(e: Dictionary) -> void:
 		"damage":
 			if e.uid == _shown_hero:
 				_portrait.play("hit")
+			Sfx.play("hit_heavy" if e.amount >= 12 else "hit")
 			if v:
 				v.shown_hp -= e.amount
 				v.hit_flash()
@@ -499,10 +507,12 @@ func _play_event(e: Dictionary) -> void:
 				_fx.ring(v.center(), Color("7fd8e8"))
 		"miss":
 			# A missed QTE: the hero fumbles and nothing happens.
+			Sfx.play("miss")
 			if v:
 				v.windup()
 			_float(v, "MISS", Color("a0a0b0"))
 		"guard":
+			Sfx.play(GUARD_SOUNDS.get(e.text, "block"))
 			_float(v, e.text, Color.WHITE)
 			if v:
 				_fx.ring(v.center(), Color.WHITE)
@@ -512,6 +522,7 @@ func _play_event(e: Dictionary) -> void:
 				v.revive_anim()
 				_fx.rise(v.center(), Color("f1c40f"), 12)
 		"down":
+			Sfx.play("death")
 			if v:
 				v.die()
 		"status":
@@ -537,6 +548,8 @@ func _play_act(e: Dictionary) -> void:
 	var targets: Array = e.get("targets", []).map(func(uid): return _views.get(uid)).filter(func(t): return t != null)
 	if actor == null:
 		return
+	if fx in ["magic", "fire", "frost"] or e.get("hits", 0) == 0:
+		Sfx.play(CAST_SOUNDS.get(fx, ""), 0.85 if e.get("hits", 0) > 0 else 1.0)  # spells: a lower charge-up
 	if e.get("hits", 0) > 0:
 		actor.windup()
 		if Rules.find(state, e.uid).get("team", "") == "party" and fx in ["magic", "fire", "frost"]:
@@ -573,6 +586,7 @@ func _play_strike(e: Dictionary) -> void:
 		return
 	var melee: bool = fx in ["slash", "smash"]
 	var heavy: bool = e.get("heavy", false)
+	Sfx.play(STRIKE_SOUNDS.get(fx, "slash"), 0.75 if heavy else 1.0)
 	await actor.lunge(actor.face_dir() * ((34.0 if heavy else 24.0) if melee else 8.0), heavy)
 	if fx in PROJECTILE_FX:
 		for t in targets:

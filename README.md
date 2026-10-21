@@ -80,7 +80,10 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Stats in events**: MATK stands for intellect, SPD for dexterity and POW for strength when
   an event checks them.
 
-Not built yet: floors 2–4 (new monsters, items, events and bosses per floor), real art and sound.
+- **Sound**: retro sound effects synthesized at startup (no audio files) for attacks, spells,
+  hits, dodges/blocks/parries, misses, deaths and QTE results.
+
+Not built yet: floors 2–4 (new monsters, items, events and bosses per floor), real art, music.
 
 ## Playing
 
@@ -110,6 +113,7 @@ automatically.
 | `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, skills, items, cantrips, boons, curses, floor step, doors), host-authoritative |
 | `scripts/autoload/progress.gd` | Lifetime counters and cantrip unlocks, saved on the host |
 | `scripts/autoload/art.gd` | Placeholder sprites, backdrop, UI theme |
+| `scripts/autoload/sfx.gd` | Sound effects, synthesized from tone/noise layers: `Sfx.play("slash")` |
 | `scripts/combat/combat.gd` | Host turn loop + RPCs |
 | `scripts/combat/combat_rules.gd` | Damage, statuses, intents, per-hit defenses, loot, generated descriptions |
 | `scripts/combat/combat_ui.gd` | Battlefield, animations and effects, menus, intent icons, defense prompt, loot |

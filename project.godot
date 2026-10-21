@@ -23,6 +23,7 @@ Art="*res://scripts/autoload/art.gd"
 Net="*res://scripts/autoload/net.gd"
 Run="*res://scripts/autoload/run.gd"
 Progress="*res://scripts/autoload/progress.gd"
+Sfx="*res://scripts/autoload/sfx.gd"
 
 [debug]
 

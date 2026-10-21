@@ -69,6 +69,7 @@ func _finish(quality: int) -> void:
 		return
 	done = true
 	_result_text = ["MISS", "GOOD", "PERFECT!"][quality]
+	Sfx.play(["qte_miss", "qte_good", "qte_perfect"][quality])
 	_result_color = [Color("ff6b6b"), Color("7ee081"), COL_PERFECT][quality]
 	queue_redraw()
 	await get_tree().create_timer(0.55).timeout
