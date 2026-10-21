@@ -1571,6 +1571,79 @@ func _inline_path(id: String) -> String:
 	return tex.resource_path
 
 
+## Width a button needs to show its caption (and a side icon, and any badge on its right whose
+## width the caller stored in the "badge_w" meta) at this font size, so nothing gets cut.
+func button_need(b: Button, font_size: int) -> float:
+	if b.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		return b.custom_minimum_size.x  # wraps instead of growing
+	var font := b.get_theme_font("font")
+	var w := 0.0
+	for line in b.text.split("\n"):  # multi-line captions: the longest line
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	if b.icon and b.vertical_icon_alignment == VERTICAL_ALIGNMENT_CENTER and b.text != "":
+		var iw := float(b.icon.get_width())
+		var mx := b.get_theme_constant("icon_max_width")
+		if mx > 0:
+			iw = minf(iw, mx)
+		w += iw + b.get_theme_constant("h_separation")
+	var sb := b.get_theme_stylebox("normal")
+	if sb:
+		w += sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)
+	return ceilf(w + float(b.get_meta("badge_w", 0.0))) + 2.0
+
+
+## Guardrail for a group of buttons that should look alike (a menu, a row of choices): they all get
+## the same font size and width, and no caption is ever cut. They widen to fit the longest caption
+## (up to max_width, if given); only if that isn't enough does the font shrink, never below
+## min_font. exact: every button takes exactly max_width (e.g. a grid column).
+func fit_buttons(buttons: Array, max_width := 0.0, exact := false, min_font := 6) -> void:
+	buttons = buttons.filter(func(b): return is_instance_valid(b) and b is Button and b.text != "")
+	if buttons.is_empty():
+		return
+	var font_size: int = buttons[0].get_theme_font_size("font_size")
+	for b in buttons:
+		font_size = mini(font_size, b.get_theme_font_size("font_size"))
+	var limit := max_width if max_width > 0.0 else INF
+	var width := 0.0
+	for b in buttons:
+		width = maxf(width, b.custom_minimum_size.x)
+	var need := 0.0
+	while true:
+		need = 0.0
+		for b in buttons:
+			need = maxf(need, button_need(b, font_size))
+		if need <= limit or font_size <= min_font:
+			break
+		font_size -= 1
+	width = limit if exact else minf(maxf(width, need), limit)
+	for b in buttons:
+		b.clip_text = false
+		b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		b.add_theme_font_size_override("font_size", font_size)
+		b.custom_minimum_size.x = width
+
+
+## Applies fit_buttons to every row or grid under `root` that holds two or more buttons, keeping
+## each row within `width` (the space the rows have, e.g. an event room's body).
+func fit_button_groups(root: Node, width := 600.0) -> void:
+	if not is_instance_valid(root):
+		return
+	for c in root.get_children():
+		if c is HBoxContainer or c is GridContainer:
+			var group: Array = c.get_children().filter(func(x): return x is Button and x.visible)
+			if group.size() >= 2:
+				# What's left for the buttons after the row's other parts (e.g. a hero's name).
+				var others := 0.0
+				for x in c.get_children():
+					if not group.has(x) and x is Control and x.visible:
+						others += x.get_combined_minimum_size().x
+				var sep := float(c.get_theme_constant("h_separation" if c is GridContainer else "separation"))
+				var per_row: int = group.size() if c is HBoxContainer else mini(group.size(), c.columns)
+				var limit := (width - others - sep * (c.get_child_count() - 1 if c is HBoxContainer else per_row - 1)) / per_row
+				fit_buttons(group, limit)
+		fit_button_groups(c, width)
+
+
 ## A one-line label that shows {mana} / {sta} as baubles.
 func rich_label(text: String, size := 10, color := Color("eeeaff")) -> RichTextLabel:
 	var l := RichTextLabel.new()

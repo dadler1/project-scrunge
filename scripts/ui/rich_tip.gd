@@ -28,8 +28,7 @@ static func tile(tex: Texture2D, caption: String, tip: String, min_size := Vecto
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	b.custom_minimum_size = min_size
+	b.custom_minimum_size = min_size  # never trimmed: groups of tiles are sized with Art.fit_buttons
 	b.add_theme_font_size_override("font_size", 7)
 	b.add_theme_constant_override("icon_max_width", 24)
 	if tip != "":

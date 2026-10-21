@@ -25,6 +25,7 @@ const QTE_SCRIPTS := {
 }
 const PANEL_Y := 262.0
 const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
+const MENU_W := 290.0  # width of the action menu (left of the combat log)
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
@@ -631,8 +632,7 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.custom_minimum_size = Vector2(94, 18)
-	b.clip_text = true
+	b.custom_minimum_size = Vector2(94, 18)  # _fit_menu() sizes the menu's buttons so captions are never cut
 	b.add_theme_font_size_override("font_size", 9)
 	if icon_tex:
 		b.icon = icon_tex
@@ -642,6 +642,14 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 	b.pressed.connect(cb)
 	_menu_grid.add_child(b)
 	return b
+
+
+## Guardrail: every captioned button in the menu grid gets the same width (its grid column) and
+## the same font, shrunk only if a caption wouldn't fit otherwise (see Art.fit_buttons).
+func _fit_menu() -> void:
+	var cols: int = _menu_grid.columns
+	var col_w := (MENU_W - 3.0 * (cols - 1)) / cols
+	Art.fit_buttons(_menu_grid.get_children().filter(func(b): return not b.is_queued_for_deletion()), col_w, true)
 
 
 ## An icon-only back arrow (Esc does the same).
@@ -685,6 +693,7 @@ func _show_root_menu() -> void:
 		var downed := Rules.valid_targets(state, c, "downed_ally")
 		_add_button("Revive", _show_revive, downed.is_empty(),
 			"Bring a fallen ally back at 1 HP (once each per fight). Button mash.", "i_revive")
+	_fit_menu()
 	_focus_first()
 
 
@@ -720,7 +729,9 @@ func _show_list(kind: String) -> void:
 			badge.offset_left = -30
 			badge.offset_right = -4
 			b.add_child(badge)
+			b.set_meta("badge_w", 28.0)
 	_add_back_button(_show_root_menu)
+	_fit_menu()
 	if ids.is_empty():
 		_menu_title.text = {"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind]
 	_focus_first()
@@ -901,7 +912,9 @@ func _defend(intent: Dictionary, uid: int) -> void:
 			badge.offset_left = -24
 			badge.offset_right = -3
 			b.add_child(badge)
+			b.set_meta("badge_w", 22.0)
 		buttons.append(b)
+	_fit_menu()
 	# Only co-op has a time limit (so one player can't stall the others); single player waits.
 	var timed := Net.is_online()
 	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
@@ -1116,6 +1129,7 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 		s.button_pressed = true
 		s.add_theme_font_size_override("font_size", 8)
 		row.add_child(s)
+	Art.fit_buttons.call_deferred(row.get_children())  # one size for the whole row, nothing cut
 	return row
 
 

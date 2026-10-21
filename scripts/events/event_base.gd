@@ -107,6 +107,8 @@ func _build_frame() -> void:
 	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 4)
 	scroll.add_child(body)
+	# Guardrail: whenever a room re-renders, rows of buttons get one width and font (none cut).
+	body.child_entered_tree.connect(func(_n): _queue_fit())
 
 	var bottom := Panel.new()
 	bottom.position = Vector2(392, 321)
@@ -204,6 +206,20 @@ func run_qte(kind: String, spd: float, caption: String, hero_id: int, dex := fal
 	q.queue_free()
 	_qte_busy = false
 	return quality
+
+
+var _fit_queued := false
+
+
+func _queue_fit() -> void:
+	if not _fit_queued:
+		_fit_queued = true
+		_fit_body.call_deferred()
+
+
+func _fit_body() -> void:
+	_fit_queued = false
+	Art.fit_button_groups(body, 600.0)
 
 
 func clear_body() -> void:
