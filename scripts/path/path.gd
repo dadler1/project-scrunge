@@ -11,6 +11,7 @@ extends Control
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
+const RoomDots = preload("res://scripts/ui/room_dots.gd")
 
 const OPEN_DELAY := 0.9
 const PEER_COLORS := [Color("f1c40f"), Color("7fd8e8"), Color("ff7eb6"), Color("8fd14f")]
@@ -23,6 +24,8 @@ var _status: Label
 var _doors_row: HBoxContainer
 var _votes_label: Label
 var _progress: HBoxContainer
+var _dots: Control
+var _boss_label: Label
 var _cards: Array = []
 var _t := 0.0
 # Keyboard focus only lights a door once the player steers with the keys (the first door has
@@ -79,8 +82,13 @@ func _build() -> void:
 	add_child(title)
 	_progress = HBoxContainer.new()
 	_progress.position = Vector2(12, 56)
-	_progress.add_theme_constant_override("separation", 3)
+	_progress.add_theme_constant_override("separation", 8)
 	add_child(_progress)
+	_dots = RoomDots.new()
+	_dots.size_flags_vertical = SIZE_SHRINK_CENTER
+	_progress.add_child(_dots)
+	_boss_label = Art.label("", 8, Color("ff8a80"))
+	_progress.add_child(_boss_label)
 	_status = Art.label("", 9, Color("d0c8f0"))
 	_status.position = Vector2(12, 74)
 	_status.size = Vector2(616, 14)
@@ -143,22 +151,9 @@ func _peer_color(peer: int) -> Color:
 func _refresh() -> void:
 	if not is_inside_tree():
 		return
-	# Floor progress: one pip per room, then the boss.
-	for c in _progress.get_children():
-		c.queue_free()
-	for i in Data.FLOOR_STEPS + 1:
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(18, 8) if i < Data.FLOOR_STEPS else Vector2(26, 8)
-		if i < Run.floor_step:
-			pip.color = Color("f1c40f")
-		elif i == Run.floor_step:
-			pip.color = Color("f1c40f").lerp(Color.WHITE, 0.5) if i < Data.FLOOR_STEPS else Color("8fd14f")
-		else:
-			pip.color = Color("3a3560") if i < Data.FLOOR_STEPS else Color("4f8a2a")
-		pip.tooltip_text = "Boss" if i == Data.FLOOR_STEPS else "Room %d" % (i + 1)
-		_progress.add_child(pip)
-	_progress.add_child(Art.label("  Room %d of %d%s" % [mini(Run.floor_step + 1, Data.FLOOR_STEPS + 1), Data.FLOOR_STEPS + 1,
-		"  -  BOSS AHEAD" if Run.is_boss_next() else ""], 8, Color("b0a8e0")))
+	# Floor progress: a circle per room, then the boss (the next room to pick is ringed).
+	_dots.current = mini(Run.floor_step, Data.FLOOR_STEPS)
+	_boss_label.text = "BOSS AHEAD" if Run.is_boss_next() else ""
 
 	if _cards.size() != Run.doors.size() and _chosen < 0:
 		_build_cards()

@@ -14,6 +14,7 @@ const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
+const RoomDots = preload("res://scripts/ui/room_dots.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
 const QTE_SCRIPTS := {
@@ -60,7 +61,7 @@ var _field: Control
 var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
-var _hud: HBoxContainer
+var _hud: VBoxContainer  # top-right: "Floor 1" (+ ELITE / BOSS) over the room circles
 var _hero_strip: HeroStrip
 var _portrait: HeroPortrait
 var _shown_hero := -1  # uid of my hero the top strip and corner portrait follow
@@ -110,10 +111,10 @@ func _ready() -> void:
 	_hero_strip.two_rows = true
 	_hero_strip.position = Vector2(4, 2)
 	add_child(_hero_strip)
-	_hud = HBoxContainer.new()
-	_hud.position = Vector2(470, 5)
-	_hud.size = Vector2(118, 12)
-	_hud.alignment = BoxContainer.ALIGNMENT_END
+	_hud = VBoxContainer.new()
+	_hud.position = Vector2(496, 2)
+	_hud.size = Vector2(92, 26)
+	_hud.add_theme_constant_override("separation", 1)
 	add_child(_hud)
 	# Turn order: everyone's upcoming turns by SPD, split by round, centered along the top.
 	_turn_bar = HBoxContainer.new()
@@ -1176,7 +1177,13 @@ func _update_hud() -> void:
 	for c in _hud.get_children():
 		c.queue_free()
 	var kind: String = {"elite": "  ELITE", "boss": "  BOSS"}.get(Run.encounter_kind(), "")
-	_hud.add_child(Art.label("Floor %d  Room %d/%d%s" % [Run.floor_num, Run.floor_step, Data.FLOOR_STEPS + 1, kind], 7, Color("b0a8e0")))
+	var floor_l := Art.label("Floor %d%s" % [Run.floor_num, kind], 7, Color("b0a8e0"))
+	floor_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(floor_l)
+	var dots := RoomDots.new()
+	dots.size_flags_horizontal = SIZE_SHRINK_END
+	dots.current = Data.FLOOR_STEPS if Run.encounter_kind() == "boss" else maxi(0, Run.floor_step - 1)
+	_hud.add_child(dots)
 	if not state.has("combatants"):
 		return
 	# The strip follows my hero who is acting (or the last one who did).
