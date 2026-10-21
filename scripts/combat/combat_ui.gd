@@ -69,8 +69,7 @@ var _turn_bar: HBoxContainer
 var _log: RichTextLabel
 var _menu_title: Label
 var _menu_grid: GridContainer
-var _menu_desc: RichTextLabel  # the hover box under the menu buttons (short rows, see _rows)
-var _desc_box: PanelContainer
+
 var _menu_timer: ProgressBar
 var _overlay_layer: Control
 var _acting := {}
@@ -154,6 +153,9 @@ func _ready() -> void:
 	menu.add_theme_constant_override("separation", 3)
 	panel.add_child(menu)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
+	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # never spill into the log
+	_menu_title.custom_minimum_size = Vector2(290, 0)
+	_menu_title.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	menu.add_child(_menu_title)
 	_menu_timer = Art.bar(Color("f1c40f"), 4)
 	_menu_timer.custom_minimum_size = Vector2(290, 4)
@@ -164,13 +166,7 @@ func _ready() -> void:
 	_menu_grid.add_theme_constant_override("h_separation", 3)
 	_menu_grid.add_theme_constant_override("v_separation", 3)
 	menu.add_child(_menu_grid)
-	_menu_desc = RichTextLabel.new()
-	_menu_desc.bbcode_enabled = true
-	_menu_desc.fit_content = true
-	_menu_desc.scroll_active = false
-	_menu_desc.mouse_filter = MOUSE_FILTER_IGNORE
-	_menu_desc.add_theme_font_size_override("normal_font_size", 7)
-	_menu_desc.add_theme_color_override("default_color", Color("d0c8f0"))
+
 
 	_log = RichTextLabel.new()
 	_log.position = Vector2(354, 6)
@@ -181,13 +177,6 @@ func _ready() -> void:
 	_log.add_theme_color_override("default_color", Color("d0c8f0"))
 	panel.add_child(_log)
 	# What the hovered button does, as a few short rows; it covers the log while it shows.
-	_desc_box = PanelContainer.new()
-	_desc_box.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 4))
-	_desc_box.position = Vector2(352, 4)
-	_desc_box.custom_minimum_size = Vector2(284, 0)
-	panel.add_child(_desc_box)
-	_desc_box.add_child(_menu_desc)
-	_set_desc("")
 	_portrait = HeroPortrait.new()
 	_portrait.track_run = false  # combat events drive it
 	add_child(_portrait)
@@ -625,7 +614,6 @@ func _set_waiting(text: String) -> void:
 	_clear_menu()
 	_menu_title.text = text
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
-	_set_desc("")
 
 
 func _clear_menu() -> void:
@@ -633,14 +621,13 @@ func _clear_menu() -> void:
 		c.queue_free()
 	_menu_grid.columns = 3
 	_menu_timer.visible = false
-	_set_desc("")
 	for v in _views.values():
 		v.targetable = false
 		v.lit = false
 
 
-## desc: the tooltip and hover text; box: richer hover text for the box under the menu (see _rows).
-func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "", icon_tex: Texture2D = null, box := "") -> Button:
+## desc: the button's tooltip (all a player needs; there's no extra hover box).
+func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "", icon_tex: Texture2D = null) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
@@ -653,8 +640,6 @@ func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon
 		b.icon = Art.sprite(icon_id)
 	b.tooltip_text = Art.words(desc)
 	b.pressed.connect(cb)
-	b.mouse_entered.connect(func(): _set_desc(box if box != "" else desc))
-	b.focus_entered.connect(func(): _set_desc(box if box != "" else desc))
 	_menu_grid.add_child(b)
 	return b
 
@@ -667,20 +652,6 @@ func _add_back_button(cb: Callable) -> Button:
 	b.size_flags_horizontal = SIZE_SHRINK_BEGIN  # don't stretch to the grid column
 	return b
 
-
-## Show text in the hover box under the menu (hidden when empty).
-func _set_desc(text: String) -> void:
-	_menu_desc.text = Art.rich(text)
-	_desc_box.visible = text != ""
-	_desc_box.reset_size.call_deferred()  # shrink back to the new text
-
-
-## [label, text] rows as a small two-column table for the hover box.
-func _rows(rows: Array) -> String:
-	var out := "[table=2]"
-	for r in rows:
-		out += "[cell][color=#f1c40f]%s[/color]   [/cell][cell]%s[/cell]" % [r[0], r[1]]
-	return out + "[/table]"
 
 
 func _focus_first() -> void:
@@ -709,9 +680,11 @@ func _show_root_menu() -> void:
 	var med: float = c.max_mana * Data.MEDITATE_MANA[1]
 	_add_button("Meditate", _do_meditate, false, "Restore %d {mana} (Perfect %d). Timing bar." % [
 		round(med), round(c.max_mana * Data.MEDITATE_MANA[2])], "i_meditate")
-	var downed := Rules.valid_targets(state, c, "downed_ally")
-	_add_button("Revive", _show_revive, downed.is_empty(),
-		"Bring a fallen ally back at 1 HP (once each per fight). Button mash.", "i_revive")
+	# Revive only matters with allies (co-op): a lone hero never sees it.
+	if Rules.team(state, "party", false).size() > 1:
+		var downed := Rules.valid_targets(state, c, "downed_ally")
+		_add_button("Revive", _show_revive, downed.is_empty(),
+			"Bring a fallen ally back at 1 HP (once each per fight). Button mash.", "i_revive")
 	_focus_first()
 
 
@@ -731,8 +704,7 @@ func _show_list(kind: String) -> void:
 			label += " x%d" % ids.count(id)
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			label += " (used)"
-		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id),
-			_rows(Rules.ability_rows(id, c)))
+		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
 		RichTip.attach(b, Rules.ability_tooltip(id, c))
 		# Icon, name on the left, cost badge on the right.
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -750,7 +722,7 @@ func _show_list(kind: String) -> void:
 			b.add_child(badge)
 	_add_back_button(_show_root_menu)
 	if ids.is_empty():
-		_set_desc({"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind])
+		_menu_title.text = {"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind]
 	_focus_first()
 
 
@@ -767,19 +739,12 @@ func _show_revive() -> void:
 
 
 func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
+	# No buttons: click a highlighted monster or hero (the back arrow or Esc cancels).
 	_clear_menu()
-	_menu_header()
+	_menu_title.text = "Click a target"
 	for uid in uids:
-		var t := Rules.find(state, uid)
-		var v: UnitView = _views[uid]
-		var b := _add_button("%s %d/%d" % [t.name, t.hp, t.max_hp], on_pick.bind(uid), false, "Choose a target (or click one).")
-		b.mouse_entered.connect(func(): v.lit = true)
-		b.mouse_exited.connect(func(): v.lit = false)
-		b.focus_entered.connect(func(): v.lit = true)
-		b.focus_exited.connect(func(): v.lit = false)
-		v.targetable = true
+		_views[uid].targetable = true
 	_add_back_button(on_back)
-	_set_desc("Choose a target (or click one).")
 	_pending_target_pick = on_pick
 	_focus_first()
 
@@ -894,35 +859,48 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var options: Array = target.get("defenses", Data.BASE_DEFENSES)
 	# The reaction prompt lives in the bottom action panel so the battlefield stays visible.
 	_clear_menu()
-	_menu_grid.columns = 4
+	_menu_grid.columns = 2  # two wide columns so names and cost badges fit
 	var shape := "%d %s %s hit%s" % [hits, force, dtype, "" if hits == 1 else "s"]
 	if action.target == "all":
 		shape += ", hits everyone"
-	_menu_title.text = "!! %s: %s on %s (%s)! React (1-%d):" % [attacker.name, action.name, target.name, shape, options.size()]
+	_menu_title.text = "!! %s: %s! React (1-%d)" % [action.name, shape, options.size()]
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
 	var per := int(round(Rules.expected_damage(attacker, target, Rules.action_stat(action), action.get("power", 1.0), 1.0)))
-	var attack_rows: Array = [["Incoming", "~%d %s%s" % [per, dtype, " x%d hits" % hits if hits > 1 else ""]]]
+	var incoming := "Incoming: ~%d %s%s." % [per, dtype, " x%d hits" % hits if hits > 1 else ""]
 	if hits > 1:
-		attack_rows.append(["Tip", "many hits: Block beats Dodge"])
+		incoming += " Many hits: Block beats Dodge."
 	elif force == "heavy":
-		attack_rows.append(["Tip", "heavy: easy to dodge"])
+		incoming += " Heavy: easy to dodge."
 	elif force == "light":
-		attack_rows.append(["Tip", "light: hard to dodge"])
-	_set_desc(_rows(attack_rows))
+		incoming += " Light: hard to dodge."
 	var buttons := []
 	for i in options.size():
 		var key: String = options[i]
 		var d: Dictionary = Data.DEFENSES[key]
-		var rows: Array = attack_rows.duplicate()
-		rows.append(["Do", d.short])
+		var tip: Array = [d.name, d.short]
 		if d.has("block"):
 			var def_stat := Rules.stat(target, "def")
-			rows.append(["Blocks", "%s (Perfect %s)" % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype))]])
-		var cost: String = "%d {sta}" % d.stamina_cost if d.has("stamina_cost") else ("%d {mana}" % d.mana_cost if d.has("mana_cost") else "free")
+			tip.append("Blocks %s (Perfect %s)." % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype))])
 		var affordable := Rules.can_defend(target, key)
-		rows.append(["Cost", cost + ("" if affordable else "  [color=#ff8a80](not enough)[/color]")])
-		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, d.desc, "i_" + key, null, _rows(rows))
-		b.custom_minimum_size = Vector2(70, 18)
+		if not affordable:
+			tip.append("Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}"))
+		tip.append(incoming)
+		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, "\n".join(tip), "i_" + key)
+		b.custom_minimum_size = Vector2(143, 18)
+		# The cost sits on the right like a skill's Mana cost: a green (Stamina) or blue (Mana) bauble.
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if d.has("stamina_cost") or d.has("mana_cost"):
+			var stam: bool = d.has("stamina_cost")
+			var badge := Art.icon_label("i_stamina" if stam else "i_mana", str(d.stamina_cost if stam else d.mana_cost), 8,
+				Color("c8e86b") if stam else Color("a8ccff"))
+			badge.mouse_filter = MOUSE_FILTER_IGNORE
+			badge.alignment = BoxContainer.ALIGNMENT_END
+			badge.anchor_left = 1.0
+			badge.anchor_right = 1.0
+			badge.anchor_bottom = 1.0
+			badge.offset_left = -24
+			badge.offset_right = -3
+			b.add_child(badge)
 		buttons.append(b)
 	# Only co-op has a time limit (so one player can't stall the others); single player waits.
 	var timed := Net.is_online()
@@ -1456,6 +1434,8 @@ class UnitView extends Control:
 
 	func _set_hovered(on: bool) -> void:
 		_hovered = on
+		if targetable or not on:
+			lit = on  # spotlight the unit you're about to click as a target
 		for l in _bar_labels:
 			l.visible = on or Net.args.has("bar_numbers")
 
