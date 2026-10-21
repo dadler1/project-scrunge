@@ -640,11 +640,10 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String) -> Stri
 # ================================================================ organized tooltips
 # These use RichTip's markup (scripts/ui/rich_tip.gd): "Name<TAB>Type" header, "~muted", "#Heading".
 
-const QTE_NAMES := {"timing": "Timing bar", "sequence": "Arrow sequence", "mash": "Button mash", "direction": "Reaction arrow"}
 const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
 
 
-## Tooltip for a skill, cantrip or consumable: cost, QTE, and what each QTE result does with
+## Tooltip for a skill, cantrip or consumable: cost and what each QTE result does with
 ## this user's numbers (stats: atk, matk, max_hp, max_sp). type_label overrides the header type.
 static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> String:
 	var a := Data.ability(id)
@@ -660,7 +659,6 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 			lines.append("~Free, once per combat")
 	if a.kind != "cantrip":
 		lines.append("SP: %d" % a.cost)
-	lines.append("QTE: %s%s" % [QTE_NAMES.get(a.qte, a.qte), " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s x%s, minus half the target's %s" % [Data.STAT_NAMES[a.stat], str(a.power), res])
