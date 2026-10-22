@@ -101,11 +101,18 @@ func _draw() -> void:
 			draw_rect(Rect2(m.x - 3, m.y - 6, 6, 3), Color("c0392b"))
 			draw_rect(Rect2(m.x - 1, m.y - 6, 1, 1), Color("f5f5f5"))
 	if sc.fx == "swing":
-		# The blade swings from the ceiling, around the top of its chain.
+		# The chain and blade (the picture minus its beam and floor rows) swing from a beam that
+		# stays put on the ceiling.
 		var angle := sin(_t * 2.2) * 0.6
-		draw_set_transform(Vector2(ev_center.x, 0), angle, Vector2.ONE)
-		draw_texture_rect(ev_tex, Rect2(-sprite_h / 2.0, 0, sprite_h, sprite_h), false)
+		var p := float(px)
+		var swing := AtlasTexture.new()
+		swing.atlas = ev_tex
+		swing.region = Rect2(0, 2, 16, 13)
+		draw_set_transform(Vector2(ev_center.x, 2.0 * p), angle, Vector2.ONE)
+		draw_texture_rect(swing, Rect2(-8.0 * p, 0, 16.0 * p, 13.0 * p), false)
 		draw_set_transform(Vector2.ZERO)
+		draw_rect(Rect2(ev_center.x - 10.0 * p, 0, 20.0 * p, 2.0 * p), Color("5a3a1a"))
+		draw_rect(Rect2(ev_center.x - 10.0 * p, 2.0 * p - 2.0, 20.0 * p, 2.0), Color("8a5a2b"))
 	else:
 		var bob := sin(_t * 1.6) * 1.5 if art_id in ["fairy", "hex_fog"] else 0.0
 		draw_texture_rect(ev_tex, Rect2(ev_center - Vector2(sprite_h, sprite_h) / 2.0 + Vector2(0, bob), Vector2(sprite_h, sprite_h)), false)
