@@ -290,54 +290,13 @@ func ability_icon(id: String) -> Texture2D:
 	return sprite(FX_ICONS.get(a.get("fx", ""), "i_skill"))
 
 
-## Procedural dungeon backdrop at half resolution (shown at 2x).
+## The dungeon behind combat, the path, menus and event rooms: backdrop_<floor>.png (640x360, one
+## pixel per screen pixel of the 640x360 view); a floor without its own shows backdrop_1.png.
 func backdrop(floor_num: int = 1) -> Texture2D:
-	var key := "backdrop_%d" % floor_num
-	if _cache.has(key):
-		return _cache[key]
-	var path := SPRITE_DIR + key + ".png"
-	if ResourceLoader.exists(path):
-		_cache[key] = load(path)
-		return _cache[key]
-	var w := 320
-	var h := 180
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1337 + floor_num
-	var wall_a := Color("2a2440")
-	var wall_b := Color("231e36")
-	var mortar := Color("17132a")
-	var floor_a := Color("3b3149")
-	var floor_b := Color("2f2740")
-	var horizon := 58  # wall above, floor below (a deep floor for combat to stand on)
-	for y in h:
-		for x in w:
-			var c: Color
-			if y < horizon:
-				var brick_row := y / 8
-				var offset := 8 if brick_row % 2 == 1 else 0
-				if y % 8 == 0 or (x + offset) % 16 == 0:
-					c = mortar
-				else:
-					c = wall_a if rng.randf() > 0.15 else wall_b
-				c = c.darkened(0.35 * (1.0 - float(y) / horizon))
-			else:
-				var t := float(y - horizon) / (h - horizon)
-				c = floor_a if (x / 4 + y / 4) % 2 == 0 or rng.randf() > 0.7 else floor_b
-				c = c.lightened(0.08 * t)
-			img.set_pixel(x, y, c)
-	# Torches
-	for tx: int in [60, 260]:
-		for dy in range(30, 44):
-			for dx in range(-1, 2):
-				img.set_pixel(tx + dx, dy, Color("5a3a1a"))
-		for i in 18:
-			var fx := tx + rng.randi_range(-2, 2)
-			var fy := 30 - rng.randi_range(0, 6)
-			img.set_pixel(fx, fy, Color("f1c40f") if i % 3 else Color("e67e22"))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
+	var path := SPRITE_DIR + "backdrop_%d.png" % floor_num
+	if not ResourceLoader.exists(path):
+		path = SPRITE_DIR + "backdrop_1.png"
+	return load(path)
 
 
 func box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:

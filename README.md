@@ -154,9 +154,11 @@ Hand, grip and torso positions stay in original (16x16) pixels, whatever the PNG
 A few sprites are recolours of another one, made when loaded (`Art.RECOLORS`: the Goblin Brute,
 Rusty Sword, Bone Knife, armor and charm icons), so editing the base updates them; a PNG with the
 recolour's own name replaces it. A missing sprite shows as a magenta checker (and a warning).
-The dungeon backdrop (`backdrop_1.png` replaces it) and the event scenes are drawn in code. Event rooms show an animated scene of the event under their content
-(`scripts/ui/event_scene.gd`); `scene_<event art id>.png` (e.g. `scene_wishing_well.png`)
-replaces it with a real illustration.
+The dungeon behind combat, the path, menus and event rooms is `backdrop_<floor>.png` (640x360; a
+floor without its own uses `backdrop_1.png`). Event rooms show an animated scene of the event under
+their content (`scripts/ui/event_scene.gd`): a cave tiled from the grey `scene_wall.png` and
+`scene_floor.png`, tinted per event, with the event's effects on top; `scene_<event art id>.png`
+(e.g. `scene_wishing_well.png`) replaces it with a real illustration.
 
 ## Code layout
 

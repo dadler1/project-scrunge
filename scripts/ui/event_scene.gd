@@ -23,6 +23,9 @@ const SCENES := {
 	"icon_rest": {"fx": "embers", "tint": Color("3d2a1e"), "glow": Color("e67e22")},
 }
 
+const WALL := preload("res://assets/sprites/scene_wall.png")
+const GROUND := preload("res://assets/sprites/scene_floor.png")
+
 var art_id := ""
 var _t := 0.0
 var _png: Texture2D
@@ -65,19 +68,15 @@ func _draw() -> void:
 		return
 	var sc: Dictionary = SCENES.get(art_id, {"fx": "", "tint": Color("3a3346")})
 	var tint: Color = sc.tint
-	# Cave: a wall fading up into the dark, a floor band, a few bricks and pebbles.
+	# Cave: a brick wall fading up into the dark over a flagstone floor, tiled left to right from
+	# grey PNGs (scene_wall.png, scene_floor.png) tinted with the event's light.
 	var floor_y := size.y * 0.72
-	for i in 8:
-		var band := Rect2(0, floor_y * i / 8.0, size.x, floor_y / 8.0 + 1)
-		draw_rect(band, Color("120f22").lerp(tint, i / 8.0))
-	draw_rect(Rect2(0, floor_y, size.x, size.y - floor_y), tint.darkened(0.35))
-	draw_line(Vector2(0, floor_y), Vector2(size.x, floor_y), tint.lightened(0.15), 1.0)
-	for i in 14:
-		var bx := _rnd(i) * size.x
-		var by := floor_y * (0.3 + 0.65 * _rnd(i + 50))
-		draw_rect(Rect2(bx, by, 10 + 8 * _rnd(i + 9), 4), tint.darkened(0.2), false, 1.0)
-	for i in 10:
-		draw_rect(Rect2(_rnd(i + 80) * size.x, floor_y + 3 + _rnd(i + 90) * (size.y - floor_y - 6), 2, 1), tint.lightened(0.1))
+	draw_rect(r, Color("120f22"))
+	var tile_x := 0.0
+	while tile_x < size.x:
+		draw_texture(WALL, Vector2(tile_x, floor_y - WALL.get_height()), tint.darkened(0.15))
+		draw_texture(GROUND, Vector2(tile_x, floor_y), tint.darkened(0.35))
+		tile_x += WALL.get_width()
 	var px := floori(clampf((size.y - 10.0) / 16.0, 2.0, 5.0))  # pixel size of the 16x16 sprites
 	var sprite_h := 16.0 * px
 	var feet := floor_y + 4.0
