@@ -36,10 +36,11 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
   left, **Wait** skips the turn. Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
-- **Combat screen**: your gold top-left and your cantrips top-right, your HP, Mana and Stamina
-  large above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
-  ringed = current, skull = boss). Every unit shows its numbers inside its HP / Mana / Stamina
-  bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
+- **Combat screen**: your HP and gold top-left and your cantrips top-right, your Mana and Stamina
+  as bars (numbers inside) above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
+  ringed = current, skull = boss). Every unit has a pixel-art HP bar (`scripts/ui/pixel_bar.gd`:
+  ticks every 10 HP, a pale damage trail that drains after a hit, its numbers inside); statuses
+  and passives are icons under it. The combat log uses icons for Mana,
   Stamina, HP and statuses.
 - **QTEs** decide how well skills, Revive, defenses and traps land (Miss / Good / Perfect).
   They play 1.5x big in the lower middle of the screen while everything else darkens, except the

@@ -17,6 +17,7 @@ const RoomDots = preload("res://scripts/ui/room_dots.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const ShiftTip = preload("res://scripts/ui/shift_tip.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
+const PixelBar = preload("res://scripts/ui/pixel_bar.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
 const QTE_SCRIPTS := {
 	"timing": preload("res://scripts/qte/timing_qte.gd"),
@@ -180,7 +181,7 @@ func _ready() -> void:
 	menu.add_theme_constant_override("separation", 3)
 	panel.add_child(menu)
 	_resource_strip = HeroStrip.new()
-	_resource_strip.parts = ["resources"]
+	_resource_strip.parts = ["bars"]
 	_resource_strip.big = true
 	_resource_strip.alignment = BoxContainer.ALIGNMENT_CENTER  # centered over the action buttons
 	_resource_strip.custom_minimum_size.x = MENU_W
@@ -522,6 +523,7 @@ func _play_event(e: Dictionary) -> void:
 				_portrait.play("heal")
 			if v:
 				v.shown_hp += e.amount
+				v.show_hp()
 				_float(v, "+%d" % e.amount, Color("7ee081"))
 				_fx.rise(v.center(), Color("7ee081"), 8)
 		"mana":
@@ -1388,9 +1390,7 @@ class UnitView extends Control:
 	var lit := false  # hovered as a target (the unit or its target button): a spotlight from above
 	var _hovered := false
 	var _sprite: TextureRect
-	var _hp_bar: ProgressBar
-	var _mana_bar: ProgressBar
-	var _stamina_bar: ProgressBar
+	var _hp_bar: PixelBar
 	var _down_label: Label
 	var _status_row: HBoxContainer
 	var _intent_box: HBoxContainer
@@ -1442,15 +1442,10 @@ class UnitView extends Control:
 		name_label.position = Vector2(0, px)
 		name_label.size = Vector2(84, 10)
 		add_child(name_label)
-		# Bars: HP, then (heroes) Mana and Stamina, each with its "X/Y" inside it.
+		# The HP bar, with its "X/Y" inside it (heroes' Mana and Stamina are in the bottom panel).
 		var y := px + 11.0
-		_hp_bar = _make_bar(Art.HP_COLOR, y, 9, 7)
-		y += 10.0
-		if c.team == "party":
-			_mana_bar = _make_bar(Art.MANA_COLOR, y, 8, 7)
-			y += 9.0
-			_stamina_bar = _make_bar(STAMINA_COLOR, y, 8, 7)
-			y += 9.0
+		_hp_bar = _make_bar(Art.HP_COLOR, y, 10, 7)
+		y += 11.0
 		_down_label = _outlined("DOWN", 7, Color("ff8a80"))
 		_down_label.position = Vector2(0, px + 9)
 		_down_label.size = Vector2(84, 10)
@@ -1521,19 +1516,15 @@ class UnitView extends Control:
 		tw.tween_property(_intent_icon, "self_modulate", Color(1.7, 1.6, 1.2) if on else Color.WHITE, 0.1)
 		queue_redraw()
 
-	const STAMINA_COLOR := Color("6fbf3a")
-
-	## A 60 px wide bar under the sprite with its "X/Y" always drawn inside it.
-	func _make_bar(color: Color, y: float, h: int, font_size: int) -> ProgressBar:
-		var b := Art.bar(color, h)
+	## A 60 px wide pixel-art bar under the sprite, ticked every 10, with its "X/Y" inside it.
+	func _make_bar(color: Color, y: float, h: int, font_size: int) -> PixelBar:
+		var b := PixelBar.new()
+		b.color = color
+		b.tick_step = 10
+		b.font_size = font_size
 		b.position = Vector2(12, y)
 		b.size = Vector2(60, h)
-		b.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(b)
-		var t := BarText.new()
-		t.font_size = font_size
-		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		b.add_child(t)
 		return b
 
 	func _set_hovered(on: bool) -> void:
@@ -1541,12 +1532,8 @@ class UnitView extends Control:
 		if targetable or not on:
 			lit = on  # spotlight the unit you're about to click as a target
 
-	func _set_bar(b: ProgressBar, value: int, max_value: int) -> void:
-		b.max_value = max_value
-		b.value = value
-		var t: BarText = b.get_child(0)
-		t.text = "%d/%d" % [value, max_value]
-		t.queue_redraw()
+	func _set_bar(b: PixelBar, value: int, max_value: int) -> void:
+		b.set_values(value, max_value)
 
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
@@ -1562,9 +1549,6 @@ class UnitView extends Control:
 	func refresh(c: Dictionary) -> void:
 		shown_hp = c.hp
 		_set_bar(_hp_bar, c.hp, c.max_hp)
-		if _mana_bar:
-			_set_bar(_mana_bar, c.mana, c.max_mana)
-			_set_bar(_stamina_bar, c.get("stamina", 0), c.get("max_stamina", 0))
 		_down_label.visible = not c.alive
 		for ch in _status_row.get_children():
 			ch.queue_free()
@@ -1705,8 +1689,12 @@ class UnitView extends Control:
 		_sprite.self_modulate = color.lightened(0.5) * 1.6
 		create_tween().tween_property(_sprite, "self_modulate", Color.WHITE, 0.35)
 
+	## The HP bar follows shown_hp as hits and heals play out (a drop leaves a damage trail).
+	func show_hp() -> void:
+		_hp_bar.set_values(shown_hp, _hp_bar.max_value)
+
 	func hit_flash() -> void:
-		_hp_bar.value = shown_hp
+		show_hp()
 		var tw := _sprite.create_tween()
 		_sprite.self_modulate = Color(3, 1, 1)
 		tw.tween_property(_sprite, "self_modulate", Color.WHITE, 0.3)
@@ -1861,21 +1849,3 @@ class UnitView extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			clicked.emit(uid)
-
-
-## The "X/Y" inside a battlefield bar: white with a black outline (reads on red, blue and green),
-## its digits centered on the bar itself (a Label's line box is taller than these thin bars).
-class BarText extends Control:
-	var text := ""
-	var font_size := 6
-
-	func _ready() -> void:
-		mouse_filter = MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var font := get_theme_default_font()
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		# Digits are about cap height (0.72 em for the default font): put that band in the middle.
-		var pos := Vector2(roundf((size.x - w) / 2.0), roundf((size.y + font_size * 0.72) / 2.0))
-		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color.BLACK)
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
