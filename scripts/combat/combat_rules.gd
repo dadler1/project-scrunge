@@ -549,6 +549,30 @@ static func restore_stamina(target: Dictionary, amount: int, events: Array) -> v
 	events.append({"type": "stamina", "uid": target.uid, "amount": target.stamina - before})
 
 
+## The defense minigame for an attack, from its style (checked in this order): several hits are a
+## rhythm (one note per hit), a smash is mashed to brace, a spit or spray (poison) is a direction
+## to sidestep, other magic a key sequence, and a single slash or bite a timing bar.
+static func defense_qte(action: Dictionary) -> String:
+	if action.get("hits", 1) > 1:
+		return "rhythm"
+	var fx: String = action.get("fx", "slash")
+	if fx == "smash":
+		return "mash"
+	if fx == "poison":
+		return "direction"
+	if action.get("dtype", "physical") == "magic":
+		return "sequence"
+	return "timing"
+
+
+## How hard a defense minigame plays (its QTE speed; higher is harder): the attack's own speed,
+## light attacks faster and heavy ones slower (Data.DEFENSE_FORCE_WINDOW), and every point of the
+## hero's DEF a little slower (Data.DEF_WINDOW_BONUS).
+static func defense_speed(action: Dictionary, def_stat: float) -> float:
+	var force: float = Data.DEFENSE_FORCE_WINDOW.get(action_force(action), 1.0)
+	return action.get("speed", 1.0) / force / (1.0 + def_stat * Data.DEF_WINDOW_BONUS)
+
+
 ## Resolve one monster attack against one hero, hit by hit, after their defense minigame.
 ## grades: the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect; a hit with none counts as a
 ## Hit). Each hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; the attack's

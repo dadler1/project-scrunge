@@ -3,6 +3,7 @@ extends "res://scripts/qte/qte.gd"
 ## Pressing early or the wrong way is a Miss.
 
 var count := 1
+var rounds := 0  # if set, exactly this many arrows (defenses: one); else from the speed
 var _round := 0
 var _wait := 0.0
 var _shown_at := -1.0
@@ -12,7 +13,7 @@ var _worst := 2
 
 func _begin() -> void:
 	hint = "Wait for the arrow... then press that direction!"
-	count = 1 if speed >= 1.0 else 2
+	count = rounds if rounds > 0 else (1 if speed >= 1.0 else 2)
 	_next_round()
 
 

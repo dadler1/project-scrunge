@@ -58,13 +58,15 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   its tongue), a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
-- **Defending**: there are no defense actions. Every incoming hit is defended with a minigame
-  (for now the rhythm: each hit is a note that slides to a strike line; press Space as it lands),
-  graded per hit: **Miss** (caught off guard) takes 1.5x the damage, **Hit** the damage after
-  PRES / MRES, **Perfect** half (`Data.DEFENSE_MULT`). DEF widens the timing windows; heavy hits
-  are big notes with a wider window, light hits small with a tighter one. An attack's side
-  effects land on the grades in its `effect_on` (all by default). Evasive still avoids a hit
-  outright.
+- **Defending**: there are no defense actions. Every incoming attack is defended with a minigame
+  picked by its style (`Rules.defense_qte`): several hits are a **rhythm** (each hit a note that
+  slides to a strike line; press Space as it lands), a smash is **mashed** to brace, a spit or
+  spray is a **direction** to sidestep, other magic a key **sequence**, and a single slash or bite
+  a **timing** bar. Each hit is graded: **Miss** (caught off guard) takes 1.5x the damage, **Hit**
+  the damage after PRES / MRES, **Perfect** half (`Data.DEFENSE_MULT`). DEF makes every defense
+  minigame easier; heavy attacks are easier to read, light and fast ones harder
+  (`Rules.defense_speed`). An attack's side effects land on the grades in its `effect_on` (all
+  by default). Evasive still avoids a hit outright.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero
   **evolve** one random basic skill into one of two stronger versions.

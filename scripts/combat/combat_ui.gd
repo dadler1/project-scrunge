@@ -26,6 +26,13 @@ const QTE_SCRIPTS := {
 	"direction": preload("res://scripts/qte/direction_qte.gd"),
 }
 const PANEL_Y := 262.0
+# What each defense minigame asks, worded for taking a blow (Rules.defense_qte picks the kind).
+const DEFENSE_HINTS := {
+	"mash": "BRACE for the blow! Mash SPACE",
+	"direction": "Sidestep! Press the arrow the moment it appears",
+	"sequence": "Counter the spell: type the arrows (arrow keys / WASD)",
+	"timing": "Block it! Press SPACE / click when the marker is in the zone",
+}
 const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
 const MENU_W := 290.0  # width of the action menu (left of the combat log)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
@@ -941,20 +948,40 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var foe_v: UnitView = _views.get(attacker.uid)
 	if hero_v:
 		hero_v.set_pose("defend")
-	var q: Control = RhythmQTE.new()
-	q.configure(intent.beats, force, Rules.stat(target, "def"))
-	q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - defend against %s!" % [target.name, action.name])
-	# The attacker swings on every beat and the hero reacts to every graded hit.
-	q.beat.connect(func(_i):
+	var kind := Rules.defense_qte(action)
+	var caption := "%s - defend against %s!" % [target.name, action.name]
+	var grades: Array = []
+	if kind == "rhythm":
+		# One note per hit: the attacker swings on every beat and the hero reacts to every grade.
+		var q: Control = RhythmQTE.new()
+		q.configure(intent.beats, force, Rules.stat(target, "def"))
+		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), caption)
+		q.beat.connect(func(_i):
+			if is_instance_valid(foe_v):
+				foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
+		q.judged.connect(func(_i, grade):
+			if is_instance_valid(hero_v):
+				hero_v.react(grade))
+		_stage_qte(q, [uid, attacker.uid])
+		await q.finished
+		grades = q.results
+		q.queue_free()
+	else:
+		var q: Control = QTE_SCRIPTS[kind].new()
+		q.hint_override = DEFENSE_HINTS[kind]
+		if kind == "direction":
+			q.rounds = 1
+		q.setup(Rules.defense_speed(action, Rules.stat(target, "def")) * Run.qte_speed(uid), caption)
+		_stage_qte(q, [uid, attacker.uid])
+		var grade: int = await q.finished
+		q.queue_free()
+		# One graded blow: the attacker swings as the minigame ends, the hero takes it.
 		if is_instance_valid(foe_v):
-			foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
-	q.judged.connect(func(_i, grade):
+			foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy")
 		if is_instance_valid(hero_v):
-			hero_v.react(grade))
-	_stage_qte(q, [uid, attacker.uid])
-	await q.finished
-	var grades: Array = q.results
-	q.queue_free()
+			hero_v.react(grade)
+		for i in intent.beats.size():
+			grades.append(grade)
 	if not is_inside_tree():
 		return
 	if is_instance_valid(hero_v):

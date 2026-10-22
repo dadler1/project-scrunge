@@ -17,6 +17,7 @@ const STAGE_DIM := Color(0, 0, 0, 0.6)
 var speed := 1.0
 var caption := ""
 var hint := ""
+var hint_override := ""  # replaces the QTE's own instructions (defenses word them their own way)
 var done := false
 var elapsed := 0.0
 var _result_text := ""
@@ -54,6 +55,8 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	focus_mode = FOCUS_ALL
 	_begin()
+	if hint_override != "":
+		hint = hint_override
 	if Net.autoplay:
 		_autoplay()
 
