@@ -89,6 +89,14 @@ func _entry_name(entry: Dictionary) -> String:
 	return Data.ability(entry.id).name
 
 
+func _entry_type(entry: Dictionary) -> String:
+	match entry.type:
+		"equipment": return Data.EQUIPMENT[entry.id].slot.capitalize()
+		"item": return "Consumable"
+		"cantrip": return "Cantrip"
+	return "Service"
+
+
 func _entry_icon(entry: Dictionary) -> Texture2D:
 	match entry.type:
 		"equipment", "item": return Art.item_icon(entry.id)
@@ -96,11 +104,14 @@ func _entry_icon(entry: Dictionary) -> Texture2D:
 	return Art.icon("curse")
 
 
-## The organized details shown next to a piece of stock (RichTip markup).
+## The organized details of a piece of stock, shown on hover (RichTip markup). The listing shows
+## the price; the tooltip ends with the item's value.
 func _entry_tip(entry: Dictionary, buyer: Dictionary, user: Dictionary) -> String:
 	match entry.type:
-		"item", "cantrip":
+		"item":
 			return Rules.ability_tooltip(entry.id, user)
+		"cantrip":
+			return Rules.ability_tooltip(entry.id, user) + "\n\nValue: %d gold" % Data.price(entry.id)
 		"equipment":
 			var slot: String = Data.EQUIPMENT[entry.id].slot
 			var cur: String = buyer.equipment.get(slot, "")
@@ -151,31 +162,41 @@ func render() -> void:
 			clear_body()
 			render(), false, Vector2(80, 20)))
 		return
+	# Few offers, all on screen at once (no scrolling): each is an icon tile (click to buy, price
+	# under it) with its name and type beside it; the full details are its tooltip.
+	(body.get_parent() as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
 	body.add_child(grid)
 	var user := Run.stats(buyer)
 	user.max_hp = user.hp
 	user.max_mana = user.mana
-	# Each piece of stock: an icon tile (click to buy, price under it) with its details always shown.
 	for i in state.stock.size():
 		var entry: Dictionary = state.stock[i]
 		var why := _blocked(buyer, entry)
+		var details := _entry_tip(entry, buyer, user) + ("\n~" + why if why != "" else "")
 		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 3)
-		cell.custom_minimum_size = Vector2(198, 0)
-		var b := RichTip.tile(_entry_icon(entry), "%dg" % entry.price, "", Vector2(40, 42))
-		b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		cell.add_theme_constant_override("separation", 6)
+		cell.custom_minimum_size = Vector2(196, 0)
+		RichTip.attach(cell, details)
+		var b := RichTip.tile(_entry_icon(entry), "%dg" % entry.price, details, Vector2(40, 42))
 		b.disabled = why != ""
-		b.tooltip_text = why if why != "" else "Buy for %d gold" % entry.price
 		b.pressed.connect(_buy.bind(i))
 		cell.add_child(b)
-		var details := _entry_tip(entry, buyer, user)
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override("separation", 0)
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_l := Art.label(_entry_name(entry), 9, Color("f1c40f") if why == "" else Color("8a80c0"))
+		words.add_child(name_l)
+		words.add_child(Art.label(_entry_type(entry), 7, Color("b0a8e0")))
 		if why != "":
-			details += "\n~" + why
-		cell.add_child(RichTip.build(details, 152.0, true))
+			words.add_child(Art.label(why, 7, Color("8a80c0")))
+		for l in words.get_children():
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(words)
 		grid.add_child(cell)
 	var log_lines: Array = state.log.slice(maxi(0, state.log.size() - 2))
 	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Click an icon to buy it.", 8, Color("b0a8e0"))

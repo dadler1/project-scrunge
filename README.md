@@ -71,7 +71,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   trap, curse, boon or riddle when you step through. In co-op every player votes (most votes
   wins, a tie goes to the host's pick). 7 rooms, then the boss.
 - **Rooms**:
-  - **Shop**: each hero spends their own gold on gear, items, cantrips or a curse cleansing.
+  - **Shop**: each hero spends their own gold on 1 piece of gear, 1 cantrip, 2 consumables or a
+    curse cleansing. Hover an offer for its details.
   - **Trap**: every hero either reacts (the trap's QTE decides the damage) or tries to disarm
     it: the same QTE, easier with more of the trap's stat (DEX for spike pit and blade, ATK for
     the cave-in, MATK for hex runes) and with DEX. Good/Perfect disarms it and keeps the loot;

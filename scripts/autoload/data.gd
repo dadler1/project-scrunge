@@ -505,7 +505,7 @@ const PRICES := {
 	"oak_staff": 46, "dagger": 30, "bone_knife": 42, "leather_vest": 40, "chainmail": 52, "mage_robe": 44,
 	"lucky_charm": 38, "mana_amulet": 40, "giants_belt": 50, "focus_ring": 40, "warding_charm": 40,
 }
-const SHOP_STOCK := {"equipment": 3, "item": 3, "cantrip": 2}
+const SHOP_STOCK := {"equipment": 1, "item": 2, "cantrip": 1}  # plus the Cleanse Curse service
 const SHOP_CLEANSE_PRICE := 35
 const SHOP_INTROS := [
 	{"name": "Wandering Merchant", "art": "merchant",
