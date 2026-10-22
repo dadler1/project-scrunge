@@ -745,18 +745,16 @@ func _show_root_menu() -> void:
 	_menu_header()
 	var c := _acting
 	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks.", "i_skill", null, "\n".join([
-		"Skills\tAction", "~From your class and your weapon", "Cost: physical skills cost {sta}, magical ones {mana}",
-		"QTE: every skill plays one. Perfect hits harder; a Miss does nothing, but the cost is still spent."]))
+		"Skills", "Physical skills cost {sta}", "Magical skills cost {mana}", "Some skills are free"]))
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight.", "i_cantrip", null, "\n".join([
-		"Cantrips\tAction", "~Free, once per fight each", "QTE: none, they always work.",
-		"More drop from fights and are sold in shops."]))
+		"Cantrips", "Free... usually", "Usable once per Combat"]))
 	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item", null, "\n".join([
-		"Items\tAction", "~Free, single use", "QTE: none, they always work.", "Find more in loot and shops."]))
+		"Items", "Single use consumables and strange items"]))
 	# Out of everything (no affordable skill, cantrip or item): the only way on is to wait.
 	if not (c.skills + c.cantrips + c.items).any(func(id): return Rules.can_use(c, id)):
 		_add_button("Wait", _do_wait, false, "Skip your turn.", "i_rest", null, "\n".join([
-			"Wait\tAction", "~Nothing else can be used right now.", "Your {sta} and {mana} refill at the start of the next fight."]))
+			"Wait", "~Nothing else can be used right now.", "Your {sta} and {mana} refill at the start of the next fight."]))
 	# Revive only matters with allies (co-op): a lone hero never sees it.
 	if Rules.team(state, "party", false).size() > 1:
 		var downed := Rules.valid_targets(state, c, "downed_ally")

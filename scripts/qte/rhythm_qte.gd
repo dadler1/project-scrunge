@@ -1,6 +1,6 @@
 extends "res://scripts/qte/qte.gd"
 ## Defense rhythm. Each hit of the enemy attack is a note that slides toward the strike line
-## and lands on the attack's beat; press SPACE as each one lands. Heavy attacks are big notes
+## and lands on the attack's beat; press CLICK as each one lands. Heavy attacks are big notes
 ## with a wider window, light ones small with a tighter one, and the hero's DEF widens every
 ## window. Pressing off-beat fumbles the next note. `results` holds each hit's grade (0 Miss,
 ## 1 Hit, 2 Perfect). Emits beat(i) when a note reaches the line and judged(i, q) as it is
@@ -39,7 +39,7 @@ func _begin() -> void:
 	# Notes come Data.QTE_PACE times faster (the attack's beats squeezed together).
 	_times = beats.map(func(b): return (LEAD_IN + b) / Data.QTE_PACE)
 	var n := _times.size()
-	hint = "Press SPACE as each hit lands (%d hit%s)" % [n, "" if n == 1 else "s"]
+	hint = "CLICK as each hit lands (%d hit%s)" % [n, "" if n == 1 else "s"]
 
 
 func _autoplay() -> void:

@@ -14,7 +14,7 @@ static var _last_zone := -1.0
 
 
 func _begin() -> void:
-	hint = "Press SPACE / click when the marker is in the zone"
+	hint = "CLICK when the marker is in the zone"
 	_good = 0.12 / speed
 	# The Perfect zone never spans more than Data.QTE_PERFECT_MAX seconds of marker travel.
 	_perfect = minf(0.035 / speed, Data.QTE_PERFECT_MAX / 2.0 * TRAVEL * Data.QTE_PACE * speed)

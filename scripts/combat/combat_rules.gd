@@ -666,7 +666,7 @@ static func status_text(type: String, amount: float, turns: int, st: Dictionary 
 	var t := ""
 	if turns < 90:
 		t = " for %d turn%s" % [turns, "" if turns == 1 else "s"]
-	return "%s (%s)%s" % [Data.status_name(type, amount), desc.trim_suffix("."), t]
+	return "%s (%s)%s" % [Data.status_name(type, amount), desc.trim_suffix(""), t]
 
 
 static func status_tooltip(type: String, st: Dictionary) -> String:
@@ -783,11 +783,14 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 ## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
 ## short: status names and turns only (e.g. "Stunned, 1 turn"), for the combat menu's hover box.
 static func outcome_text(id: String, user: Dictionary, q: int, short := false) -> String:
-	if q == 0:
-		return "Nothing happens."
+	#if q == 0:
+		#return "Nothing happens."
 	var a := Data.ability(id)
-	var who: String = {"enemy": "an enemy", "all_enemies": "every enemy", "ally": "an ally",
-		"all_allies": "the whole party", "self": "yourself"}.get(a.target, "a target")
+	var who: String = {"enemy": "[color=red]an enemy[/color]",
+	"all_enemies": "[color=red]every enemy[/color]",
+	"ally": "[color=green]an ally[/color]", 
+	"all_allies": "[color=green]the whole party[/color]", 
+	"self": "[color=green]yourself[/color]"}.get(a.target, "a target")
 	var mult: float = Data.OFFENSE_MULT[q]
 	var parts: Array = []
 	if a.has("power"):
@@ -795,38 +798,38 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 		var kind := "magic" if a.stat == "matk" else "physical"
 		var hits: int = a.get("hits", 1)
 		if hits > 1:
-			parts.append("%d hits of %d %s damage on %s" % [hits, dmg, kind, who])
+			parts.append("Deals %d hits of %d %s damage to %s\n" % [hits, dmg, kind, who])
 		else:
-			parts.append("%d %s damage to %s" % [dmg, kind, who])
+			parts.append("Deals %d %s damage to %s\n" % [dmg, kind, who])
 	if a.has("flat"):
-		parts.append("%d damage to %s, ignoring resistance" % [round(a.flat * mult), who])
+		parts.append("Deals %d damage to %s, ignoring resistances\n" % [round(a.flat * mult), who])
 	if a.has("heal"):
 		var share: float = a.heal * (1.0 if a.get("heal_fixed", false) else mult)
 		var hp_txt := ""
 		if a.target == "self" and user.has("max_hp"):
 			hp_txt = " (~%d HP)" % round(user.max_hp * share)
-		parts.append("heals %s for %s of max HP%s" % [who, pct(share), hp_txt])
+		parts.append("Heals %s for %s of max HP%s\n" % [who, pct(share), hp_txt])
 	if a.has("mana_restore"):
-		parts.append("restores %s of max {mana}" % pct(a.mana_restore * mult))
+		parts.append("Restores %s of max {mana}\n" % pct(a.mana_restore * mult))
 	if a.has("lifesteal"):
-		parts.append("you heal %s of the damage dealt" % pct(a.lifesteal))
+		parts.append("You heal %s of the damage dealt\n" % pct(a.lifesteal))
 	if a.has("mana_gain"):
-		parts.append("+%d {mana} for you" % a.mana_gain)
+		parts.append("Restores %d {mana} to you\n" % a.mana_gain)
 	if a.has("restore"):
 		parts.append("+%d %s for you" % [a.restore, "{sta}" if Data.cost_res(a) == "stamina" else "{mana}"])
 	if a.has("use_coat"):
-		parts.append("adds %d stacks of your coated poison, then the coat wears off" % a.use_coat)
+		parts.append("Applies %d stacks of your coated poison\n Removes coat from your weapon.\n" % a.use_coat)
 	if a.has("coat"):
-		parts.append("coats your weapon with Subtle, Disorienting or Crippling poison (your choice)")
+		parts.append("Coats your weapon with Subtle, Disorienting or Crippling poison (your choice)")
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])
 	for eff in a.get("self_effects", []):
-		parts.append("you: %s" % _effect_words(eff, user, q, short))
+		parts.append("Applies Status Effects: %s" % _effect_words(eff, user, q, short))
 	if parts.is_empty():
 		return "No effect."
-	var text: String = "; ".join(parts)
-	return text.left(1).to_upper() + text.substr(1) + "."
+	var text: String = "".join(parts)
+	return text.left(1).to_upper() + text.substr(1)
 
 
 static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool) -> String:

@@ -119,8 +119,8 @@ func _draw() -> void:
 func is_confirm(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		return event.button_index == MOUSE_BUTTON_LEFT
-	if event is InputEventKey:
-		return event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_Z, KEY_J]
+	#if event is InputEventKey:
+		#return event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_Z, KEY_J]
 	return false
 
 
