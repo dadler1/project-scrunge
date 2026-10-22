@@ -25,17 +25,17 @@ const RARITY_COLORS := {"common": Color("d0c8f0"), "uncommon": Color("7ee081"), 
 # Weapon each class holds when nothing is equipped, where its hand is (pixel in the 16x16
 # body), and each weapon sprite's grip pixel. Armor recolors the torso rows of the body.
 const CLASS_WEAPON := {"warrior": "w_iron_sword", "hunter": "w_short_bow", "mage": "w_apprentice_staff", "rogue": "w_dagger"}
-const CLASS_HAND := {"warrior": Vector2i(12, 7), "hunter": Vector2i(12, 8), "mage": Vector2i(13, 9), "rogue": Vector2i(12, 9)}
+const CLASS_HAND := {"warrior": Vector2i(12, 8), "hunter": Vector2i(12, 8), "mage": Vector2i(13, 9), "rogue": Vector2i(13, 9)}
 const WEAPON_GRIPS := {
 	"w_iron_sword": Vector2i(1, 7), "w_rusty_sword": Vector2i(1, 7), "w_apprentice_staff": Vector2i(1, 4),
 	"w_oak_staff": Vector2i(1, 4), "w_short_bow": Vector2i(2, 4), "w_hunting_bow": Vector2i(2, 4), "w_dagger": Vector2i(1, 1),
 	"w_bone_knife": Vector2i(1, 1), "w_war_axe": Vector2i(1, 7),
 }
 const CLASS_TORSO := {
-	"warrior": {"rows": [6, 10], "light": ["r"], "dark": ["R"]},
-	"hunter": {"rows": [6, 9], "light": ["e"], "dark": ["E"]},
-	"mage": {"rows": [7, 12], "light": ["p"], "dark": ["P"]},
-	"rogue": {"rows": [6, 10], "light": ["o"], "dark": ["P"]},
+	"warrior": {"rows": [6, 11], "light": ["r"], "dark": ["R"]},
+	"hunter": {"rows": [6, 11], "light": ["e"], "dark": ["E"]},
+	"mage": {"rows": [7, 14], "light": ["p"], "dark": ["P"]},
+	"rogue": {"rows": [6, 11], "light": ["o"], "dark": ["P"]},
 }
 
 # Sprites made from another sprite's PNG with palette colours swapped (PALETTE letters, from -> to),
@@ -56,6 +56,8 @@ const RECOLORS := {
 const SIZE_1X := {"sk_": 16, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
 	"icon_": 11, "w_": 10, "pedestal": 28}
 const SIZE_1X_DEFAULT := 16  # heroes, monsters, event objects
+# The restyled art's shades of each palette colour (see shade()): itself, its lit edge, its half-shade.
+const SHADES := [0.0, 0.3, -0.18]
 
 var _cache := {}
 var theme: Theme
@@ -154,14 +156,16 @@ func has_sprite(id: String) -> bool:
 
 
 ## A copy of `src` with palette colours swapped: `swap` maps PALETTE letters to letters ({"g": "O"}:
-## light grey becomes orange). rows = [first, last] limits it to those rows (a hero's torso); every
-## pixel is swapped at most once.
+## light grey becomes orange), along with their SHADES (a lit edge of light grey becomes a lit edge
+## of orange). rows = [first, last] limits it to those rows (a hero's torso); every pixel is swapped
+## at most once.
 func recolor(src: Image, swap: Dictionary, rows: Array = []) -> Image:
 	var img: Image = src.duplicate()
 	img.convert(Image.FORMAT_RGBA8)
 	var colors := {}
 	for from in swap:
-		colors[PALETTE[from]] = PALETTE[swap[from]]
+		for f in SHADES:
+			colors[shade(PALETTE[from], f)] = shade(PALETTE[swap[from]], f)
 	if colors.is_empty():
 		return img
 	var y0: int = rows[0] if not rows.is_empty() else 0
@@ -171,10 +175,21 @@ func recolor(src: Image, swap: Dictionary, rows: Array = []) -> Image:
 			var c := img.get_pixel(x, y)
 			if c.a > 0.5:
 				for from in colors:
-					if c.is_equal_approx(from):
+					if _same_color(c, from):
 						img.set_pixel(x, y, colors[from])
 						break
 	return img
+
+
+## A palette colour's shade: f > 0 lightens it by f (the lit top-left edge), f < 0 darkens it by -f
+## (the half-shade toward the bottom-right), 0 is the colour itself.
+func shade(c: Color, f: float) -> Color:
+	return c.lightened(f) if f > 0.0 else c.darkened(-f)
+
+
+## Equal once stored in a PNG (8 bits per channel).
+func _same_color(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.003 and absf(a.g - b.g) < 0.003 and absf(a.b - b.b) < 0.003
 
 
 ## A loud magenta checker for a sprite id with no PNG, so it's easy to spot.
