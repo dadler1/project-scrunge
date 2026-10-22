@@ -391,7 +391,7 @@ func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
 	var n := Art.label(a.name, 8, Color("eeeaff"))
 	n.mouse_filter = MOUSE_FILTER_IGNORE
 	col.add_child(n)
-	var t := Art.rich_label(tag + ("  %d {mana}" % a.cost if a.cost > 0 else ""), 6, Color("8a80c0"))
+	var t := Art.rich_label(tag + ("  " + Data.cost_text(a) if a.cost > 0 else ""), 6, Color("8a80c0"))
 	col.add_child(t)
 	row.add_child(col)
 	return row

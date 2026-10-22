@@ -9,7 +9,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
-  **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Meditate, Revive and
+  **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Revive and
   trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** widens
   the timing windows of the defense minigames and raises how much Block / Shield Wall / Ward
   negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
@@ -19,18 +19,22 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
-- **Turn order** by speed. On your turn choose **Skills** (cost Mana, QTE), **Cantrips** (free, once
-  per combat, no QTE), **Items** (single use, free, no QTE), **Meditate** (restore Mana) or **Revive**
-  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). Hovering a combat button
+- **Stamina and Mana**: physical abilities cost Stamina, magical ones Mana, chosen by each
+  ability's fantasy (`res` in `Data.ABILITIES`). Pools: Warrior 30 / 10, Hunter 25 / 15,
+  Rogue 28 / 12, Mage 10 / 40 (Stamina / Mana); both refill at the start of every fight.
+- **Turn order** by speed. On your turn choose **Skills** (cost Stamina or Mana, QTE), **Cantrips** (free, once
+  per combat, no QTE), **Items** (single use, free, no QTE) or **Revive**
+  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
+  left, **Wait** skips the turn (and **Brace** takes an attack in full). Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
 - **Combat screen**: your gold top-left and your cantrips top-right, your HP, Mana and Stamina
   large above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
   ringed = current, skull = boss). Every unit shows its numbers inside its HP / Mana / Stamina
   bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
   Stamina, HP and statuses.
-- **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect).
+- **QTEs** decide how well skills, Revive, defenses and traps land (Miss / Good / Perfect).
   They play 1.5x big in the lower middle of the screen while everything else darkens, except the
-  hero playing it and the monsters involved. A Miss does nothing (the Mana
+  hero playing it and the monsters involved. A Miss does nothing (the cost
   is still spent). Every QTE runs at `Data.QTE_PACE` (1.75x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
@@ -51,17 +55,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   dodges, blocks, parries or wards each one:
   - **Dodge** (everyone, 3 stamina): press the arrow on the first note to avoid that hit
     completely; later hits land in full. Easier against heavy attacks, harder against light ones.
-  - **Block** (everyone, 1 stamina): press on every note; each blocked hit loses 20% + 3% per DEF
+  - **Block** (everyone, 2 Stamina): press on every note; each blocked hit loses 20% + 3% per DEF
     (40% + 4% per DEF on Perfect, up to 85%).
-  - **Shield Wall** (Warrior, 5 Mana): an enhanced block for physical attacks (30% / 50% + DEF,
+  - **Shield Wall** (Warrior, 6 Stamina): an enhanced block for physical attacks (30% / 50% + DEF,
     up to 90%).
-  - **Ward** (Mage, 5 Mana): the magical version, for magic attacks.
-  - **Parry** (Rogue): tight timing on every note; Perfect negates a hit.
+  - **Ward** (Mage, 6 Mana): the magical version, for magic attacks.
+  - **Parry** (Rogue, free): tight timing on every note; Perfect negates a hit (all Perfect: +4 Stamina).
   - **Combat Roll** (Hunter, 3 stamina): a dodge that also Slows the attacker, pushing it later
     in the turns.
-  - **Rest** (everyone): take the hit in full and press SPACE on the first note to get stamina
-    back (+2 Good, +3 Perfect).
-  - **Stamina** (Warrior 4, Mage 3, Hunter 6, Rogue 7) refills at the start of every fight.
   - Counter stays in the data but isn't given to any class right now.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero

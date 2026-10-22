@@ -730,17 +730,18 @@ func _show_root_menu() -> void:
 	_menu_header()
 	var c := _acting
 	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks.", "i_skill", null, "\n".join([
-		"Skills\tAction", "~From your class and your weapon", "Cost: most cost {mana}",
-		"QTE: every skill plays one. Perfect hits harder; a Miss does nothing, but the {mana} is still spent."]))
+		"Skills\tAction", "~From your class and your weapon", "Cost: physical skills cost {sta}, magical ones {mana}",
+		"QTE: every skill plays one. Perfect hits harder; a Miss does nothing, but the cost is still spent."]))
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight.", "i_cantrip", null, "\n".join([
 		"Cantrips\tAction", "~Free, once per fight each", "QTE: none, they always work.",
 		"More drop from fights and are sold in shops."]))
 	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item", null, "\n".join([
 		"Items\tAction", "~Free, single use", "QTE: none, they always work.", "Find more in loot and shops."]))
-	_add_button("Meditate", _do_meditate, false, "Restore {mana}.", "i_meditate", null, "\n".join([
-		"Meditate\tAction", "On Miss: nothing.", "On Success: +%d {mana}" % round(c.max_mana * Data.MEDITATE_MANA[1]),
-		"On Perfect: +%d {mana}" % round(c.max_mana * Data.MEDITATE_MANA[2]), "QTE: timing bar"]))
+	# Out of everything (no affordable skill, cantrip or item): the only way on is to wait.
+	if not (c.skills + c.cantrips + c.items).any(func(id): return Rules.can_use(c, id)):
+		_add_button("Wait", _do_wait, false, "Skip your turn.", "i_rest", null, "\n".join([
+			"Wait\tAction", "~Nothing else can be used right now.", "Your {sta} and {mana} refill at the start of the next fight."]))
 	# Revive only matters with allies (co-op): a lone hero never sees it.
 	if Rules.team(state, "party", false).size() > 1:
 		var downed := Rules.valid_targets(state, c, "downed_ally")
@@ -770,15 +771,15 @@ func _show_list(kind: String) -> void:
 		var brief := Rules.outcome_text(id, c, 1, true)
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			brief = "Already used this fight."
-		elif a.cost > c.mana:
-			brief = "Not enough {mana}."
+		elif a.cost > c.get(Data.cost_res(a), 0):
+			brief = "Not enough %s." % ("{sta}" if Data.cost_res(a) == "stamina" else "{mana}")
 		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), brief, "", Art.ability_icon(id),
 			Rules.ability_tooltip(id, c))
 		# Icon, name on the left, cost badge on the right.
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", BUTTON_FONT - 1)
 		if a.cost > 0:
-			_add_badge(b, "i_mana", a.cost)
+			_add_badge(b, "i_stamina" if Data.cost_res(a) == "stamina" else "i_mana", a.cost)
 	_add_back_button(_show_root_menu)
 	_fit_menu()
 	if ids.is_empty():
@@ -858,16 +859,10 @@ func _commit_revive(target: int) -> void:
 	action_chosen.emit({"uid": actor.uid, "action": "revive", "target": target, "quality": q})
 
 
-func _do_meditate() -> void:
+func _do_wait() -> void:
 	var actor := _acting
-	_set_waiting("%s meditates..." % actor.name)
-	var v: UnitView = _views.get(actor.uid)
-	if v:
-		v.set_pose("cast", null, Color("7fb2ff"))
-	var q := await _run_qte("timing", 0.8, "%s - Meditate" % actor.name, actor.uid)
-	if is_instance_valid(v):
-		v.clear_pose()
-	action_chosen.emit({"uid": actor.uid, "action": "meditate", "quality": q})
+	_set_waiting("%s waits." % actor.name)
+	action_chosen.emit({"uid": actor.uid, "action": "wait", "quality": 1})
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -890,8 +885,8 @@ func _autoplay_turn() -> void:
 		_commit_revive(downed[0])
 		return
 	var options: Array = (c.skills + c.cantrips + c.items).filter(func(id): return Rules.can_use(c, id))
-	if options.is_empty() or randf() < 0.1:
-		_do_meditate()
+	if options.is_empty():
+		_do_wait()
 		return
 	var id: String = options.pick_random()
 	var a := Data.ability(id)
@@ -960,6 +955,14 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		elif d.has("mana_cost"):
 			_add_badge(b, "i_mana", d.mana_cost)
 		buttons.append(b)
+	var affordable_any: bool = options.any(func(k): return Rules.can_defend(target, k))
+	if not affordable_any:
+		# Nothing affordable: brace and take the hit (otherwise single player, with no timer, would wait forever).
+		var brace := _add_button("Brace", func(): _choice_made.emit("none"), false, "Take the hit in full.", "i_block", null,
+			"Brace\tDefense\nNo cost: you take every hit in full.\n\n~" + incoming)
+		brace.custom_minimum_size.x = 143
+		brace.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		buttons.append(brace)
 	_fit_menu()
 	# Only co-op has a time limit (so one player can't stall the others); single player waits.
 	var timed := Net.is_online()
@@ -980,7 +983,8 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	picker.timed = timed
 	add_child(picker)
 	if Net.autoplay:
-		var auto_pick: String = options.filter(func(k): return Rules.can_defend(target, k)).pick_random()
+		var allowed: Array = options.filter(func(k): return Rules.can_defend(target, k))
+		var auto_pick: String = allowed.pick_random() if not allowed.is_empty() else "none"
 		get_tree().create_timer(0.4).timeout.connect(func(): _choice_made.emit(auto_pick))
 
 	var choice: String = await _choice_made
@@ -1167,7 +1171,7 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 
 # ================================================================ helpers
 
-## The hero's own action QTE (skill, Meditate, Revive). hero_uid: whose DEX and boons/curses
+## The hero's own action QTE (skill, Revive). hero_uid: whose DEX and boons/curses
 ## (Lucky Star, Jinxed) change the QTE speed.
 ## lit: the units that stay bright over the darkened screen (the hero and their target).
 func _run_qte(kind: String, spd: float, caption: String, hero_uid: int, lit: Array = []) -> int:
@@ -1619,7 +1623,7 @@ class UnitView extends Control:
 		var tex: Texture2D = icon
 		if tex == null:
 			tex = {"block": Art.sprite("i_block"), "shield_wall": Art.sprite("i_shield_wall"),
-				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry"), "rest": Art.sprite("i_rest")}.get(p, null)
+				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry")}.get(p, null)
 		if tex:
 			_pose_icon = TextureRect.new()
 			_pose_icon.texture = tex

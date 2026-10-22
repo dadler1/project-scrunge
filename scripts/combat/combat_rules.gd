@@ -244,7 +244,7 @@ static func has_qte(a: Dictionary) -> bool:
 
 static func can_use(actor: Dictionary, ability_id: String) -> bool:
 	var a := Data.ability(ability_id)
-	if a.is_empty() or actor.mana < a.cost:
+	if a.is_empty() or actor.get(Data.cost_res(a), 0) < a.cost:
 		return false
 	match a.kind:
 		"skill": return actor.skills.has(ability_id)
@@ -253,20 +253,14 @@ static func can_use(actor: Dictionary, ability_id: String) -> bool:
 	return false
 
 
-## payload: {"uid", "action": ability|meditate|revive, "ability", "target", "quality"}
+## payload: {"uid", "action": ability|revive|wait, "ability", "target", "quality"}
 static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dictionary, events: Array) -> bool:
 	var q := clampi(int(p.get("quality", 0)), 0, 2)
 	var qname: String = Data.QUALITY_NAMES[q]
 	match p.get("action", ""):
-		"meditate":
-			if q == 0:
-				log_event(events, "%s can't focus (Miss)." % actor.name)
-				events.append({"type": "miss", "uid": actor.uid})
-				return true
-			events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": "mana"})
-			var before: int = actor.mana
-			restore_mana(actor, int(round(actor.max_mana * Data.MEDITATE_MANA[q])), events)
-			log_event(events, "%s meditates (%s): +%d {mana}." % [actor.name, qname, actor.mana - before])
+		"wait":
+			# Only offered when nothing else can be used (out of Stamina and Mana, no items...).
+			log_event(events, "%s waits." % actor.name)
 			return true
 		"revive":
 			var t := find(state, int(p.get("target", -1)))
@@ -299,17 +293,17 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				targets = [tid]
 			if targets.is_empty():
 				return false
-			actor.mana -= a.cost
+			actor[Data.cost_res(a)] -= a.cost
 			if a.kind == "cantrip":
 				actor.cantrips_used.append(id)
 			elif a.kind == "item":
 				actor.items.erase(id)
+			var spent := " -" + Data.cost_text(a) if a.cost > 0 else ""
 			if q == 0:
-				# A missed QTE does nothing at all (the Mana, item or cantrip is still spent).
-				log_event(events, "%s uses %s... and misses!%s" % [actor.name, a.name, " -%d {mana}" % a.cost if a.cost > 0 else ""])
+				# A missed QTE does nothing at all (the Stamina or Mana, item or cantrip is still spent).
+				log_event(events, "%s uses %s... and misses!%s" % [actor.name, a.name, spent])
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
-			var spent := " -%d {mana}" % a.cost if a.cost > 0 else ""
 			log_event(events, ("%s uses %s (%s).%s" % [actor.name, a.name, qname, spent]) if has_qte(a) else "%s uses %s.%s" % [actor.name, a.name, spent])
 			var fx: String = a.get("fx", "slash")
 			var hits: int = a.get("hits", 1)
@@ -530,12 +524,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 		extra.append("-%d {mana}" % d.mana_cost)
 	if d.has("stamina_cost"):
 		extra.append("-%d {sta}" % d.stamina_cost)
-	if d.has("stamina_gain") and target.alive and not results.is_empty():
-		var gain: int = d.stamina_gain[clampi(int(results[0]), 0, 2)]
-		if gain > 0:
-			extra.append("+%d {sta}" % gain)
 	if defense == "parry" and perfects == hits and target.alive:
-		extra.append("+%d {mana}" % d.mana_on_perfect)
+		extra.append("+%d {sta}" % d.stamina_on_perfect)
 	extra.append("-%d {hp}" % took if took > 0 else "no damage")
 	if d.is_empty():
 		log_event(events, "%s braces for %s. %s" % [target.name, action.name, "  ".join(extra)])
@@ -544,12 +534,10 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if took > 0:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
-	if d.has("stamina_gain") and target.alive and not results.is_empty():
-		restore_stamina(target, d.stamina_gain[clampi(int(results[0]), 0, 2)], events)
 	if rolled and d.has("on_success") and attacker.alive:
 		add_status(attacker, d.on_success, target, 1, events)
 	if defense == "parry" and perfects == hits and target.alive:
-		restore_mana(target, d.mana_on_perfect, events)
+		restore_stamina(target, d.stamina_on_perfect, events)
 	if counter_power > 0.0 and target.alive and attacker.alive:
 		var counter_dmg := calc_damage(target, attacker, "atk", counter_power, 1.0)
 		log_event(events, "%s counters for %d {hp}!" % [target.name, counter_dmg])
@@ -646,7 +634,7 @@ static func describe_ability(id: String, user: Dictionary) -> String:
 		lines.append(_effect_line(eff, user, "yourself", qte))
 	var meta: Array = []
 	if a.cost > 0:
-		meta.append("Costs %d Mana." % a.cost)
+		meta.append("Costs %s." % Data.cost_text(a))
 	match a.kind:
 		"cantrip": meta.append("Once per combat.")
 		"item": meta.append("Single use.")
@@ -695,7 +683,7 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 		"cantrip":
 			lines.append("~Free, once per combat")
 	if a.kind == "skill":
-		lines.append("{mana}: %d" % a.cost)
+		lines.append("Cost: %s" % (Data.cost_text(a) if a.cost > 0 else "free"))
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
@@ -770,7 +758,7 @@ static func ability_rows(id: String, user: Dictionary) -> Array:
 		rows.append(["Hit", outcome_text(id, user, 1, true)])
 		rows.append(["Perfect", outcome_text(id, user, 2, true)])
 		if a.cost > 0:
-			rows.append(["Cost", "%d {mana}" % a.cost])
+			rows.append(["Cost", Data.cost_text(a)])
 		rows.append(["QTE", {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash",
 			"direction": "reaction arrow"}.get(a.qte, a.qte) + (" (harder)" if a.get("qte_speed", 1.0) > 1.0 else "")])
 	else:
@@ -805,7 +793,7 @@ static func gear_tooltip(id: String) -> String:
 		lines.append("#Skills")
 		for s in wt.skills:
 			var sk := Data.ability(s)
-			lines.append("%s: %s" % [sk.name, "%d {mana}" % sk.cost if sk.cost > 0 else "free"])
+			lines.append("%s: %s" % [sk.name, Data.cost_text(sk) if sk.cost > 0 else "free"])
 	lines.append("")
 	lines.append("Value: %d gold" % Data.price(id))
 	return "\n".join(lines)

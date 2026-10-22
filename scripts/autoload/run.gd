@@ -244,7 +244,7 @@ func qte_speed(hero_id: int) -> float:
 	return mult
 
 
-## QTE speed multiplier from DEX, for the hero's own skill, Meditate, Revive and trap-disarm
+## QTE speed multiplier from DEX, for the hero's own skill, Revive and trap-disarm
 ## QTEs (not defenses): each point above Data.DEX_BASE is DEX_QTE_STEP slower, below is faster.
 func dex_qte_speed(hero_id: int) -> float:
 	var h := hero(hero_id)
