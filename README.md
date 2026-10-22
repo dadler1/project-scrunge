@@ -58,8 +58,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   its tongue), a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
-- **Defending**: there are no defense actions. Every incoming attack is defended with a minigame
-  picked by its style (`Rules.defense_qte`): several hits are a **rhythm** (each hit a note that
+- **Defending**: there are no defense actions. When a monster attacks you, a big **Defend!**
+  button shows the attack and a 10-second countdown (`Data.DEFENSE_COUNTDOWN`); click it or press
+  Space to start its minigame (at 0 it starts on its own). The minigame is picked by the attack's style (`Rules.defense_qte`): several hits are a **rhythm** (each hit a note that
   slides to a strike line; press Space as it lands), a smash is **mashed** to brace, a spit or
   spray is a **direction** to sidestep, other magic a key **sequence**, and a single slash or bite
   a **timing** bar. Each hit is graded: **Miss** (caught off guard) takes 1.5x the damage, **Hit**

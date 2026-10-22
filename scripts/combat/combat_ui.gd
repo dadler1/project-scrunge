@@ -8,7 +8,6 @@ signal action_chosen(payload: Dictionary)
 signal defense_chosen(payload: Dictionary)
 signal reward_chosen(payload: Dictionary)
 signal leave_pressed
-signal _choice_made(choice: String)
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -26,6 +25,9 @@ const QTE_SCRIPTS := {
 	"direction": preload("res://scripts/qte/direction_qte.gd"),
 }
 const PANEL_Y := 262.0
+# What the Defend! prompt calls each defense minigame.
+const DEFENSE_KINDS := {"rhythm": "rhythm", "mash": "brace", "direction": "sidestep", "sequence": "counter-spell",
+	"timing": "block"}
 # What each defense minigame asks, worded for taking a blow (Rules.defense_qte picks the kind).
 const DEFENSE_HINTS := {
 	"mash": "BRACE for the blow! Mash SPACE",
@@ -940,15 +942,19 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var attacker := Rules.find(state, intent.attacker)
 	var action: Dictionary = intent.action
 	var force: String = intent.get("force", "normal")
+	var kind := Rules.defense_qte(action)
 	_clear_menu()
-	_set_title("!! %s: %s!" % [attacker.name, action.name])
+	_set_title("!! %s uses %s! (%s)" % [attacker.name, action.name, DEFENSE_KINDS[kind]])
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
+	await _defend_prompt(target)
+	if not is_inside_tree():
+		return
+	_clear_menu()
 	_set_waiting("%s defends!" % target.name)
 	var hero_v: UnitView = _views.get(uid)
 	var foe_v: UnitView = _views.get(attacker.uid)
 	if hero_v:
 		hero_v.set_pose("defend")
-	var kind := Rules.defense_qte(action)
 	var caption := "%s - defend against %s!" % [target.name, action.name]
 	var grades: Array = []
 	if kind == "rhythm":
@@ -989,6 +995,62 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
 	defense_chosen.emit({"serial": intent.serial, "uid": uid, "grades": grades})
 	_set_waiting("Bracing...")
+
+
+## The big Defend! button, so an attack's minigame never pops up unannounced: it starts when the
+## player clicks it or presses Space, or on its own when the countdown (Data.DEFENSE_COUNTDOWN,
+## the bar above it) runs out.
+func _defend_prompt(target: Dictionary) -> void:
+	_menu_grid.columns = 1
+	var b := Button.new()
+	b.text = "DEFEND!"
+	b.icon = Art.sprite("i_def")
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_color_override("font_color", Color("f1c40f"))
+	b.custom_minimum_size = Vector2(MENU_W, 40)
+	ShiftTip.attach(b, "%s braces: click or press Space to start." % target.name, "")
+	_menu_grid.add_child(b)
+	_menu_timer.max_value = Data.DEFENSE_COUNTDOWN
+	_menu_timer.value = Data.DEFENSE_COUNTDOWN
+	_menu_timer.visible = true
+	b.grab_focus.call_deferred()  # Space (ui_accept) presses it
+	var countdown := _DefendCountdown.new()
+	countdown.bar = _menu_timer
+	countdown.button = b
+	add_child(countdown)
+	b.pressed.connect(countdown.go)
+	if Net.autoplay:
+		get_tree().create_timer(0.4).timeout.connect(countdown.go)
+	await countdown.started
+	countdown.queue_free()
+
+
+## Counts the Defend! button down, then starts the defense on its own.
+class _DefendCountdown extends Node:
+	signal started
+	var bar: ProgressBar
+	var button: Button
+	var _left := Data.DEFENSE_COUNTDOWN
+	var _done := false
+
+	func _process(delta: float) -> void:
+		if _done:
+			return
+		_left -= delta
+		if is_instance_valid(bar):
+			bar.value = _left
+		if is_instance_valid(button):
+			button.text = "DEFEND!  %d" % ceili(maxf(_left, 0.0))
+		if _left <= 0.0:
+			go()
+
+	func go() -> void:
+		if _done:
+			return
+		_done = true
+		started.emit()
 
 
 # ================================================================ rewards
