@@ -62,7 +62,7 @@ func _render_pedestals(h: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.custom_minimum_size.x = 600
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 40)
 	body.add_child(row)
 	var user := Run.stats(h)
 	user.max_hp = user.hp
@@ -74,36 +74,40 @@ func _render_pedestals(h: Dictionary) -> void:
 		p.chosen = picked == id
 		p.dimmed = picked != "" and picked != id
 		p.enabled = picked == ""
-		p.tooltip_text = Rules.ability_tooltip(id, user)
+		p.card = Rules.ability_tooltip(id, user)
 		p.picked.connect(send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}))
 		row.add_child(p)
 
 
 ## One cantrip on its stone pedestal (assets/sprites/pedestal.png): the icon floats above it, the
-## name sits under it. Hover lights it up and shows the cantrip's card; click takes it. Once a
-## cantrip is taken, it glows and the others dim.
+## name sits under it. Hover lights it up and shows the cantrip's card beside the pedestal (never
+## over the icon); click takes it. Once a cantrip is taken, it glows and the others dim.
 class Pedestal extends Control:
 	signal picked
 
 	const RichTip = preload("res://scripts/ui/rich_tip.gd")
-	const SCALE := 3.0  # the pedestal (16x24) and the icon (16x16) are drawn at 3x
+	const SCALE := 3.0  # the pedestal and the 16x16 icon are drawn at 3x
 	const NAME_H := 14.0
 	const WIDTH := 112.0  # room for the longest cantrip names
-	const GLOW_PAD := 14.0  # room above the icon for its halo
+	const GLOW_PAD := 10.0  # room above the icon for its halo
+	const CARD_GAP := 6.0
 
 	var cantrip := ""
+	var card := ""  # the cantrip's tooltip (RichTip markup), shown beside the pedestal on hover
 	var chosen := false
 	var dimmed := false
 	var enabled := true
 	var _hovered := false
 	var _t := randf() * TAU  # each icon bobs at its own phase
+	var _layer: CanvasLayer
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(WIDTH, GLOW_PAD + 16 * SCALE + 4 + 24 * SCALE + 4 + NAME_H)
+		var ped := Vector2(Art.sprite("pedestal").get_size()) * SCALE
+		custom_minimum_size = Vector2(WIDTH, GLOW_PAD + 16 * SCALE + 4 + ped.y + 4 + NAME_H)
 		mouse_filter = MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if enabled else CURSOR_ARROW
-		mouse_entered.connect(func(): _hovered = true)
-		mouse_exited.connect(func(): _hovered = false)
+		mouse_entered.connect(_set_hovered.bind(true))
+		mouse_exited.connect(_set_hovered.bind(false))
 		var name_l := Art.label(Data.ability(cantrip).name, 9, Color("f1c40f") if chosen else Color("eeeaff"))
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_l.position = Vector2(0, custom_minimum_size.y - NAME_H)
@@ -112,8 +116,41 @@ class Pedestal extends Control:
 		add_child(name_l)
 		modulate = Color(1, 1, 1, 0.4) if dimmed else Color.WHITE
 
-	func _make_custom_tooltip(for_text: String) -> Object:
-		return RichTip.build(for_text)
+	func _exit_tree() -> void:
+		_set_hovered(false)
+
+	func _set_hovered(on: bool) -> void:
+		_hovered = on
+		if is_instance_valid(_layer):
+			_layer.queue_free()
+		_layer = null
+		if on and card != "" and is_inside_tree():
+			# The card goes in its own layer (over everything), placed in _process once it has a size.
+			_layer = CanvasLayer.new()
+			_layer.layer = 100
+			get_tree().root.add_child(_layer)
+			var box := PanelContainer.new()
+			box.theme = Art.theme  # a CanvasLayer doesn't pass the root's theme down
+			box.theme_type_variation = "TooltipPanel"
+			box.mouse_filter = MOUSE_FILTER_IGNORE
+			box.modulate.a = 0.0
+			box.add_child(RichTip.build(card))
+			_layer.add_child(box)
+
+	## Beside the pedestal: to its right, or to its left when there's no room, level with the icon.
+	func _place_card() -> void:
+		if not is_instance_valid(_layer) or _layer.get_child_count() == 0:
+			return
+		var box: Control = _layer.get_child(0)
+		box.reset_size()
+		var r := get_global_rect()
+		var view := get_viewport_rect().size
+		var x := r.end.x + CARD_GAP
+		if x + box.size.x > view.x - 2.0:
+			x = r.position.x - CARD_GAP - box.size.x
+		var y := clampf(r.position.y + GLOW_PAD, 2.0, view.y - box.size.y - 2.0)
+		box.position = Vector2(x, y)
+		box.modulate.a = 1.0
 
 	func _gui_input(event: InputEvent) -> void:
 		if enabled and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -122,17 +159,22 @@ class Pedestal extends Control:
 
 	func _process(delta: float) -> void:
 		_t += delta
+		_place_card()
 		queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
 		var base := Art.sprite("pedestal")
-		var ped := Vector2(16, 24) * SCALE
+		var ped := Vector2(base.get_size()) * SCALE
 		var ped_pos := Vector2((w - ped.x) / 2.0, size.y - NAME_H - 4 - ped.y)
 		var lit := chosen or (_hovered and enabled)
 		var bob := 0.0 if dimmed else roundf(sin(_t * 2.2) * 3.0)
 		var icon := Vector2(16, 16) * SCALE
 		var icon_pos := Vector2((w - icon.x) / 2.0, ped_pos.y - icon.y - 4 + bob)
+		# The pedestal's shadow on the floor, under its base.
+		draw_set_transform(Vector2(w / 2.0, ped_pos.y + ped.y - 1), 0.0, Vector2(1.0, 0.22))
+		draw_circle(Vector2.ZERO, ped.x * 0.62, Color(0, 0, 0, 0.35))
+		draw_set_transform(Vector2.ZERO)
 		if lit:
 			# A soft halo behind the icon (gold once chosen, pale blue on hover) and light on the pedestal top.
 			var c := Color(1, 0.85, 0.4) if chosen else Color(0.55, 0.85, 1.0)
@@ -141,7 +183,7 @@ class Pedestal extends Control:
 			for k in 4:
 				draw_circle(mid, icon.x * (0.72 - k * 0.14), Color(c, 0.07 * pulse))
 			draw_set_transform(Vector2(w / 2.0, ped_pos.y + 2 * SCALE), 0.0, Vector2(1.0, 0.3))
-			draw_circle(Vector2.ZERO, 7 * SCALE, Color(c, 0.3 * pulse))
+			draw_circle(Vector2.ZERO, ped.x * 0.45, Color(c, 0.3 * pulse))
 			draw_set_transform(Vector2.ZERO)
 		draw_texture_rect(base, Rect2(ped_pos, ped), false)
 		draw_texture_rect(Art.ability_icon(cantrip), Rect2(icon_pos, icon), false)
