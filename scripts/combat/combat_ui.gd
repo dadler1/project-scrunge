@@ -69,7 +69,7 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: VBoxContainer  # top-right: "Floor 1" (+ ELITE / BOSS) over the room circles
-var _gold_strip: HeroStrip      # top-left: gold
+var _gold_strip: HeroStrip      # top-left: HP and gold
 var _cantrip_strip: HeroStrip   # top-right, left of the room circles
 var _resource_strip: HeroStrip  # HP / Mana / Stamina, large, above the action buttons
 var _portrait: HeroPortrait
@@ -113,11 +113,11 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
-	# The controlled hero's gold top-left and cantrips top-right (left of the floor and room);
+	# The controlled hero's HP and gold top-left and cantrips top-right (left of the floor and room);
 	# HP / Mana / Stamina sit above the action buttons, their portrait in the bottom-left corner
 	# over the action panel (both added with it, below).
 	_gold_strip = HeroStrip.new()
-	_gold_strip.parts = ["gold"]
+	_gold_strip.parts = ["hp", "gold"]
 	_gold_strip.position = Vector2(4, 4)
 	add_child(_gold_strip)
 	_cantrip_strip = HeroStrip.new()
@@ -170,6 +170,8 @@ func _ready() -> void:
 	_resource_strip = HeroStrip.new()
 	_resource_strip.parts = ["resources"]
 	_resource_strip.big = true
+	_resource_strip.alignment = BoxContainer.ALIGNMENT_CENTER  # centered over the action buttons
+	_resource_strip.custom_minimum_size.x = MENU_W
 	menu.add_child(_resource_strip)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # never spill into the log
@@ -1494,11 +1496,11 @@ class UnitView extends Control:
 			return false
 		var body := _body
 		body.position += _sprite.position - Vector2((84 - _px) / 2.0, 0)  # follows lunges and idles
-		return body.grow(3).has_point(point)
 		if flying:
 			# Flyers also take the mouse anywhere between them and their shadow on the floor.
 			var r := _px * 0.26
 			body = body.merge(Rect2(42 - r, feet_y() - 4, r * 2.0, 6))
+		return body.grow(3).has_point(point)
 
 	func _set_intent_glow(on: bool) -> void:
 		_intent_glow = on

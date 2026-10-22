@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## The controlled hero's stats: HP, Mana, stamina and gold as icons with numbers, and an icon per
 ## cantrip (hover for its tooltip). Out of combat (door screen, events) it is one row along the top
-## with the cantrips at its right end. Combat splits it up (see `parts`): gold top-left, cantrips
+## with the cantrips at its right end. Combat splits it up (see `parts`): HP and gold top-left, cantrips
 ## top-right, and HP / Mana / Stamina large in the action panel. Out of combat it reads Run (Mana
 ## and stamina are full there); in combat combat_ui passes the hero's combatant so HP, Mana,
 ## stamina and used cantrips are live.
@@ -9,7 +9,7 @@ extends HBoxContainer
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
-## What this strip shows: any of "resources" (HP, Mana, Stamina), "gold", "cantrips".
+## What this strip shows: any of "resources" (HP, Mana, Stamina), "hp" (HP alone), "gold", "cantrips".
 var parts: Array = ["resources", "gold", "cantrips"]
 var big := false        # larger text and icons (the combat panel)
 var width := 608.0      # with resources and cantrips, the cantrips sit at the right end of this
@@ -39,8 +39,9 @@ func refresh() -> void:
 	var s := Run.stats(h)
 	var c := _combatant
 	# No HP bar and no name: the ratio is enough, and the name sits under the corner portrait.
-	if parts.has("resources"):
+	if parts.has("resources") or parts.has("hp"):
 		add_child(_stat("i_hp", "%d/%d" % [c.get("hp", h.hp), c.get("max_hp", s.hp)], Color("ff9a9a"), "hp"))
+	if parts.has("resources"):
 		add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
 		add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
 	if parts.has("gold"):
@@ -78,10 +79,10 @@ func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
 
 
 func _stat(icon_id: String, text: String, color: Color, desc_key: String) -> Control:
-	var l := Art.icon_label(icon_id, text, 10 if big else 7, color)
+	var l := Art.icon_label(icon_id, text, 12 if big else 7, color)
 	if big:
 		var icon: TextureRect = l.get_child(0)
-		icon.custom_minimum_size = Vector2(12, 12)
+		icon.custom_minimum_size = Vector2(14, 14)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		l.add_theme_constant_override("separation", 3)
