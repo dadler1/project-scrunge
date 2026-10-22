@@ -56,7 +56,7 @@ func render() -> void:
 		name_l.custom_minimum_size = Vector2(110, 0)
 		row.add_child(name_l)
 		if state.choices.has(h.id):
-			row.add_child(Art.label(state.choices[h.id], 9, Color("7ee081")))
+			row.add_child(Art.rich_label(state.choices[h.id], 9, Color("7ee081")))
 		elif h.owner != Net.my_id():
 			row.add_child(Art.label("Deciding...", 9, Color("b0a8e0")))
 		elif _training == h.id:

@@ -25,7 +25,7 @@ var state := {}
 var body: VBoxContainer
 var _art: TextureRect
 var _title: Label
-var _desc: Label
+var _desc: RichTextLabel
 var _continue: Button
 var _ready_label: Label
 var _overlay: Control
@@ -93,7 +93,8 @@ func _build_frame() -> void:
 	_title = Art.label("", 16, Color("f1c40f"))
 	_title.position = Vector2(82, 4)
 	main.add_child(_title)
-	_desc = Art.label("", 9, Color("d0c8f0"))
+	_desc = Art.rich_label("", 9, Color("d0c8f0"))  # HP, gold and stats as icons
+	_desc.fit_content = false
 	_desc.position = Vector2(82, 26)
 	_desc.size = Vector2(532, 46)
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -143,7 +144,7 @@ func _build_frame() -> void:
 	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_overlay)
-	_desc.text = "Waiting for all players..." if Net.is_online() else ""
+	_desc.text = Art.rich("Waiting for all players...") if Net.is_online() else ""
 
 
 func _open_inventory() -> void:
@@ -228,8 +229,9 @@ func clear_body() -> void:
 		c.queue_free()
 
 
-func add_text(text: String, size := 9, color := Color("eeeaff")) -> Label:
-	var l := Art.label(text, size, color)
+## A paragraph of room text; HP, gold, Mana, Stamina and stats show as icons (Art.rich).
+func add_text(text: String, size := 9, color := Color("eeeaff")) -> RichTextLabel:
+	var l := Art.rich_label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	l.custom_minimum_size = Vector2(600, 0)
 	body.add_child(l)
@@ -239,12 +241,14 @@ func add_text(text: String, size := 9, color := Color("eeeaff")) -> Label:
 func make_button(text: String, cb: Callable, disabled := false, min_size := Vector2(0, 18)) -> Button:
 	var b := Button.new()
 	b.text = text
-	if text.contains("{"):
-		# {mana} / {sta}: show the text as rich text over the button so the baubles can sit inline.
+	if Art.has_icons(text):
+		# HP, gold, Mana, stats...: show the text as rich text over the button so the icons sit inline.
 		b.text = ""
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		center.mouse_filter = MOUSE_FILTER_IGNORE
+		if disabled:
+			center.modulate = Color(1, 1, 1, 0.45)  # like a disabled button's text
 		b.add_child(center)
 		center.add_child(Art.rich_label("[center]%s[/center]" % text, 8))
 	b.disabled = disabled
@@ -361,7 +365,7 @@ func _check_finish() -> void:
 func _e_state(s: Dictionary) -> void:
 	state = s
 	_title.text = state.get("title", "")
-	_desc.text = state.get("desc", "")
+	_desc.text = Art.rich(state.get("desc", ""))
 	if state.has("art"):
 		_art.texture = Art.sprite(state.art)
 	clear_body()

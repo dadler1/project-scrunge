@@ -293,7 +293,7 @@ func _host_victory() -> void:
 		loot.gold = gold
 		if loot.item != "" and not Run.give_item(h, loot.item):
 			h.gold += Data.sell_price(loot.item)
-			Rules.log_event(events, "%s's bag is full: %s sold for %dg." % [h.name, Data.ability(loot.item).name, Data.sell_price(loot.item)])
+			Rules.log_event(events, "%s's bag is full: %s sold for %d gold." % [h.name, Data.ability(loot.item).name, Data.sell_price(loot.item)])
 		_rewards[h.id] = loot
 	var unlocked: Array = Progress.add("combats_won")
 	unlocked += Progress.add("perfect_defenses", _perfects)

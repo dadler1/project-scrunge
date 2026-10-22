@@ -1047,7 +1047,7 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(Art.label(h.name, 10, Color("f1c40f")))
-	head.add_child(Art.icon_label("i_gold", "+%d gold" % r.gold, 9, Color("f1c40f")))
+	head.add_child(Art.icon_label("i_gold", "+%d" % r.gold, 9, Color("f1c40f")))
 	if r.item != "":
 		var rarity: String = Data.ITEM_RARITY.get(r.item, "common")
 		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.ability(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])

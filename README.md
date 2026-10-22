@@ -93,6 +93,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
   only at a merchant, for half the price). Skills and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
+- **Icons in text**: event and combat text show HP, gold, Mana and Stamina as icons, and stats as
+  an icon followed by their short name (`Art.rich`); tooltips spell them out.
 - **Stats in events**: nothing is ever locked behind a stat. Checks use DEX (dexterity), ATK
   (strength) and MATK (intellect); every point above a check's number makes its QTE 6% slower,
   every point below 6% faster.

@@ -77,7 +77,7 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	h.gold -= entry.price
 	if entry.type != "cleanse":
 		entry.sold_to = h.name
-	state.log.append("%s bought %s for %dg." % [h.name, what, entry.price])
+	state.log.append("%s bought %s for %d gold." % [h.name, what, entry.price])
 	log_auto(state.log[-1])
 	return true
 
@@ -133,14 +133,13 @@ func render() -> void:
 	body.add_child(top)
 	top.add_child(Art.label("Buying for:", 9, Color("b0a8e0")))
 	for h in mine:
-		var b := make_button("%s (%dg)" % [h.name, h.gold], func():
+		var b := make_button("%s (%d gold)" % [h.name, h.gold], func():
 			_buyer = h.id
 			_replacing = -1
 			clear_body()
-			render())
+			render(), false, Vector2(110, 20))
 		b.toggle_mode = true
 		b.button_pressed = h.id == _buyer
-		b.icon = Art.icon("gold")
 		top.add_child(b)
 	var sell := make_button("Sell from your Bag", _open_inventory)
 	sell.icon = Art.icon("bag")
@@ -162,8 +161,8 @@ func render() -> void:
 			clear_body()
 			render(), false, Vector2(80, 20)))
 		return
-	# Few offers, all on screen at once (no scrolling): each is an icon tile (click to buy, price
-	# under it) with its name and type beside it; the full details are its tooltip.
+	# Few offers, all on screen at once (no scrolling): each is an icon tile (click to buy) with its
+	# name, type and price beside it; the full details are its tooltip.
 	(body.get_parent() as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -181,7 +180,8 @@ func render() -> void:
 		cell.add_theme_constant_override("separation", 6)
 		cell.custom_minimum_size = Vector2(196, 0)
 		RichTip.attach(cell, details)
-		var b := RichTip.tile(_entry_icon(entry), "%dg" % entry.price, details, Vector2(40, 42))
+		var b := RichTip.tile(_entry_icon(entry), "", details, Vector2(40, 42))
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		b.disabled = why != ""
 		b.pressed.connect(_buy.bind(i))
 		cell.add_child(b)
@@ -192,8 +192,9 @@ func render() -> void:
 		var name_l := Art.label(_entry_name(entry), 9, Color("f1c40f") if why == "" else Color("8a80c0"))
 		words.add_child(name_l)
 		words.add_child(Art.label(_entry_type(entry), 7, Color("b0a8e0")))
+		words.add_child(Art.rich_label("%d {gold}" % entry.price, 9, Color("f1c40f") if why == "" else Color("8a80c0")))
 		if why != "":
-			words.add_child(Art.label(why, 7, Color("8a80c0")))
+			words.add_child(Art.rich_label(why, 7, Color("8a80c0")))
 		for l in words.get_children():
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(words)

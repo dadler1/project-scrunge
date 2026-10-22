@@ -103,7 +103,7 @@ func render() -> void:
 				txt += " Found %d gold!" % r.gold
 			if r.curse != "":
 				txt += " Cursed: %s!" % Data.CURSES[r.curse].name
-			row.add_child(Art.label(txt, 9, [Color("ff6b6b"), Color("7ee081"), Color("f1c40f")][r.quality]))
+			row.add_child(Art.rich_label(txt, 9, [Color("ff6b6b"), Color("7ee081"), Color("f1c40f")][r.quality]))
 		elif h.owner == Net.my_id():
 			if _pending.has(h.id):
 				row.add_child(Art.label("...", 9, Color("b0a8e0")))
@@ -112,7 +112,6 @@ func render() -> void:
 				if t.has("disarm"):
 					var stat: String = t.disarm.stat
 					var b := make_button("Disarm (%s: %s)" % [Data.STAT_NAMES[stat], _odds(h)], _play.bind(h.id, true), _qte_busy, Vector2(150, 18))
-					b.icon = Art.icon({"matk": "mag"}.get(stat, stat))
 					b.tooltip_text = "%s. Your %s is %d (the check is %d): the more you have, the slower and easier the QTE." % [
 						t.disarm.verb, Data.STAT_NAMES[stat], Run.stats(h)[stat], t.disarm.min]
 					row.add_child(b)
