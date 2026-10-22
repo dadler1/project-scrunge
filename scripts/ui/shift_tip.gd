@@ -13,6 +13,7 @@ var _button: Control
 var _layer: CanvasLayer
 var _box: PanelContainer
 var _shift := false
+static var _shift_from_events := false  # shared by every tip: Shift as seen in input events
 
 
 static func attach(c: Control, brief_text: String, detail_text := "") -> void:
@@ -41,9 +42,22 @@ func _show() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 100  # over everything, like a tooltip
 	_button.get_tree().root.add_child(_layer)
-	_shift = Input.is_key_pressed(KEY_SHIFT) and detail != ""
+	_shift = _shift_held() and detail != ""
 	_build()
 	set_process(true)
+
+
+## Whether Shift is held. Asked three ways, since any one of them can miss it on some setups: the
+## key events this tip has seen, the Shift flag on mouse events, and Input's key state.
+func _shift_held() -> bool:
+	return _shift_from_events or Input.is_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SHIFT)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_SHIFT or event is InputEventKey and event.physical_keycode == KEY_SHIFT:
+		_shift_from_events = event.pressed
+	elif event is InputEventWithModifiers:
+		_shift_from_events = event.shift_pressed
 
 
 func _hide() -> void:
@@ -96,7 +110,7 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(_button) or not _button.is_visible_in_tree():
 		_hide()
 		return
-	var shift := Input.is_key_pressed(KEY_SHIFT) and detail != ""
+	var shift := _shift_held() and detail != ""
 	if shift != _shift:
 		_shift = shift
 		_build()
