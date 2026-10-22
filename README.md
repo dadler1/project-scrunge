@@ -112,8 +112,10 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   (strength) and MATK (intellect); every point above a check's number makes its QTE 6% slower,
   every point below 6% faster.
 
-- **Sound**: retro sound effects synthesized at startup (no audio files) for attacks, spells,
-  hits, dodges/blocks/parries, misses, deaths and QTE results.
+- **Sound**: retro sound effects (WAVs in `assets/sounds/`, 16-bit 22 kHz mono) for attacks, spells,
+  hits, dodges/blocks/parries, misses, deaths and QTE results. `Sfx.play("slash")` plays
+  `slash.wav`; add or replace a sound by dropping in a WAV with that name. Import sounds
+  uncompressed (`compress/mode=0` in the `.import` file) so they stay exactly as made.
 
 Not built yet: floors 2–4 (new monsters, items, events and bosses per floor), real art, music.
 
@@ -159,7 +161,7 @@ replaces it with a real illustration.
 | `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, skills, items, cantrips, boons, curses, floor step, doors), host-authoritative |
 | `scripts/autoload/progress.gd` | Lifetime counters and cantrip unlocks, saved on the host |
 | `scripts/autoload/art.gd` | Sprite loading (PNGs in `assets/sprites/`, recolours, hero compositing), backdrop, UI theme |
-| `scripts/autoload/sfx.gd` | Sound effects, synthesized from tone/noise layers: `Sfx.play("slash")` |
+| `scripts/autoload/sfx.gd` | Sound effects from `assets/sounds/`: `Sfx.play("slash")` |
 | `scripts/combat/combat.gd` | Host turn loop + RPCs |
 | `scripts/combat/combat_rules.gd` | Damage, statuses, intents, per-hit defenses, loot, generated descriptions |
 | `scripts/combat/combat_ui.gd` | Battlefield, animations and effects, menus, intent icons, defense prompt, loot |
