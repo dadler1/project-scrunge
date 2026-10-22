@@ -1496,6 +1496,10 @@ class UnitView extends Control:
 		var body := _body
 		body.position += _sprite.position - Vector2((84 - _px) / 2.0, 0)  # follows lunges and idles
 		return body.grow(3).has_point(point)
+		if flying:
+			# Flyers also take the mouse anywhere between them and their shadow on the floor.
+			var r := _px * 0.26
+			body = body.merge(Rect2(42 - r, feet_y() - 4, r * 2.0, 6))
 
 	func _set_intent_glow(on: bool) -> void:
 		_intent_glow = on
