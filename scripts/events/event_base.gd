@@ -19,6 +19,10 @@ const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
+const EventScene = preload("res://scripts/ui/event_scene.gd")
+const SCENE_TOP := 78.0     # the room's content starts here in the main panel...
+const SCENE_BOTTOM := 254.0  # ...and the scene ends here
+const SCENE_MIN_H := 48.0    # less room than this: no scene
 const Inventory = preload("res://scripts/ui/inventory.gd")
 
 var state := {}
@@ -31,6 +35,7 @@ var _ready_label: Label
 var _overlay: Control
 var _strip: HeroStrip
 var _portrait: HeroPortrait
+var _scene: Control
 var _qte_busy := false
 var _auto_done := {}  # autoplay: keys already acted on
 
@@ -111,6 +116,11 @@ func _build_frame() -> void:
 	scroll.add_child(body)
 	# Guardrail: whenever a room re-renders, rows of buttons get one width and font (none cut).
 	body.child_entered_tree.connect(func(_n): _queue_fit())
+	# A scene of the event fills whatever the room's content leaves empty below it.
+	_scene = EventScene.new()
+	_scene.visible = false
+	main.add_child(_scene)
+	body.minimum_size_changed.connect(_place_scene)
 
 	var bottom := Panel.new()
 	bottom.position = Vector2(392, 321)
@@ -221,6 +231,20 @@ func _queue_fit() -> void:
 func _fit_body() -> void:
 	_fit_queued = false
 	Art.fit_button_groups(body, 600.0)
+	_place_scene()
+
+
+## The event's scene sits right under the room's content and fills the panel down to its bottom
+## (hidden when the content leaves too little room, or the room has no scene, like the shop).
+func _place_scene() -> void:
+	var id: String = state.get("art", "")
+	var top := SCENE_TOP + body.get_combined_minimum_size().y + 6.0
+	_scene.visible = EventScene.has_scene(id) and SCENE_BOTTOM - top >= SCENE_MIN_H
+	if _scene.visible:
+		if _scene.art_id != id:
+			_scene.show_art(id)
+		_scene.position = Vector2(8, top)
+		_scene.size = Vector2(608, SCENE_BOTTOM - top)
 
 
 func clear_body() -> void:

@@ -121,7 +121,9 @@ arrow keys/WASD; the Mash QTE counts Space only. Defenses are picked by clicking
 All sprites are placeholders drawn from ASCII maps in `scripts/autoload/art.gd`.
 To use real art, drop a PNG into `assets/sprites/` named after the id (`warrior.png`,
 `slime.png`, `goblin_brute.png`, `backdrop_1.png`, ...). It replaces the placeholder
-automatically.
+automatically. Event rooms show an animated scene of the event under their content
+(`scripts/ui/event_scene.gd`); `scene_<event art id>.png` (e.g. `scene_wishing_well.png`)
+replaces it with a real illustration.
 
 ## Code layout
 
