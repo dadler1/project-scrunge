@@ -144,7 +144,13 @@ Add or replace one by dropping in a PNG with the right name (Godot imports it):
 | `s_<status>`, `p_<passive>`, `t_<intent>` | status, class passive and monster intent icons |
 | `i_<name>`, `icon_<room>` | UI icons, door / room icons |
 
+Sprites are being redrawn at double resolution (the art restyle; `slime.png` is the first): a PNG at
+twice its kind's original size (32x32 instead of 16x16 for monsters, heroes and skill icons, 16x16
+instead of 8x8 for small icons, 22x22 for room icons) shows at the same size on screen, with twice the
+detail. Old and new sprites work side by side (`Art.SIZE_1X` lists the original sizes).
+
 Heroes are assembled from their PNGs: the weapon is drawn on the hand and armor recolours the torso.
+Hand, grip and torso positions stay in original (16x16) pixels, whatever the PNGs' resolution.
 A few sprites are recolours of another one, made when loaded (`Art.RECOLORS`: the Goblin Brute,
 Rusty Sword, Bone Knife, armor and charm icons), so editing the base updates them; a PNG with the
 recolour's own name replaces it. A missing sprite shows as a magenta checker (and a warning).

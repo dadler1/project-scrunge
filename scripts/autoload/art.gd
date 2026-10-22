@@ -50,8 +50,47 @@ const RECOLORS := {
 	"g_warding_charm": {"base": "g_mana_amulet", "swap": {"b": "p", "u": "w"}},
 }
 
+# Sprites can be drawn at double resolution (2x the pixels, more detail): they show at the same size
+# on screen as the originals. A PNG bigger than its kind's original size (below, by id prefix or id;
+# everything else is 16) counts as a 2x sprite.
+const SIZE_1X := {"sk_": 16, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
+	"icon_": 11, "w_": 10, "pedestal": 28}
+const SIZE_1X_DEFAULT := 16  # heroes, monsters, event objects
+
 var _cache := {}
 var theme: Theme
+
+
+## A 2x sprite: draws its full-resolution PNG at the original sprite's size, so it fits wherever the
+## original did (buttons, labels, draw calls, layouts all see the original size).
+class HiRes extends Texture2D:
+	var source: Texture2D
+	var density: int
+
+	func _init(src: Texture2D = null, d := 2) -> void:
+		source = src
+		density = d
+
+	func _get_width() -> int:
+		return source.get_width() / density
+
+	func _get_height() -> int:
+		return source.get_height() / density
+
+	func _has_alpha() -> bool:
+		return source.has_alpha()
+
+	func _is_pixel_opaque(_x: int, _y: int) -> bool:
+		return true
+
+	func _draw(to: RID, pos: Vector2, modulate: Color, transpose: bool) -> void:
+		source.draw_rect(to, Rect2(pos, get_size()), false, modulate, transpose)
+
+	func _draw_rect(to: RID, rect: Rect2, tile: bool, modulate: Color, transpose: bool) -> void:
+		source.draw_rect(to, rect, tile, modulate, transpose)
+
+	func _draw_rect_region(to: RID, rect: Rect2, src: Rect2, modulate: Color, transpose: bool, clip_uv: bool) -> void:
+		source.draw_rect_region(to, rect, Rect2(src.position * density, src.size * density), modulate, transpose, clip_uv)
 
 
 func _ready() -> void:
@@ -66,13 +105,47 @@ func sprite(id: String) -> Texture2D:
 	var tex: Texture2D
 	if ResourceLoader.exists(path):
 		tex = load(path)
+		var d := _density(id, tex.get_size())
+		if d > 1:
+			tex = HiRes.new(tex, d)
 	elif RECOLORS.has(id) and has_sprite(RECOLORS[id].base):
-		tex = ImageTexture.create_from_image(recolor(sprite(RECOLORS[id].base).get_image(), RECOLORS[id].swap))
+		var base := sprite(RECOLORS[id].base)
+		tex = _textured(recolor(image(base), RECOLORS[id].swap), density(base))
 	else:
 		push_warning("Missing sprite: %s" % path)
 		tex = _missing()
 	_cache[id] = tex
 	return tex
+
+
+## 2 for a double-resolution sprite of this id and pixel size, else 1.
+func _density(id: String, px: Vector2) -> int:
+	var size_1x: int = SIZE_1X.get(id, SIZE_1X_DEFAULT)
+	for k: String in SIZE_1X:
+		if k.ends_with("_") and id.begins_with(k):
+			size_1x = SIZE_1X[k]
+	return 2 if maxf(px.x, px.y) > size_1x else 1
+
+
+## How many PNG pixels a sprite has per on-screen pixel of the original art (1, or 2 for 2x sprites).
+func density(tex: Texture2D) -> int:
+	return tex.density if tex is HiRes else 1
+
+
+## A sprite at full resolution: a 2x sprite's own PNG, at its pixel size, not its shown size.
+func full_res(tex: Texture2D) -> Texture2D:
+	return tex.source if tex is HiRes else tex
+
+
+## A sprite's pixels at full resolution.
+func image(tex: Texture2D) -> Image:
+	return full_res(tex).get_image()
+
+
+## A texture of these pixels, shown at 1/d size.
+func _textured(img: Image, d: int) -> Texture2D:
+	var tex := ImageTexture.create_from_image(img)
+	return HiRes.new(tex, d) if d > 1 else tex
 
 
 ## Whether there's a sprite for this id: its own PNG, or a recolour of one.
@@ -120,7 +193,7 @@ func _missing() -> Texture2D:
 func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 	var weapon_id: String = gear.get("weapon", "")
 	var armor_id: String = gear.get("armor", "")
-	var key := "hero_%s_%s_%s" % [cls, weapon_id, armor_id]
+	var key := "hero_%s_%s_%s" % [cls, weapon_id if gear.has("weapon") else "default", armor_id]
 	if _cache.has(key):
 		return _cache[key]
 	if not has_sprite(cls):
@@ -133,22 +206,40 @@ func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 			swap[ch] = armor.light
 		for ch in torso.dark:
 			swap[ch] = armor.dark
-	var img := recolor(sprite(cls).get_image(), swap, torso.get("rows", []))
 	# No gear given at all (menus): show the class's starting weapon. An empty slot: bare hands.
 	var w_sprite: String = CLASS_WEAPON.get(cls, "") if not gear.has("weapon") else Data.EQUIPMENT.get(weapon_id, {}).get("look", "")
-	if w_sprite != "" and has_sprite(w_sprite):
+	var has_weapon := w_sprite != "" and has_sprite(w_sprite)
+	# Hand, grip and torso rows are in original (1x) pixels: built at the higher of the body's and the
+	# weapon's resolution, a 1x part is scaled up to match.
+	var d := density(sprite(cls))
+	if has_weapon:
+		d = maxi(d, density(sprite(w_sprite)))
+	var rows: Array = torso.get("rows", [])
+	if not rows.is_empty():
+		rows = [rows[0] * d, (rows[1] + 1) * d - 1]
+	var img := recolor(_image_at(sprite(cls), d), swap, rows)
+	if has_weapon:
 		var hand: Vector2i = CLASS_HAND.get(cls, Vector2i(12, 8))
-		var origin: Vector2i = hand - WEAPON_GRIPS.get(w_sprite, Vector2i.ZERO)
-		var w_img: Image = sprite(w_sprite).get_image()
+		var origin: Vector2i = (hand - WEAPON_GRIPS.get(w_sprite, Vector2i.ZERO)) * d
+		var w_img: Image = _image_at(sprite(w_sprite), d)
 		for y in w_img.get_height():
 			for x in w_img.get_width():
 				var p := origin + Vector2i(x, y)
 				var c := w_img.get_pixel(x, y)
 				if c.a > 0.5 and p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height():
 					img.set_pixel(p.x, p.y, c)
-	var tex := ImageTexture.create_from_image(img)
+	var tex := _textured(img, d)
 	_cache[key] = tex
 	return tex
+
+
+## A sprite's pixels at density d (a 1x sprite is scaled up, pixel for pixel).
+func _image_at(tex: Texture2D, d: int) -> Image:
+	var img: Image = image(tex).duplicate()
+	var k := d / density(tex)
+	if k > 1:
+		img.resize(img.get_width() * k, img.get_height() * k, Image.INTERPOLATE_NEAREST)
+	return img
 
 
 func icon(id: String) -> Texture2D:

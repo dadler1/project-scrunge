@@ -8,7 +8,7 @@ extends Panel
 const SIZE := Vector2(48, 48)
 const CORNER := Vector2(4, 295)  # the same bottom-left spot on every screen (the name sits below)
 const NAME_W := 56.0  # the name is centered under the portrait; longer names are cut with "..."
-const FACE_ROWS := 7  # hero sprites are 16x16; the face is above the hands
+const FACE_ROWS := 7  # in original (16x16) pixels; the face is above the hands
 
 var track_run := true
 var hero_id := -1
@@ -99,27 +99,30 @@ func _refresh() -> void:
 ## hands don't count), with room for hair or helmet, plus the shoulders below it (shown only
 ## when the portrait hops).
 static func _face(tex: Texture2D) -> Texture2D:
-	var img := tex.get_image()
+	var img := Art.image(tex)
 	if img == null:
 		return tex
+	var d := Art.density(tex)  # a 2x sprite: found in its own pixels, measured in the original's
 	var skin: Array = [Art.PALETTE.s, Art.PALETTE.S]
 	var box := Rect2i()
-	for y in mini(img.get_height(), FACE_ROWS):
+	for y in mini(img.get_height(), FACE_ROWS * d):
 		for x in img.get_width():
 			var c := img.get_pixel(x, y)
 			if c.a > 0.5 and skin.any(func(k): return c.is_equal_approx(k)):
-				box = Rect2i(x, y, 1, 1) if box.size == Vector2i.ZERO else box.expand(Vector2i(x, y)).expand(Vector2i(x + 1, y + 1))
+				var p := Vector2i(x / d, y / d)
+				box = Rect2i(p, Vector2i.ONE) if box.size == Vector2i.ZERO else box.expand(p).expand(p + Vector2i.ONE)
 	if box.size == Vector2i.ZERO:
 		return tex
+	var full := img.get_size() / d
 	box = box.grow_individual(1, 2, 1, 0)
 	var side := maxi(box.size.x, box.size.y)
 	var center := box.get_center()
 	var region := Rect2i(center - Vector2i(side, side) / 2, Vector2i(side, side))
-	region.position = region.position.clamp(Vector2i.ZERO, img.get_size() - region.size)  # stay on the sprite
-	region.size.y = mini(side + maxi(3, side / 2), img.get_height() - region.position.y)  # + shoulders
+	region.position = region.position.clamp(Vector2i.ZERO, full - region.size)  # stay on the sprite
+	region.size.y = mini(side + maxi(3, side / 2), full.y - region.position.y)  # + shoulders
 	var atlas := AtlasTexture.new()
-	atlas.atlas = tex
-	atlas.region = Rect2(region)
+	atlas.atlas = Art.full_res(tex)
+	atlas.region = Rect2(region.position * d, region.size * d)
 	return atlas
 
 

@@ -1509,7 +1509,7 @@ class UnitView extends Control:
 	## monsters like slimes have empty rows above them).
 	func _body_rect(tex: Texture2D) -> Rect2:
 		var full := Rect2((84 - _px) / 2.0, 0, _px, _px)
-		var img := tex.get_image()
+		var img := Art.image(tex)
 		if img == null:
 			return full
 		var k := minf(_px / float(img.get_width()), _px / float(img.get_height()))
