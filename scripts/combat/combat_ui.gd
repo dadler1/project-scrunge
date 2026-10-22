@@ -1592,6 +1592,8 @@ class UnitView extends Control:
 			var n := ""
 			if k == "shield":
 				n = str(int(st.amount))
+			elif st.has("stacks"):
+				n = str(st.stacks)  # stacking debuffs show their stacks, not their turns
 			elif st.turns < 90 and k != "evade":
 				n = str(st.turns)
 			if n != "":

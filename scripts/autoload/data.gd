@@ -297,6 +297,20 @@ const STATUSES := {
 	"stun": {"name": "Stunned", "desc": "Loses its next turn."},
 	"shield": {"name": "Shielded", "desc": "Absorbs the next {amt} damage."},
 	"evade": {"name": "Evasive", "desc": "Completely avoids the next hit (only the first hit of a multi-hit attack)."},
+	# Stacking: each application adds stacks (up to max, 0 = no cap); amount = stacks x per. A new
+	# stack refreshes the timer unless keep_timer. burst: deals its amount when it runs out.
+	# stun_at: at that many stacks the target is stunned for a turn and the stacks reset. coat: the
+# poison's name as a weapon coating (the Rogue).
+	"wound": {"name": "Wounded", "desc": "SPD -{pct}% ({stacks} of 5 stacks).", "stacks": {"per": 0.1, "max": 5}},
+	"disorient": {"name": "Disoriented", "coat": "Disorienting poison", "desc": "Deals {pct}% less damage ({stacks} of 5 stacks).", "stacks": {"per": 0.1, "max": 5}},
+	"subtle": {"name": "Subtle Poison", "coat": "Subtle poison", "desc": "Bursts for {amt} damage when it runs out ({stacks} stacks).",
+		"stacks": {"per": 3.0, "max": 0}, "keep_timer": true, "burst": true},
+	"cripple": {"name": "Crippled", "coat": "Crippling poison", "desc": "{stacks} of 10 stacks: at 10 it's stunned for a turn.", "stacks": {"per": 1.0, "max": 10}, "stun_at": 10},
+	# Damage over time at the start of the target's turn, ignoring resistance (amount set when applied).
+	"bleed": {"name": "Bleeding", "desc": "Takes {amt} damage at the start of each turn."},
+	"burn": {"name": "Burning", "desc": "Takes {amt} magic damage at the start of each turn."},
+	# The Rogue's weapon coating: which poison its melee hits add (see the Rogue kit).
+	"coated": {"name": "Coated Weapon", "desc": "Melee hits add a stack of {poison}."},
 }
 
 # ---------------------------------------------------------------- defenses

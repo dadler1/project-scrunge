@@ -7,7 +7,8 @@ extends RefCounted
 ## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
 ## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
 
-const STATUS_ORDER := ["atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "weak", "vuln", "poison", "stun"]
+const STATUS_ORDER := ["coated", "atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "wound", "weak", "disorient",
+	"vuln", "poison", "bleed", "burn", "subtle", "cripple", "stun"]
 # Statuses that last one turn longer when applied on a Perfect.
 const PERFECT_BONUS_TURN := ["atk_up", "vuln", "poison", "weak", "slow", "haste"]
 const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit Attack", "aoe": "Area Attack",
@@ -41,6 +42,8 @@ static func stat(c: Dictionary, key: String) -> float:
 			v *= 1.0 + st.haste.amount
 		if st.has("slow"):
 			v *= 1.0 - st.slow.amount
+		if st.has("wound"):
+			v *= 1.0 - st.wound.amount
 	return v
 
 
@@ -58,6 +61,8 @@ static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key
 	var raw := stat(attacker, stat_key) * power * mult
 	if attacker.get("status", {}).has("weak"):
 		raw *= 1.0 - attacker.status.weak.amount
+	if attacker.get("status", {}).has("disorient"):
+		raw *= 1.0 - attacker.status.disorient.amount
 	var dmg := maxf(1.0, raw - stat(defender, res_key(dtype_of_stat(stat_key))) * 0.5)
 	if defender.get("status", {}).has("vuln"):
 		dmg *= 1.0 + defender.status.vuln.amount
@@ -132,6 +137,9 @@ static func effect_turns(eff: Dictionary, quality: int) -> int:
 
 static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> float:
 	var amount: float = eff.get("amount", 0.0)
+	if eff.get("floor", false):
+		# Bleed / Burn ticks: a share of the source's ATK or MATK, rounded down, at least 1 (any QTE result).
+		return maxf(1.0, floorf(amount * stat(source, eff.scale)))
 	if eff.has("scale"):
 		var mult: float = Data.ENEMY_DAMAGE_MULT if eff.type == "poison" and source.get("team", "") == "enemy" else 1.0
 		amount = maxf(1.0, round(amount * stat(source, eff.scale) * Data.OFFENSE_MULT[quality] * mult))
@@ -141,8 +149,11 @@ static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> 
 static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, quality: int, events: Array) -> void:
 	if not target.alive:
 		return
-	var amount := effect_amount(eff, source, quality)
 	var info: Dictionary = Data.STATUSES.get(eff.type, {})
+	if info.has("stacks"):
+		_add_stacks(target, eff, info, source, events)
+		return
+	var amount := effect_amount(eff, source, quality)
 	if info.get("stack", false) and target.status.has(eff.type):
 		amount += target.status[eff.type].amount
 	target.status[eff.type] = {"turns": effect_turns(eff, quality), "amount": amount}
@@ -152,6 +163,27 @@ static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, 
 		log_event(events, "%s's {s:%s} %s grows (+%d%%)." % [target.name, eff.type, name.to_lower(), round(amount * 100)])
 	else:
 		log_event(events, "%s is {s:%s} %s." % [target.name, eff.type, name if info.has("tier") else name.to_lower()])
+
+
+## A stacking status (Wound, the poisons...): add eff.stacks (default 1) up to the cap; a new stack
+## refreshes the timer unless the status keeps its first timer (Subtle poison's fuse).
+static func _add_stacks(target: Dictionary, eff: Dictionary, info: Dictionary, source: Dictionary, events: Array) -> void:
+	var prev: Dictionary = target.status.get(eff.type, {})
+	var cap: int = info.stacks.max
+	var stacks: int = prev.get("stacks", 0) + int(eff.get("stacks", 1))
+	if cap > 0:
+		stacks = mini(stacks, cap)
+	var per: float = eff.get("per", prev.get("per", info.stacks.per))  # evolutions can raise it
+	var turns: int = eff.get("turns", 3)
+	if info.get("keep_timer", false) and not prev.is_empty():
+		turns = prev.turns
+	target.status[eff.type] = {"turns": turns, "amount": stacks * per, "stacks": stacks, "per": per}
+	events.append({"type": "status", "uid": target.uid, "status": eff.type, "name": "%s %d" % [info.name, stacks]})
+	log_event(events, "%s is {s:%s} %s (%d)." % [target.name, eff.type, info.name.to_lower(), stacks])
+	if info.has("stun_at") and stacks >= info.stun_at:
+		target.status.erase(eff.type)
+		log_event(events, "The %s takes hold!" % info.name.to_lower())
+		add_status(target, {"type": "stun", "turns": 1}, source, 1, events)
 
 
 ## A monster's passive traits reacting to being hit.
@@ -172,15 +204,30 @@ static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 		apply_damage(c, int(c.status.poison.amount), events)
 		if not c.alive:
 			return false
+	for dot in ["bleed", "burn"]:
+		if c.status.has(dot):
+			log_event(events, "%s takes %d {hp} from {s:%s} %s." % [c.name, int(c.status[dot].amount), dot,
+				"bleeding" if dot == "bleed" else "burning"])
+			apply_damage(c, int(c.status[dot].amount), events)
+			if not c.alive:
+				return false
 	if c.status.has("stun"):
 		log_event(events, "%s is stunned!" % c.name)
 		can_act = false
+	var bursts: Array = []
 	for key in c.status.keys():
 		if c.status[key].turns >= 90:
 			continue  # lasts until used up (shield, evade) or for the whole fight (rage)
 		c.status[key].turns -= 1
 		if c.status[key].turns <= 0:
+			if Data.STATUSES.get(key, {}).get("burst", false):
+				bursts.append([key, int(c.status[key].amount)])
 			c.status.erase(key)
+	for b in bursts:  # after the loop: a burst can down the target (which clears its statuses)
+		log_event(events, "%s's {s:%s} %s bursts for %d {hp}!" % [c.name, b[0], Data.STATUSES[b[0]].name.to_lower(), b[1]])
+		apply_damage(c, b[1], events)
+		if not c.alive:
+			return false
 	return can_act
 
 
@@ -584,10 +631,13 @@ static func pct(x: float) -> String:
 	return "%d%%" % int(round(x * 100))
 
 
-## Status effect in words, e.g. "Vulnerable (+30% damage taken) for 3 turns".
-static func status_text(type: String, amount: float, turns: int) -> String:
+## Status effect in words, e.g. "Vulnerable (+30% damage taken) for 3 turns". st: the live status
+## (its stacks, a coating's poison), when there is one.
+static func status_text(type: String, amount: float, turns: int, st: Dictionary = {}) -> String:
 	var s: Dictionary = Data.STATUSES.get(type, {"name": type, "desc": ""})
 	var desc: String = s.desc.replace("{pct}", str(int(round(amount * 100)))).replace("{amt}", str(int(amount)))
+	desc = desc.replace("{stacks}", str(st.get("stacks", 1)))
+	desc = desc.replace("{poison}", Data.STATUSES.get(st.get("poison", ""), {}).get("coat", "poison"))
 	var t := ""
 	if turns < 90:
 		t = " for %d turn%s" % [turns, "" if turns == 1 else "s"]
@@ -595,7 +645,7 @@ static func status_text(type: String, amount: float, turns: int) -> String:
 
 
 static func status_tooltip(type: String, st: Dictionary) -> String:
-	return status_text(type, st.get("amount", 0.0), st.get("turns", 1))
+	return status_text(type, st.get("amount", 0.0), st.get("turns", 1), st)
 
 
 ## Full description of an ability with real numbers for this user (stats: atk, matk, max_hp, max_mana).
