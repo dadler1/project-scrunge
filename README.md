@@ -20,9 +20,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
   **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Revive and
-  trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** widens
-  the timing windows of the defense minigames and raises how much Block / Shield Wall / Ward
-  negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
+  trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** makes
+  the defense minigames easier (wider timing windows). **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
 - **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips (shown on stone pedestals) from the unlocked
@@ -32,12 +31,10 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Stamina and Mana**: physical abilities cost Stamina, magical ones Mana, chosen by each
   ability's fantasy (`res` in `Data.ABILITIES`). Pools: Warrior 30 / 10, Hunter 25 / 15,
   Rogue 28 / 12, Mage 10 / 40 (Stamina / Mana); both refill at the start of every fight.
-  **Dodges** (Warrior 2, Mage 3, Hunter 4, Rogue 4) are charges for Dodge and Combat Roll, also
-  refilled every fight and listed on the character sheet.
 - **Turn order** by speed. On your turn choose **Skills** (cost Stamina or Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE) or **Revive**
   (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
-  left, **Wait** skips the turn (and **Brace** takes an attack in full). Hovering a combat button
+  left, **Wait** skips the turn. Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
 - **Combat screen**: your gold top-left and your cantrips top-right, your HP, Mana and Stamina
   large above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
@@ -61,21 +58,13 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   its tongue), a wind-up then one lunge/shot per hit (so 1, 2 and 3 hits
   look different), projectiles, sparks and screen shake. While you play a QTE your hero takes a
   stance: weapon ready, a magic circle for spells, the item held up, a sparkle for cantrips.
-- **Rhythm defenses**: each hit of an attack is a note that slides to a strike line; heavy
-  hits are big, slow notes, light hits small and quick. In co-op you get 30 seconds to pick a defense (single player has no time limit),
-  then play it on the notes while the monster swings on every beat and your hero visibly
-  dodges, blocks, parries or wards each one:
-  - **Dodge** (everyone, uses a Dodge): press the arrow on the first note to avoid that hit
-    completely; later hits land in full. Easier against heavy attacks, harder against light ones.
-  - **Block** (everyone, 2 Stamina): press on every note; each blocked hit loses 20% + 3% per DEF
-    (40% + 4% per DEF on Perfect, up to 85%).
-  - **Shield Wall** (Warrior, 6 Stamina): an enhanced block for physical attacks (30% / 50% + DEF,
-    up to 90%).
-  - **Ward** (Mage, 6 Mana): the magical version, for magic attacks.
-  - **Parry** (Rogue, free): tight timing on every note; Perfect negates a hit (all Perfect: +4 Stamina).
-  - **Combat Roll** (Hunter, uses a Dodge): a dodge that also Slows the attacker, pushing it later
-    in the turns.
-  - Counter stays in the data but isn't given to any class right now.
+- **Defending**: there are no defense actions. Every incoming hit is defended with a minigame
+  (for now the rhythm: each hit is a note that slides to a strike line; press Space as it lands),
+  graded per hit: **Miss** (caught off guard) takes 1.5x the damage, **Hit** the damage after
+  PRES / MRES, **Perfect** half (`Data.DEFENSE_MULT`). DEF widens the timing windows; heavy hits
+  are big notes with a wider window, light hits small with a tighter one. An attack's side
+  effects land on the grades in its `effect_on` (all by default). Evasive still avoids a hit
+  outright.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero
   **evolve** one random basic skill into one of two stronger versions.
@@ -113,7 +102,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   every point below 6% faster.
 
 - **Sound**: retro sound effects (WAVs in `assets/sounds/`, 16-bit 22 kHz mono) for attacks, spells,
-  hits, dodges/blocks/parries, misses, deaths and QTE results. `Sfx.play("slash")` plays
+  hits, Perfect defenses, misses, deaths and QTE results. `Sfx.play("slash")` plays
   `slash.wav`; add or replace a sound by dropping in a WAV with that name. Import sounds
   uncompressed (`compress/mode=0` in the `.import` file) so they stay exactly as made.
 
@@ -129,7 +118,7 @@ Open the project in Godot 4.7 and press Play.
   Tailscale or ZeroTier.
 
 Controls: mouse, or arrow keys/Enter to navigate menus. QTEs use Space/Enter/click and
-arrow keys/WASD; the Mash QTE counts Space only. Defenses are picked by clicking. Esc backs out of menus.
+arrow keys/WASD; the Mash QTE counts Space only. Esc backs out of menus.
 
 ## Art
 

@@ -3,8 +3,8 @@ extends Control
 ## renders from the state snapshots the host broadcasts. Players only send their choices
 ## and QTE results to the host.
 ##
-## Every monster always shows its next action (its intent) so players can plan. Attacks are
-## played as a rhythm defense: one note per hit; heroes send back a result for each note.
+## Every monster always shows its next action (its intent) so players can plan. Each targeted
+## hero defends against an attack with a minigame and sends back a grade for each hit.
 ##
 ## Host -> all  : _c_state, _c_turn, _c_intent, _c_victory, _c_end
 ## Peer -> host : _h_action, _h_defense, _h_reward
@@ -22,7 +22,7 @@ var ui: CombatUI
 # ---- host only
 var _started := false
 var _intent := {}          # current enemy attack waiting for defenses
-var _defenses := {}        # target uid -> {"defense", "results": [quality per hit]}
+var _defenses := {}        # target uid -> [defense grade per hit] (0 Miss, 1 Hit, 2 Perfect)
 var _intent_serial := 0
 var _rewards := {}         # hero id -> loot; erased as players confirm
 var _next_enemy_uid := 100
@@ -74,12 +74,11 @@ func _host_setup() -> void:
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
 			"hp": h.hp, "max_hp": s.hp, "mana": int(round(s.mana * Run.start_mana_fraction(h))), "max_mana": s.mana,
-			"stamina": s.stamina, "max_stamina": s.stamina, "dodges": s.dodge, "max_dodges": s.dodge,
+			"stamina": s.stamina, "max_stamina": s.stamina,
 			"atk": s.atk, "pow": s.pow, "dex": s.dex, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
 			"skills": Run.skills(h), "cantrips": h.cantrips.duplicate(),
 			"items": Run.items(h), "cantrips_used": [],
-			"defenses": Data.defenses_for(h["class"]),
 			"passive": Data.CLASSES[h["class"]].get("passive", {}).get("id", ""),
 			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
 		})
@@ -196,17 +195,17 @@ func _enemy_act(c: Dictionary) -> void:
 	for uid in targets:
 		var t := Rules.find(state, uid)
 		if not _owner_connected(t):
-			_defenses[uid] = {"defense": "block", "results": _intent.beats.map(func(_b): return 1)}
+			_defenses[uid] = _intent.beats.map(func(_b): return 1)  # nobody to play it: a plain Hit
 	_maybe_resolve_intent()
-	# Safety net so a stalled client can't freeze the fight (co-op only: single player has no
-	# time limit to choose a defense).
+	# Safety net so a stalled client can't freeze the fight (co-op only): after the Defend!
+	# countdown and a generous minigame, anyone who hasn't answered takes plain Hits.
 	if not Net.is_online():
 		return
 	var serial := _intent_serial
-	if await _sleep(Data.DEFENSE_CHOICE_TIME + 12.0) and _intent.get("serial", -1) == serial:
+	if await _sleep(Data.DEFENSE_COUNTDOWN + 20.0) and _intent.get("serial", -1) == serial:
 		for uid in _intent.targets:
 			if not _defenses.has(uid):
-				_defenses[uid] = {"defense": "none", "results": []}
+				_defenses[uid] = []
 		_maybe_resolve_intent()
 
 
@@ -246,8 +245,7 @@ func _maybe_resolve_intent() -> void:
 	events.append({"type": "act", "uid": attacker.uid, "targets": intent.targets, "fx": intent.action.get("fx", "slash"),
 		"hits": intent.beats.size(), "heavy": intent.force == "heavy"})
 	for uid in intent.targets:
-		var d: Dictionary = _defenses[uid]
-		_perfects += Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, d.defense, d.results, events)
+		_perfects += Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, _defenses[uid], events)
 	if attacker.alive:
 		_self_effects(attacker, intent.action, events)
 		Rules.roll_intent(state, attacker)
@@ -351,13 +349,10 @@ func _h_defense(p: Dictionary) -> void:
 	var t := Rules.find(state, uid)
 	if t.is_empty() or not _intent.targets.has(uid) or _defenses.has(uid) or t.owner != Net.sender_id():
 		return
-	var defense: String = p.get("defense", "none")
-	if not t.get("defenses", []).has(defense) or not Rules.can_defend(t, defense):
-		defense = "none"
-	var results: Array = []
-	for r in p.get("results", []).slice(0, _intent.beats.size()):
-		results.append(clampi(int(r), 0, 2))
-	_defenses[uid] = {"defense": defense, "results": results}
+	var grades: Array = []
+	for r in p.get("grades", []).slice(0, _intent.beats.size()):
+		grades.append(clampi(int(r), 0, 2))
+	_defenses[uid] = grades
 	_maybe_resolve_intent()
 
 

@@ -1,6 +1,6 @@
 extends Control
 
-const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "dodge": "i_dodges", "dex": "i_dex", "matk": "i_mag", "def": "i_dodge",
+const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "dex": "i_dex", "matk": "i_mag", "def": "i_dodge",
 	"pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 
 var _list: VBoxContainer

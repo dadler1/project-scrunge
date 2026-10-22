@@ -381,10 +381,10 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 # Resources are shown as icons, not words: text says {mana} / {sta} / {hp} / {gold}, which rich()
 # turns into the icons and words() into "Mana" / "Stamina" / "HP" / "gold" (tooltips). Stats are an
 # icon followed by their short name: {atk} -> [sword] ATK.
-const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "gold": "i_gold", "dodge": "i_dodges", "atk": "i_atk",
+const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "gold": "i_gold", "atk": "i_atk",
 	"matk": "i_mag", "dex": "i_dex", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"],
-	"{gold}": ["i_gold", "gold"], "{dodge}": ["i_dodges", "Dodge"]}
+	"{gold}": ["i_gold", "gold"]}
 const STAT_ABBR_TOKENS := {"{atk}": "atk", "{matk}": "matk", "{dex}": "dex", "{def}": "def", "{pres}": "pres",
 	"{mres}": "mres", "{spd}": "spd"}
 # {s:poison} etc.: a status's own icon (rich) or its name (words).

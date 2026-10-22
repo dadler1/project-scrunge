@@ -17,28 +17,25 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 # DEX: makes the hero's own skill, Revive and trap-disarm QTEs slower and easier
 #   (DEX_QTE_STEP per point away from DEX_BASE; see Run.dex_qte_speed). Defenses use DEF instead.
 # MATK: spells deal MATK x the spell's power.
-# DEF: widens the timing windows of the defense minigames (easier dodges, blocks, parries) and
-#   raises the share of each hit Block, Shield Wall and Ward negate.
+# DEF: makes the defense minigames easier (wider timing windows, fewer presses to mash).
 # PRES / MRES: physical / magical resistance. Each hit loses half of it.
-# Stamina: dodging costs it (Dodge, Combat Roll). Full at the start of every fight; the Rest
-#   defense gets some back mid-fight.
+# Stamina: physical skills cost it. Full at the start of every fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 # Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
-const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dodge": "Dodge", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
+const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
 	"def": "DEF", "pres": "PRES", "mres": "MRES", "spd": "SPD"}
 # Stats shown to players, in order (POW is hidden).
-const STAT_ORDER := ["hp", "mana", "stamina", "dodge", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
+const STAT_ORDER := ["hp", "mana", "stamina", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"mana": "Mana. Magical abilities cost it. Full at the start of every fight.",
-	"stamina": "Stamina. Physical abilities cost it, and Block and Shield Wall. Full at the start of every fight.",
-	"dodge": "Dodges per fight. Dodge and Combat Roll each use one; they come back at the start of every fight.",
+	"stamina": "Stamina. Physical abilities cost it. Full at the start of every fight.",
 	"dex": "Dexterity. Higher DEX makes your skill, Revive and trap-disarm QTEs slower and easier.",
 	"atk": "Attack. Physical skills deal ATK x their power. Comes from your weapon and your strength.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
 	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
-	"def": "Defense. Widens the timing windows of dodge, block, parry and ward, and makes Block, Shield Wall and Ward negate more.",
+	"def": "Defense. Makes the minigames you play to defend against attacks easier.",
 	"pres": "Physical resistance. Each physical hit loses half your PRES.",
 	"mres": "Magical resistance. Each magical hit loses half your MRES.",
 	"spd": "Speed. Higher SPD acts earlier every round.",
@@ -66,37 +63,33 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Tough front-liner who grows stronger with every blow taken.",
-		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dodge": 2, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["strike", "iron_will"], "weapon": "iron_sword",
 		"passive": {"id": "combat_rage", "name": "Combat Rage", "desc": "+1 {sta} every time you're hit."},
-		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
 	},
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Quick marksman who wounds and bleeds foes.",
-		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dodge": 4, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
 		"passive": {"id": "keen_eye", "name": "Keen Eye", "desc": "+5% damage per {spd} you have over the target (max +30%); -10% when slower."},
-		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
 	},
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who rains fire on every foe.",
-		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dodge": 3, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
 		"passive": {"id": "arcane_flow", "name": "Arcane Flow", "desc": "Perfect spells refund half their {mana}."},
-		"defense": "ward",
 		"items": ["health_potion", "bomb"],
 	},
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker with a poison for every fight.",
-		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dodge": 4, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "apply_poison"], "weapon": "dagger",
 		"passive": {"id": "opportunist", "name": "Opportunist", "desc": "Every melee hit adds a stack of your coated poison."},
-		"defense": "parry",
 		"items": ["health_potion", "bomb"],
 	},
 }
@@ -291,54 +284,22 @@ const STATUSES := {
 	"coated": {"name": "Coated Weapon", "desc": "Melee hits add a stack of {poison}."},
 }
 
-# ---------------------------------------------------------------- defenses
-# Every enemy attack is a rhythm track: one note per hit, landing on the action's "beats"
-# (seconds). Heavy attacks are big, slow notes. Each defense is played on those notes.
-# window = [Good, Perfect] timing window in seconds; DEF widens it, attack speed shrinks it.
-# first_only: only the first note matters (dodges). arrow: press the arrow shown on that note
-# instead of SPACE (dodges; harder against light attacks, easier against heavy ones).
-# block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
-# cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
-# the other type). mana_cost / stamina_cost: spent to use it. charge: uses one of the hero's Dodges. stamina_on_perfect: Stamina back if every note is Perfect.
-# short: a one-line "how", shown in the combat menu's hover box (desc is the full tooltip).
-# Everyone has Dodge and Block; each class adds its own (CLASSES.defense).
-const DEFENSES := {
-	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "charge": true,
-		"short": "Press the arrow on the first note to dodge that hit.",
-		"desc": "Uses a Dodge. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
-	"block": {"name": "Block", "window": [0.14, 0.06], "stamina_cost": 2,
-		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
-		"short": "Press SPACE on every note.",
-		"desc": "2 Stamina. Press SPACE on every note. Each blocked hit loses 20% + 3%/DEF (Perfect: 40% + 4%/DEF, max 85%). Best vs many small hits."},
-	"shield_wall": {"name": "Shield Wall", "window": [0.14, 0.06], "vs": "physical", "stamina_cost": 6,
-		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"short": "Press SPACE on every note. Best vs physical.",
-		"desc": "Warrior, 6 Stamina. A stronger block for PHYSICAL hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs magic."},
-	"ward": {"name": "Ward", "window": [0.14, 0.06], "vs": "magic", "mana_cost": 6,
-		"block": {"base": [0.0, 0.3, 0.5], "per_def": [0.0, 0.03, 0.04], "cap": 0.9},
-		"short": "Press SPACE on every note. Best vs magic.",
-		"desc": "Mage, 6 Mana. A stronger block for MAGIC hits: 30% + 3%/DEF (Perfect: 50% + 4%/DEF, max 90%). Half as good vs physical."},
-	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "stamina_on_perfect": 4,
-		"short": "Tight SPACE on every note: Perfect negates, Good halves.",
-		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. Free. All Perfect: +4 Stamina."},
-	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "charge": true,
-		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
-		"short": "Arrow on the first note: dodge it and Slow the attacker.",
-		"desc": "Hunter, uses a Dodge. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
-	# Not assigned to any class right now.
-	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.0, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
-		"short": "Take 75% of each hit; timed notes strike back.",
-		"desc": "Take 75% of each hit. Every timed note strikes back for 40% of ATK (70% on Perfect)."},
-}
-const BASE_DEFENSES := ["dodge", "block"]
-const DEFENSE_CHOICE_TIME := 30.0  # seconds to choose before bracing (no reduction)
-const DODGE_FORCE_WINDOW := {"light": 0.65, "normal": 1.0, "heavy": 1.5}
+# ---------------------------------------------------------------- defending
+# Every incoming hit is defended with a minigame (picked by the attack's style), graded per hit:
+# Miss (caught off guard), Hit, or Perfect. A hit deals its damage after PRES / MRES times the
+# grade's multiplier. An attack's side effects land on the grades in its "effect_on" (default all).
+const DEFENSE_GRADES := ["Miss", "Hit", "Perfect"]
+const DEFENSE_MULT := [1.5, 1.0, 0.5]
+const DEFENSE_WINDOW := [0.14, 0.06]  # seconds either side of a beat for a Hit / a Perfect
+const DEFENSE_FORCE_WINDOW := {"light": 0.8, "normal": 1.0, "heavy": 1.25}  # heavy blows are easier to read
+const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense starts on its own
 
 # ---------------------------------------------------------------- monsters
 # Actions: target single | all | self. power per hit, hits (default 1), dtype physical | magic,
-# force light | normal | heavy (heavy = big slow notes, easy to dodge; light = hard to dodge),
-# beats = when each hit lands in the defense rhythm (seconds), speed scales defense timing.
-# effects land on heroes who take damage (or on the monster itself for target self);
+# force light | normal | heavy (heavy = slower, easier to defend; light = faster, harder),
+# beats = when each hit lands in the defense minigame (seconds), speed scales defense timing.
+# effects land on heroes who take damage (or on the monster itself for target self), on the
+# defense grades in effect_on (default all: ["miss", "hit", "perfect"]);
 # self_effects always apply to the monster. summon: monster id to call in (when there's room).
 # Normal monsters pick by weight; bosses loop their pattern. Everyone sees each monster's
 # next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
@@ -659,15 +620,6 @@ func sell_price(id: String) -> int:
 
 func is_gear(id: String) -> bool:
 	return EQUIPMENT.has(id)
-
-
-## The defenses a class can use: Dodge and Block for everyone, then the class's own.
-func defenses_for(cls: String) -> Array:
-	var out: Array = BASE_DEFENSES.duplicate()
-	var own: String = CLASSES.get(cls, {}).get("defense", "")
-	if own != "":
-		out.append(own)
-	return out
 
 
 ## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of strength). SPD -1".

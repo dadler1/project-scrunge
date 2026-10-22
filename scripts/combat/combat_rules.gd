@@ -541,23 +541,6 @@ static func live_targets(state: Dictionary, action: Dictionary, intent: Dictiona
 	return alive if not alive.is_empty() else pick_targets(state, action)
 
 
-## Share of a hit a blocking defense negates for a hero with this DEF, at QTE quality q.
-static func block_share(d: Dictionary, def_stat: float, q: int, dtype: String) -> float:
-	var b: Dictionary = d.block
-	var share := minf(b.cap, b.base[q] + b.per_def[q] * def_stat)
-	if d.has("vs") and d.vs != dtype:
-		share *= 0.5
-	return share
-
-
-## Whether a hero can afford a defense right now (Mana, Stamina, a Dodge left).
-static func can_defend(target: Dictionary, defense: String) -> bool:
-	var d: Dictionary = Data.DEFENSES.get(defense, {})
-	if d.get("charge", false) and target.get("dodges", 0) <= 0:
-		return false
-	return target.get("mana", 0) >= d.get("mana_cost", 0) and target.get("stamina", 0) >= d.get("stamina_cost", 0)
-
-
 static func restore_stamina(target: Dictionary, amount: int, events: Array) -> void:
 	if not target.has("max_stamina"):
 		return
@@ -566,29 +549,22 @@ static func restore_stamina(target: Dictionary, amount: int, events: Array) -> v
 	events.append({"type": "stamina", "uid": target.uid, "amount": target.stamina - before})
 
 
-## Resolve one monster attack against one hero, hit by hit, after their defense.
-## results: QTE quality for each note (0 Miss, 1 Good, 2 Perfect). defense "none" = braced.
-## Returns the number of Perfect notes.
+## Resolve one monster attack against one hero, hit by hit, after their defense minigame.
+## grades: the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect; a hit with none counts as a
+## Hit). Each hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; the attack's
+## effects land if any hit that dealt damage had a grade in the action's effect_on.
+## Returns the number of Perfect hits.
 static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, action: Dictionary,
-		defense: String, results: Array, events: Array) -> int:
+		grades: Array, events: Array) -> int:
 	if not target.alive:
 		return 0
-	var d: Dictionary = Data.DEFENSES.get(defense, {})
 	var hits: int = action.get("hits", 1)
-	var dtype: String = action.get("dtype", "physical")
 	var key := action_stat(action)
-	var counter_power := 0.0
+	var effect_on: Array = action.get("effect_on", ["miss", "hit", "perfect"])
 	var perfects := 0
 	var names: Array = []
 	var took := 0
-	var rolled := false
-	if d.has("mana_cost"):
-		target.mana = maxi(0, target.mana - d.mana_cost)
-		events.append({"type": "mana", "uid": target.uid, "amount": -d.mana_cost})
-	if d.has("stamina_cost"):
-		restore_stamina(target, -d.stamina_cost, events)
-	if d.get("charge", false):
-		target.dodges = maxi(0, target.get("dodges", 0) - 1)
+	var effect_lands := false
 	for i in hits:
 		if not target.alive:
 			break
@@ -596,65 +572,31 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 			events.append({"type": "pause", "t": 0.14})
 		events.append({"type": "strike", "uid": attacker.uid, "targets": [target.uid], "fx": action.get("fx", "slash"), "hit": i,
 			"heavy": action_force(action) == "heavy"})
-		var q: int = clampi(int(results[i]) if i < results.size() else 0, 0, 2)
-		var judged: bool = not d.is_empty() and not (d.get("first_only", false) and i > 0)
-		if judged:
-			names.append(Data.QUALITY_NAMES[q])
-			if q == 2:
-				perfects += 1
 		if try_evade(target, events):
 			continue
+		var q: int = clampi(int(grades[i]) if i < grades.size() else 1, 0, 2)
+		names.append(Data.DEFENSE_GRADES[q])
+		if q == 2:
+			perfects += 1
 		var base := calc_damage(attacker, target, key, action.get("power", 1.0), 1.0)
-		var dmg := base
-		var guard := ""
-		if d.get("arrow", false):
-			if i == 0:
-				dmg = 0 if q > 0 else base
-				guard = "ROLL" if (q > 0 and defense == "combat_roll") else ("DODGE" if q > 0 else "")
-				rolled = q > 0
-		elif d.has("block"):
-			dmg = maxi(0, int(round(base * (1.0 - block_share(d, stat(target, "def"), q, dtype)))))
-			guard = {"block": "BLOCK", "shield_wall": "WALL", "ward": "WARD"}.get(defense, "") if q > 0 else ""
-		elif d.has("mult"):
-			dmg = int(round(base * d.mult[q]))
-			guard = "PARRY" if defense == "parry" and q == 2 else ""
-			if d.has("counter"):
-				counter_power += d.counter[q]
-		if guard != "":
-			events.append({"type": "guard", "uid": target.uid, "text": guard})
-		if dmg > 0:
-			var before: int = target.hp
-			apply_damage(target, dmg, events)
-			took += before - target.hp
-			if target.get("passive", "") == "combat_rage" and target.alive:
-				restore_stamina(target, 1, events)  # Combat Rage: every hit taken gives Stamina
-	# One line per defense: what was played, what it cost or gave back, and the damage taken.
-	var extra: Array = []
-	if d.has("mana_cost"):
-		extra.append("-%d {mana}" % d.mana_cost)
-	if d.has("stamina_cost"):
-		extra.append("-%d {sta}" % d.stamina_cost)
-	if d.get("charge", false):
-		extra.append("-1 {dodge}")
-	if defense == "parry" and perfects == hits and target.alive:
-		extra.append("+%d {sta}" % d.stamina_on_perfect)
-	extra.append("-%d {hp}" % took if took > 0 else "no damage")
-	if d.is_empty():
-		log_event(events, "%s braces for %s. %s" % [target.name, action.name, "  ".join(extra)])
+		var dmg := maxi(1, int(round(base * Data.DEFENSE_MULT[q])))
+		if q != 1:  # a popup over the hero for the grades that change the damage
+			events.append({"type": "guard", "uid": target.uid, "text": "CAUGHT!" if q == 0 else "PERFECT!"})
+		var before: int = target.hp
+		apply_damage(target, dmg, events)
+		took += before - target.hp
+		if Data.DEFENSE_GRADES[q].to_lower() in effect_on:
+			effect_lands = true
+		if target.get("passive", "") == "combat_rage" and target.alive:
+			restore_stamina(target, 1, events)  # Combat Rage: every hit taken gives Stamina
+	var result := "-%d {hp}" % took if took > 0 else "no damage"
+	if names.is_empty():
+		log_event(events, "%s avoids %s. %s" % [target.name, action.name, result])
 	else:
-		log_event(events, "%s uses %s: %s. %s" % [target.name, d.name, ", ".join(names), "  ".join(extra)])
-	if took > 0:
+		log_event(events, "%s defends against %s: %s. %s" % [target.name, action.name, ", ".join(names), result])
+	if took > 0 and effect_lands:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
-	if rolled and d.has("on_success") and attacker.alive:
-		add_status(attacker, d.on_success, target, 1, events)
-	if defense == "parry" and perfects == hits and target.alive:
-		restore_stamina(target, d.stamina_on_perfect, events)
-	if counter_power > 0.0 and target.alive and attacker.alive:
-		var counter_dmg := calc_damage(target, attacker, "atk", counter_power, 1.0)
-		log_event(events, "%s counters for %d {hp}!" % [target.name, counter_dmg])
-		events.append({"type": "strike", "uid": target.uid, "targets": [attacker.uid], "fx": "slash", "hit": 0})
-		apply_damage(attacker, counter_dmg, events)
 	return perfects
 
 

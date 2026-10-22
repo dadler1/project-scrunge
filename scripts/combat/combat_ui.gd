@@ -61,8 +61,8 @@ const CAST_SOUNDS := {"magic": "magic", "fire": "fire", "frost": "frost", "heal"
 	"shield": "buff", "debuff": "debuff", "poison": "poison", "smoke": "dodge", "summon": "summon"}
 const STRIKE_SOUNDS := {"slash": "slash", "smash": "smash", "arrow": "arrow", "magic": "magic", "fire": "fire",
 	"frost": "frost", "poison": "poison"}
-const GUARD_SOUNDS := {"DODGE": "dodge", "ROLL": "dodge", "EVADE": "dodge", "BLOCK": "block", "WALL": "block",
-	"WARD": "block", "PARRY": "parry"}
+const GUARD_SOUNDS := {"EVADE": "dodge", "PERFECT!": "parry", "CAUGHT!": "hit_heavy"}
+const GUARD_COLORS := {"PERFECT!": Color("f1c40f"), "CAUGHT!": Color("ff6b6b")}
 
 var combat: Node
 var state := {}
@@ -534,9 +534,9 @@ func _play_event(e: Dictionary) -> void:
 			_float(v, "MISS", Color("a0a0b0"))
 		"guard":
 			Sfx.play(GUARD_SOUNDS.get(e.text, "block"))
-			_float(v, e.text, Color.WHITE)
+			_float(v, e.text, GUARD_COLORS.get(e.text, Color.WHITE))
 			if v:
-				_fx.ring(v.center(), Color.WHITE)
+				_fx.ring(v.center(), GUARD_COLORS.get(e.text, Color.WHITE))
 		"revive":
 			_float(v, "REVIVED", Color("f1c40f"))
 			if v:
@@ -701,10 +701,9 @@ func _add_back_button(cb: Callable) -> Button:
 
 
 
-## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble, or a wing (Dodges
-## left), and the number.
+## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble, and the number.
 func _add_badge(b: Button, icon_id: String, amount: int) -> void:
-	var col: Color = {"i_stamina": Color("c8e86b"), "i_dodges": Color("d8f4ff")}.get(icon_id, Color("a8ccff"))
+	var col: Color = {"i_stamina": Color("c8e86b")}.get(icon_id, Color("a8ccff"))
 	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, col)
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.alignment = BoxContainer.ALIGNMENT_END
@@ -933,140 +932,36 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var target := Rules.find(state, uid)
 	var attacker := Rules.find(state, intent.attacker)
 	var action: Dictionary = intent.action
-	var hits: int = intent.beats.size()
 	var force: String = intent.get("force", "normal")
-	var dtype: String = action.get("dtype", "physical")
-	var options: Array = target.get("defenses", Data.BASE_DEFENSES)
-	# The reaction prompt lives in the bottom action panel so the battlefield stays visible.
 	_clear_menu()
-	_menu_grid.columns = 2  # two wide columns so names and cost badges fit
-	var shape := "%d %s %s hit%s" % [hits, force, dtype, "" if hits == 1 else "s"]
-	if action.target == "all":
-		shape += ", hits everyone"
-	_set_title("!! %s: %s!" % [action.name, shape])
+	_set_title("!! %s: %s!" % [attacker.name, action.name])
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
-	var per := int(round(Rules.expected_damage(attacker, target, Rules.action_stat(action), action.get("power", 1.0), 1.0)))
-	var incoming := "Incoming: ~%d %s%s." % [per, dtype, " x%d hits" % hits if hits > 1 else ""]
-	if hits > 1:
-		incoming += " Many hits: Block beats Dodge."
-	elif force == "heavy":
-		incoming += " Heavy: easy to dodge."
-	elif force == "light":
-		incoming += " Light: hard to dodge."
-	var buttons := []
-	for i in options.size():
-		var key: String = options[i]
-		var d: Dictionary = Data.DEFENSES[key]
-		var affordable := Rules.can_defend(target, key)
-		# Hover: the one-line how; Shift: the full card (what it blocks, against this attack).
-		var detail: Array = ["%s\tDefense" % d.name, d.desc]
-		if d.has("block"):
-			var def_stat := Rules.stat(target, "def")
-			detail.append("Blocks: %s of each hit (Perfect %s)" % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)),
-				Rules.pct(Rules.block_share(d, def_stat, 2, dtype))])
-		detail.append("")
-		detail.append("~" + incoming)
-		var brief: String = d.short
-		if not affordable:
-			brief = "No {dodge} left this fight." if d.get("charge", false) else "Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}")
-		var b := _add_button(d.name, func(): _choice_made.emit(key), not affordable, brief, "i_" + key, null, "\n".join(detail))
-		b.custom_minimum_size.x = 143
-		# The cost sits on the right like a skill's Mana cost: a green (Stamina) or blue (Mana) bauble.
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if d.has("stamina_cost"):
-			_add_badge(b, "i_stamina", d.stamina_cost)
-		elif d.has("mana_cost"):
-			_add_badge(b, "i_mana", d.mana_cost)
-		elif d.get("charge", false):
-			_add_badge(b, "i_dodges", target.get("dodges", 0))  # Dodges left this fight
-		buttons.append(b)
-	var affordable_any: bool = options.any(func(k): return Rules.can_defend(target, k))
-	if not affordable_any:
-		# Nothing affordable: brace and take the hit (otherwise single player, with no timer, would wait forever).
-		var brace := _add_button("Brace", func(): _choice_made.emit("none"), false, "Take the hit in full.", "i_block", null,
-			"Brace\tDefense\nNo cost: you take every hit in full.\n\n~" + incoming)
-		brace.custom_minimum_size.x = 143
-		brace.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		buttons.append(brace)
-	_fit_menu()
-	# Only co-op has a time limit (so one player can't stall the others); single player waits.
-	var timed := Net.is_online()
-	_menu_timer.max_value = Data.DEFENSE_CHOICE_TIME
-	_menu_timer.value = Data.DEFENSE_CHOICE_TIME
-	_menu_timer.visible = timed
-	# Focus Dodge vs single hits, Block vs many (or the first one the hero can afford).
-	var order: Array = [1, 0] if hits > 1 else [0, 1]
-	order.append_array(range(2, buttons.size()))
-	for i in order:
-		if not buttons[i].disabled:
-			buttons[i].grab_focus.call_deferred()
-			break
-
-	var picker := _DefensePicker.new()
-	picker.ui = self
-	picker.bar = _menu_timer
-	picker.timed = timed
-	add_child(picker)
-	if Net.autoplay:
-		var allowed: Array = options.filter(func(k): return Rules.can_defend(target, k))
-		var auto_pick: String = allowed.pick_random() if not allowed.is_empty() else "none"
-		get_tree().create_timer(0.4).timeout.connect(func(): _choice_made.emit(auto_pick))
-
-	var choice: String = await _choice_made
-	picker.queue_free()
+	_set_waiting("%s defends!" % target.name)
+	var hero_v: UnitView = _views.get(uid)
+	var foe_v: UnitView = _views.get(attacker.uid)
+	if hero_v:
+		hero_v.set_pose("defend")
+	var q: Control = RhythmQTE.new()
+	q.configure(intent.beats, force, Rules.stat(target, "def"))
+	q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - defend against %s!" % [target.name, action.name])
+	# The attacker swings on every beat and the hero reacts to every graded hit.
+	q.beat.connect(func(_i):
+		if is_instance_valid(foe_v):
+			foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
+	q.judged.connect(func(_i, grade):
+		if is_instance_valid(hero_v):
+			hero_v.react(grade))
+	_stage_qte(q, [uid, attacker.uid])
+	await q.finished
+	var grades: Array = q.results
+	q.queue_free()
 	if not is_inside_tree():
 		return
+	if is_instance_valid(hero_v):
+		hero_v.clear_pose()
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
-	_set_waiting("%s: %s!" % [target.name, Data.DEFENSES[choice].name if choice != "none" else "Brace"])
-	var results: Array = []
-	if choice != "none":
-		var hero_v: UnitView = _views.get(uid)
-		var foe_v: UnitView = _views.get(attacker.uid)
-		if hero_v:
-			hero_v.set_pose(choice)
-		var q: Control = RhythmQTE.new()
-		q.configure(choice, intent.beats, force, Rules.stat(target, "def"))
-		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - %s vs %s!" % [target.name, Data.DEFENSES[choice].name, action.name])
-		# The attacker swings on every beat and the hero reacts to every judged note.
-		q.beat.connect(func(_i):
-			if is_instance_valid(foe_v):
-				foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
-		q.judged.connect(func(_i, quality):
-			if is_instance_valid(hero_v):
-				hero_v.react(choice, quality)
-				if quality > 0 and choice in ["parry", "block", "shield_wall"]:
-					_fx.burst(hero_v.center() + Vector2(hero_v.face_dir() * 14.0, 0), Color.WHITE, 6, 50.0, 0.25)
-				elif quality > 0 and choice == "ward":
-					_fx.ring(hero_v.center(), Color("b267d6")))
-		_stage_qte(q, [uid, attacker.uid])
-		await q.finished
-		results = q.results
-		q.queue_free()
-		if is_instance_valid(hero_v):
-			hero_v.clear_pose()
-	defense_chosen.emit({"serial": intent.serial, "uid": uid, "defense": choice, "results": results})
+	defense_chosen.emit({"serial": intent.serial, "uid": uid, "grades": grades})
 	_set_waiting("Bracing...")
-
-
-## Counts down the defense choice (co-op only). Defenses are picked by clicking (no hotkeys).
-class _DefensePicker extends Node:
-	var ui: Node
-	var bar: ProgressBar
-	var timed := true         # false in single player: no time limit
-	var _left := Data.DEFENSE_CHOICE_TIME
-	var _done := false
-
-	func _process(delta: float) -> void:
-		if _done or not timed:
-			return
-		_left -= delta
-		bar.value = _left
-		if _left <= 0.0:
-			_done = true
-			ui._choice_made.emit("none")
-
-	func _exit_tree() -> void:
-		_done = true
 
 
 # ================================================================ rewards
@@ -1646,12 +1541,9 @@ class UnitView extends Control:
 			"ready":
 				create_tween().tween_property(_sprite, "position:x", base + face_dir() * 4.0, 0.15)
 				_sprite.rotation = face_dir() * 0.08
-			"dodge", "combat_roll":
-				_sprite.scale = Vector2(1.08, 0.9)
+			"defend":
+				_sprite.scale = Vector2(1.04, 0.95)  # braced for the blow
 		var tex: Texture2D = icon
-		if tex == null:
-			tex = {"block": Art.sprite("i_block"), "shield_wall": Art.sprite("i_shield_wall"),
-				"parry": Art.sprite("i_parry"), "counter": Art.sprite("i_parry")}.get(p, null)
 		if tex:
 			_pose_icon = TextureRect.new()
 			_pose_icon.texture = tex
@@ -1675,33 +1567,19 @@ class UnitView extends Control:
 		_pose_icon = null
 		queue_redraw()
 
-	## React to one judged defense note.
-	func react(defense: String, q: int) -> void:
+	## React to one defended hit: a Miss flinches, a Hit gives a little, a Perfect barely moves
+	## and flashes.
+	func react(q: int) -> void:
 		var base := (84 - _px) / 2.0
 		if q == 0:
 			hit_flash()
 			return
-		match defense:
-			"dodge", "combat_roll":
-				# Hop back out of the way (a roll spins too).
-				var tw := create_tween()
-				tw.tween_property(_sprite, "position:x", base - face_dir() * 18.0, 0.1).set_trans(Tween.TRANS_QUAD)
-				tw.parallel().tween_property(_sprite, "position:y", -8.0, 0.1)
-				if defense == "combat_roll":
-					tw.parallel().tween_property(_sprite, "rotation", -face_dir() * TAU, 0.2)
-				tw.tween_property(_sprite, "position:x", base, 0.18)
-				tw.parallel().tween_property(_sprite, "position:y", 0.0, 0.18)
-				tw.tween_callback(func(): _sprite.rotation = 0.0)
-			"block", "shield_wall", "parry", "counter":
-				var tw := create_tween()
-				tw.tween_property(_sprite, "position:x", base - face_dir() * 4.0, 0.05)
-				tw.tween_property(_sprite, "position:x", base, 0.1)
-				if is_instance_valid(_pose_icon):
-					_pose_icon.modulate = Color(3, 3, 2)
-					create_tween().tween_property(_pose_icon, "modulate", Color.WHITE, 0.25)
-			"ward":
-				_pose_color = Color(2, 1.5, 2.5)
-				create_tween().tween_property(self, "_pose_color", Color.WHITE, 0.3)
+		var tw := create_tween()
+		tw.tween_property(_sprite, "position:x", base - face_dir() * (2.0 if q == 2 else 5.0), 0.05)
+		tw.tween_property(_sprite, "position:x", base, 0.1)
+		if q == 2:
+			_pose_color = Color(2.2, 2.0, 1.4)
+			create_tween().tween_property(self, "_pose_color", Color.WHITE, 0.3)
 
 	# ---- animations
 	## y of the unit's feet within the view (where it stands on the floor; flyers hover above it).
