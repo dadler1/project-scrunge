@@ -28,7 +28,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   ringed = current, skull = boss). Every unit shows its numbers inside its HP / Mana / Stamina
   bars; statuses and passives are icons under the bars. The combat log uses icons for Mana,
   Stamina, HP and statuses.
-- **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect). A Miss does nothing (the Mana
+- **QTEs** decide how well skills, Meditate, Revive, defenses and traps land (Miss / Good / Perfect).
+  They play 1.5x big in the lower middle of the screen while everything else darkens, except the
+  hero playing it and the monsters involved. A Miss does nothing (the Mana
   is still spent). Every QTE runs at `Data.QTE_PACE` (1.75x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
 - **Monster intents**: an icon above each monster shows what it will do next (attack,

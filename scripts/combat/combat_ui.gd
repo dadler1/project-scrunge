@@ -18,6 +18,7 @@ const RoomDots = preload("res://scripts/ui/room_dots.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const ShiftTip = preload("res://scripts/ui/shift_tip.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
+const QTE = preload("res://scripts/qte/qte.gd")
 const QTE_SCRIPTS := {
 	"timing": preload("res://scripts/qte/timing_qte.gd"),
 	"sequence": preload("res://scripts/qte/sequence_qte.gd"),
@@ -822,7 +823,11 @@ func _commit_ability(target: int, id: String) -> void:
 		v.set_pose(_pose_for(a), Art.ability_icon(id) if a.kind == "item" else null, FX_COLORS.get(a.get("fx", ""), Color.WHITE))
 	var q := 1  # cantrips and items have no QTE: a short pose, then they land
 	if Rules.has_qte(a):
-		q = await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid)
+		# The target stays lit over the darkened screen (every foe or ally for spreads).
+		var lit: Array = [target]
+		if a.target in ["all_enemies", "all_allies"]:
+			lit = Rules.team(state, "enemy" if a.target == "all_enemies" else "party").map(func(t): return t.uid)
+		q = await _run_qte(a.qte, a.get("qte_speed", 1.0), "%s - %s" % [actor.name, a.name], actor.uid, lit)
 	else:
 		await _wait(0.5)
 	if is_instance_valid(v):
@@ -845,7 +850,7 @@ func _commit_revive(target: int) -> void:
 	var v: UnitView = _views.get(actor.uid)
 	if v:
 		v.set_pose("cantrip", null, Color("f1c40f"))
-	var q := await _run_qte("mash", 1.0, "%s - Revive %s" % [actor.name, Rules.find(state, target).name], actor.uid)
+	var q := await _run_qte("mash", 1.0, "%s - Revive %s" % [actor.name, Rules.find(state, target).name], actor.uid, [target])
 	if is_instance_valid(v):
 		v.clear_pose()
 	action_chosen.emit({"uid": actor.uid, "action": "revive", "target": target, "quality": q})
@@ -991,7 +996,6 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		var q: Control = RhythmQTE.new()
 		q.configure(choice, intent.beats, force, Rules.stat(target, "def"))
 		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), "%s - %s vs %s!" % [target.name, Data.DEFENSES[choice].name, action.name])
-		q.position = Vector2(MENU_X - 4.0, PANEL_Y + 1.0)
 		# The attacker swings on every beat and the hero reacts to every judged note.
 		q.beat.connect(func(_i):
 			if is_instance_valid(foe_v):
@@ -1003,7 +1007,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 					_fx.burst(hero_v.center() + Vector2(hero_v.face_dir() * 14.0, 0), Color.WHITE, 6, 50.0, 0.25)
 				elif quality > 0 and choice == "ward":
 					_fx.ring(hero_v.center(), Color("b267d6")))
-		_overlay_layer.add_child(q)
+		_stage_qte(q, [uid, attacker.uid])
 		await q.finished
 		results = q.results
 		q.queue_free()
@@ -1163,15 +1167,33 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 
 ## The hero's own action QTE (skill, Meditate, Revive). hero_uid: whose DEX and boons/curses
 ## (Lucky Star, Jinxed) change the QTE speed.
-func _run_qte(kind: String, spd: float, caption: String, hero_uid: int) -> int:
+## lit: the units that stay bright over the darkened screen (the hero and their target).
+func _run_qte(kind: String, spd: float, caption: String, hero_uid: int, lit: Array = []) -> int:
 	var q: Control = QTE_SCRIPTS.get(kind, QTE_SCRIPTS.timing).new()
 	q.setup(spd * Run.qte_speed(hero_uid) * Run.dex_qte_speed(hero_uid), caption)
-	# Sits over the left side of the bottom panel, where the action menu was.
-	q.position = Vector2(MENU_X - 4.0, PANEL_Y + 1.0)
-	_overlay_layer.add_child(q)
+	_stage_qte(q, [hero_uid] + lit)
 	var quality: int = await q.finished
 	q.queue_free()
 	return quality
+
+
+## Shows a QTE big and centered over a darkened screen; the units in `lit` (and the effects layer)
+## are raised over the dark backdrop so their animations stay visible, until the QTE goes away.
+func _stage_qte(q: Control, lit: Array) -> void:
+	QTE.stage(q, _overlay_layer)
+	var raised: Array = []
+	for uid in lit:
+		var v: UnitView = _views.get(uid)
+		if v and not raised.has(v):
+			raised.append(v)
+	raised.append(_fx)
+	var before: Array = raised.map(func(n): return n.z_index)
+	for n in raised:
+		n.z_index = _overlay_layer.z_index + 1  # over the backdrop, under the QTE box
+	q.tree_exiting.connect(func():
+		for i in raised.size():
+			if is_instance_valid(raised[i]):
+				raised[i].z_index = before[i])
 
 
 func _make_overlay_panel(min_size: Vector2, y := -1.0) -> PanelContainer:

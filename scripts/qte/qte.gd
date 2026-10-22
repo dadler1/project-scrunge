@@ -11,6 +11,8 @@ const COL_BG := Color("120f22")
 const COL_GOOD := Color("2e7d32")
 const COL_PERFECT := Color("f1c40f")
 const COL_TEXT := Color("eeeaff")
+const STAGE_SCALE := 1.5  # QTEs are shown this much bigger, over a darkened screen (see stage())
+const STAGE_DIM := Color(0, 0, 0, 0.6)
 
 var speed := 1.0
 var caption := ""
@@ -20,6 +22,24 @@ var elapsed := 0.0
 var _result_text := ""
 var _result_color := Color.WHITE
 var _result_icon: Texture2D = null  # drawn after the result text (e.g. the stamina bauble)
+
+
+## Puts a QTE on `layer` (a full-screen Control): STAGE_SCALE bigger, centered horizontally in the
+## lower half of the screen, over a dark backdrop that also keeps clicks off the screen behind it.
+## The backdrop goes away with the QTE. Things that should stay lit (the hero playing it, the
+## monster attacking) are raised over the backdrop by the caller (combat_ui).
+static func stage(q: Control, layer: Control) -> void:
+	var dim := ColorRect.new()
+	dim.color = STAGE_DIM
+	dim.position = Vector2.ZERO
+	dim.size = Vector2(640, 360)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(dim)
+	q.scale = Vector2.ONE * STAGE_SCALE
+	q.position = Vector2(roundf((640.0 - SIZE.x * STAGE_SCALE) / 2.0), 360.0 - SIZE.y * STAGE_SCALE - 6.0)
+	q.z_index = 2  # over the backdrop and anything raised above it
+	layer.add_child(q)
+	q.tree_exiting.connect(dim.queue_free)
 
 
 func setup(qte_speed: float, qte_caption: String) -> Control:

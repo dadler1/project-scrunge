@@ -18,6 +18,7 @@ extends Control
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
+const QTE = preload("res://scripts/qte/qte.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 
 var state := {}
@@ -200,8 +201,7 @@ func run_qte(kind: String, spd: float, caption: String, hero_id: int, dex := fal
 	_qte_busy = true
 	var q: Control = CombatUI.QTE_SCRIPTS.get(kind, CombatUI.QTE_SCRIPTS.timing).new()
 	q.setup(spd * Run.qte_speed(hero_id) * (Run.dex_qte_speed(hero_id) if dex else 1.0), caption)
-	q.position = Vector2((640.0 - q.SIZE.x) / 2.0, 150.0)
-	_overlay.add_child(q)
+	QTE.stage(q, _overlay)
 	var quality: int = await q.finished
 	q.queue_free()
 	_qte_busy = false
