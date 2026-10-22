@@ -154,6 +154,9 @@ Hand, grip and torso positions stay in original (16x16) pixels, whatever the PNG
 A few sprites are recolours of another one, made when loaded (`Art.RECOLORS`: the Goblin Brute,
 Rusty Sword, Bone Knife, armor and charm icons), so editing the base updates them; a PNG with the
 recolour's own name replaces it. A missing sprite shows as a magenta checker (and a warning).
+Panels, buttons (normal, hover, pressed, disabled, the focus ring), text fields and tooltips are
+9-slice frames, `ui_<name>.png` (`Art.frame`): the outer pixels are the border and stay put, the
+middle stretches.
 The dungeon behind combat, the path, menus and event rooms is `backdrop_<floor>.png` (640x360; a
 floor without its own uses `backdrop_1.png`). Event rooms show an animated scene of the event under
 their content (`scripts/ui/event_scene.gd`): a cave tiled from the grey `scene_wall.png` and

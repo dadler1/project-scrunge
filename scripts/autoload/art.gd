@@ -311,26 +311,40 @@ func box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
 	return sb
 
 
+## A UI frame: ui_<name>.png drawn as a 9-slice (its outer `patch` pixels stay put, the middle
+## stretches), with the same inner spacing as box() (content `margin`, one less top and bottom).
+func frame(id: String, margin := 4, patch := 2) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = load(SPRITE_DIR + id + ".png")
+	sb.set_texture_margin_all(patch)
+	sb.set_content_margin_all(margin)
+	sb.content_margin_top = margin - 1
+	sb.content_margin_bottom = margin - 1
+	return sb
+
+
 func _build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 10
-	t.set_stylebox("panel", "Panel", box(Color("1b1830"), Color("8a80c0"), 2, 6))
-	t.set_stylebox("panel", "PanelContainer", box(Color("1b1830ee"), Color("8a80c0"), 2, 6))
-	t.set_stylebox("normal", "Button", box(Color("2c2850"), Color("6a60a0")))
-	t.set_stylebox("hover", "Button", box(Color("3d3870"), Color("e8d8a0")))
-	t.set_stylebox("pressed", "Button", box(Color("4e4790"), Color("f1c40f")))
-	t.set_stylebox("focus", "Button", box(Color(0, 0, 0, 0), Color("f1c40f")))
-	t.set_stylebox("disabled", "Button", box(Color("1f1c33"), Color("3a3560")))
+	t.set_stylebox("panel", "Panel", frame("ui_panel", 6, 3))
+	var glass := frame("ui_panel", 6, 3)
+	glass.modulate_color = Color(1, 1, 1, 0.93)  # PanelContainers let a little of the scene through
+	t.set_stylebox("panel", "PanelContainer", glass)
+	t.set_stylebox("normal", "Button", frame("ui_button"))
+	t.set_stylebox("hover", "Button", frame("ui_button_hover"))
+	t.set_stylebox("pressed", "Button", frame("ui_button_pressed"))
+	t.set_stylebox("focus", "Button", frame("ui_focus"))
+	t.set_stylebox("disabled", "Button", frame("ui_button_disabled"))
 	t.set_color("font_color", "Button", Color("eeeaff"))
 	t.set_color("font_hover_color", "Button", Color("fff4c0"))
 	t.set_color("font_disabled_color", "Button", Color("6a6590"))
-	t.set_stylebox("normal", "LineEdit", box(Color("120f22"), Color("6a60a0")))
-	t.set_stylebox("focus", "LineEdit", box(Color("120f22"), Color("f1c40f")))
+	t.set_stylebox("normal", "LineEdit", frame("ui_field"))
+	t.set_stylebox("focus", "LineEdit", frame("ui_field_focus"))
 	t.set_color("font_color", "Label", Color("eeeaff"))
 	t.set_stylebox("normal", "RichTextLabel", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
 	t.set_stylebox("background", "ProgressBar", box(Color("120f22"), Color("000000"), 1, 0))
 	t.set_stylebox("fill", "ProgressBar", box(Color("c0392b"), Color(0, 0, 0, 0), 0, 0))
-	t.set_stylebox("panel", "TooltipPanel", box(Color("120f22f0"), Color("f1c40f"), 1, 4))
+	t.set_stylebox("panel", "TooltipPanel", frame("ui_tooltip"))
 	t.set_font_size("font_size", "TooltipLabel", 8)
 	t.set_color("font_color", "TooltipLabel", Color("eeeaff"))
 	return t
