@@ -1450,10 +1450,9 @@ class UnitView extends Control:
 		_base_tex = tex
 		if c.team == "enemy":
 			_idle = IDLES.get(c.kind, "")
-			# Extra frames only for the built-in art (a replacement PNG wouldn't match them).
-			var own_png := ResourceLoader.exists(Art.SPRITE_DIR + c.kind + ".png")
+			# Idle frames (cave_bat_flap.png, mire_king_tongue_a/_b.png), when the art has them.
 			var frame_ids: Array = {"flap": [c.kind, c.kind + "_flap"], "tongue": [c.kind + "_tongue_a", c.kind + "_tongue_b"]}.get(_idle, [])
-			if not own_png and not frame_ids.is_empty() and frame_ids.all(func(id): return id == c.kind or Art.SPRITES.has(id)):
+			if not frame_ids.is_empty() and frame_ids.all(func(id): return Art.has_sprite(id)):
 				_frames = frame_ids.map(func(id): return Art.sprite(id))
 		var name_label := _outlined(c.name, 8, Color("eeeaff"))
 		name_label.position = Vector2(0, px)
@@ -1592,7 +1591,7 @@ class UnitView extends Control:
 			passives = [Data.CLASSES[c.kind].passive]
 		for pas in passives:
 			var p_icon := TextureRect.new()
-			p_icon.texture = Art.sprite("p_" + pas.id if pas.has("id") and Art.SPRITES.has("p_" + pas.id) else "s_passive")
+			p_icon.texture = Art.sprite("p_" + pas.id if pas.has("id") and Art.has_sprite("p_" + pas.id) else "s_passive")
 			p_icon.custom_minimum_size = Vector2(8, 8)
 			p_icon.tooltip_text = "Passive - %s: %s" % [pas.name, Art.words(pas.desc)]
 			p_icon.mouse_filter = MOUSE_FILTER_STOP

@@ -382,7 +382,7 @@ func _passive_tile(p: Dictionary) -> Control:
 	var frame := PanelContainer.new()
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
-	icon.texture = Art.sprite("p_" + p.id if Art.SPRITES.has("p_" + p.id) else "s_passive")
+	icon.texture = Art.sprite("p_" + p.id if Art.has_sprite("p_" + p.id) else "s_passive")
 	icon.custom_minimum_size = Vector2(16, 16)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.mouse_filter = MOUSE_FILTER_IGNORE

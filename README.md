@@ -131,10 +131,22 @@ arrow keys/WASD; the Mash QTE counts Space only. Defenses are picked by clicking
 
 ## Art
 
-All sprites are placeholders drawn from ASCII maps in `scripts/autoload/art.gd`.
-To use real art, drop a PNG into `assets/sprites/` named after the id (`warrior.png`,
-`slime.png`, `goblin_brute.png`, `backdrop_1.png`, ...). It replaces the placeholder
-automatically. Event rooms show an animated scene of the event under their content
+Every sprite is a PNG in `assets/sprites/` (placeholder pixel art for now), loaded by `Art.sprite(id)`.
+Add or replace one by dropping in a PNG with the right name (Godot imports it):
+
+| Name | What |
+| --- | --- |
+| `<monster>`, `<class>` | monsters and hero bodies (`slime.png`, `warrior.png`); idle frames `cave_bat_flap`, `mire_king_tongue_a` / `_b` |
+| `sk_<skill>`, `c_<cantrip>`, `it_<item>` | ability icons (a skill or cantrip with none falls back to an icon for its effect) |
+| `w_<look>`, `wi_<weapon>`, `g_<gear>` | the weapon a hero holds, weapon icons, other gear icons |
+| `s_<status>`, `p_<passive>`, `t_<intent>` | status, class passive and monster intent icons |
+| `i_<name>`, `icon_<room>` | UI icons, door / room icons |
+
+Heroes are assembled from their PNGs: the weapon is drawn on the hand and armor recolours the torso.
+A few sprites are recolours of another one, made when loaded (`Art.RECOLORS`: the Goblin Brute,
+Rusty Sword, Bone Knife, armor and charm icons), so editing the base updates them; a PNG with the
+recolour's own name replaces it. A missing sprite shows as a magenta checker (and a warning).
+The dungeon backdrop (`backdrop_1.png` replaces it) and the event scenes are drawn in code. Event rooms show an animated scene of the event under their content
 (`scripts/ui/event_scene.gd`); `scene_<event art id>.png` (e.g. `scene_wishing_well.png`)
 replaces it with a real illustration.
 
@@ -146,7 +158,7 @@ replaces it with a real illustration.
 | `scripts/autoload/net.gd` | Host/join/single player, lobby roster, scene sync |
 | `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, skills, items, cantrips, boons, curses, floor step, doors), host-authoritative |
 | `scripts/autoload/progress.gd` | Lifetime counters and cantrip unlocks, saved on the host |
-| `scripts/autoload/art.gd` | Placeholder sprites, backdrop, UI theme |
+| `scripts/autoload/art.gd` | Sprite loading (PNGs in `assets/sprites/`, recolours, hero compositing), backdrop, UI theme |
 | `scripts/autoload/sfx.gd` | Sound effects, synthesized from tone/noise layers: `Sfx.play("slash")` |
 | `scripts/combat/combat.gd` | Host turn loop + RPCs |
 | `scripts/combat/combat_rules.gd` | Damage, statuses, intents, per-hit defenses, loot, generated descriptions |
