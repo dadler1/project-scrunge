@@ -577,8 +577,7 @@ static func roll_rewards(h: Dictionary, kind: String) -> Dictionary:
 		eq_pool.shuffle()
 		r.gear = eq_pool.slice(0, d.gear)
 	if kind == "boss":
-		var evolved: Dictionary = h.get("evolved", {})
-		var evolvable: Array = Run.base_skills(h).filter(func(s): return Data.ability(s).has("evolves") and not evolved.has(s))
+		var evolvable := Run.evolvable_skills(h)
 		if not evolvable.is_empty():
 			var skill: String = evolvable.pick_random()
 			r.evolve = {"skill": skill, "options": Data.ability(skill).evolves}

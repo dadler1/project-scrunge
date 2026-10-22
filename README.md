@@ -84,7 +84,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   - **Riddle**: every player answers a multiple-choice riddle or logic puzzle. Parts of some
     are written in old runes: each player rolls with their best MATK hero and reads none, some
     or all of the words.
-  - **Rest Site**: heal or cleanse a curse.
+  - **Rest Site**: each hero heals, cleanses a curse, or **trains**: picks one of their basic skills
+    and evolves it now (one of its two evolutions, like the boss's reward).
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
 - **Bag** (button or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of

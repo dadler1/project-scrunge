@@ -207,6 +207,12 @@ func base_skills(h: Dictionary) -> Array:
 	return Data.CLASSES[h["class"]].skills + wt.skills
 
 
+## Basic skills that can still evolve (the boss's reward, the Rest Site's Train).
+func evolvable_skills(h: Dictionary) -> Array:
+	var evolved: Dictionary = h.get("evolved", {})
+	return base_skills(h).filter(func(s): return Data.ability(s).has("evolves") and not evolved.has(s))
+
+
 ## The skills a hero can use right now, with evolutions applied.
 func skills(h: Dictionary) -> Array:
 	return base_skills(h).map(func(sk): return h.get("evolved", {}).get(sk, sk))

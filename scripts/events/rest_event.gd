@@ -1,10 +1,17 @@
 extends "res://scripts/events/event_base.gd"
-## Rest site: each hero either rests (heal a share of max HP) or cleanses their oldest curse.
+## Rest site: each hero makes one choice: rest (heal a share of max HP), cleanse their oldest
+## curse, or train (pick one of their basic skills and evolve it, the same choice the boss gives).
+
+const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
+
+var _training := -1   # local: my hero picking a skill to train
+var _train_skill := ""  # local: the skill whose two evolutions are shown
 
 
 func host_build() -> Dictionary:
 	return {"title": "Campfire", "art": "icon_rest", "choices": {},
-		"desc": "A quiet alcove with a crackling fire. The monsters keep their distance. Each hero can rest or purge a curse."}
+		"desc": "A quiet alcove with a crackling fire. The monsters keep their distance. Each hero can rest, purge a curse or train."}
 
 
 func host_choice(sender: int, p: Dictionary) -> bool:
@@ -19,6 +26,12 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 			if removed == "":
 				return false
 			state.choices[h.id] = "Purged the %s curse." % Data.CURSES[removed].name
+		"train":
+			var from: String = p.get("skill", "")
+			var to: String = p.get("to", "")
+			if not Run.evolvable_skills(h).has(from) or not Run.evolve_skill(h.id, from, to):
+				return false
+			state.choices[h.id] = "Trained: %s became %s." % [Data.ability(from).name, Data.ability(to).name]
 		_:
 			return false
 	log_auto("%s: %s" % [h.name, state.choices[h.id]])
@@ -44,18 +57,72 @@ func render() -> void:
 		row.add_child(name_l)
 		if state.choices.has(h.id):
 			row.add_child(Art.label(state.choices[h.id], 9, Color("7ee081")))
-		elif h.owner == Net.my_id():
+		elif h.owner != Net.my_id():
+			row.add_child(Art.label("Deciding...", 9, Color("b0a8e0")))
+		elif _training == h.id:
+			_render_training(h)
+		else:
 			var max_hp: int = Run.stats(h).hp
 			var gain := mini(max_hp - h.hp, int(round(max_hp * Data.REST_HEAL)))
 			row.add_child(make_button("Rest (+%d HP)" % gain, send_choice.bind({"action": "rest", "hero": h.id}), false, Vector2(120, 20)))
 			var cleanse := "Cleanse %s" % Data.CURSES[h.curses[0]].name if not h.curses.is_empty() else "Cleanse (no curse)"
 			row.add_child(make_button(cleanse, send_choice.bind({"action": "cleanse", "hero": h.id}), h.curses.is_empty(), Vector2(140, 20)))
+			var can_train := not Run.evolvable_skills(h).is_empty()
+			var train := make_button("Train" if can_train else "Train (all evolved)", func():
+				_training = h.id
+				_train_skill = ""
+				_rerender(), not can_train, Vector2(120, 20))
+			train.tooltip_text = "Evolve one of your basic skills now: pick the skill, then one of its two evolutions."
+			row.add_child(train)
+
+
+## Train, step 1: which skill (tiles with their tooltips); step 2: which of its two evolutions.
+func _render_training(h: Dictionary) -> void:
+	var user := Run.stats(h)
+	user.max_hp = user.hp
+	user.max_mana = user.mana
+	var ids: Array = Run.evolvable_skills(h) if _train_skill == "" else Data.ability(_train_skill).evolves
+	add_text("Train: pick a skill to evolve." if _train_skill == "" else "Evolve %s into:" % Data.ability(_train_skill).name,
+		9, Color("d08cff"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	body.add_child(row)
+	for id in ids:
+		var tile := RichTip.tile(Art.ability_icon(id), Data.ability(id).name, Rules.ability_tooltip(id, user), Vector2(96, 46))
+		tile.pressed.connect(func():
+			if _train_skill == "":
+				_train_skill = id
+				_rerender()
+			else:
+				var from := _train_skill
+				_training = -1
+				_train_skill = ""
+				send_choice({"action": "train", "hero": h.id, "skill": from, "to": id}))
+		row.add_child(tile)
+	var back := make_button("", func():
+		if _train_skill != "":
+			_train_skill = ""
 		else:
-			row.add_child(Art.label("Deciding...", 9, Color("b0a8e0")))
+			_training = -1
+		_rerender(), false, Vector2(28, 46))
+	back.icon = Art.sprite("i_back")
+	back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	back.tooltip_text = "Back"
+	row.add_child(back)
+
+
+func _rerender() -> void:
+	clear_body()
+	render()
 
 
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.choices.has(h.id):
 			var cleanse: bool = not h.curses.is_empty() and h.hp > Run.stats(h).hp / 2
-			auto_once("rest_%d" % h.id, send_choice.bind({"action": "cleanse" if cleanse else "rest", "hero": h.id}), 0.4)
+			var choice := {"action": "cleanse" if cleanse else "rest", "hero": h.id}
+			var evolvable := Run.evolvable_skills(h)
+			if not cleanse and not evolvable.is_empty() and h.hp > Run.stats(h).hp * 0.7:
+				var from: String = evolvable.pick_random()
+				choice = {"action": "train", "hero": h.id, "skill": from, "to": Data.ability(from).evolves.pick_random()}
+			auto_once("rest_%d" % h.id, send_choice.bind(choice), 0.4)
