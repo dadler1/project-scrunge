@@ -1,0 +1,116 @@
+extends Node
+## Hover help for a button: one short line, and the full card while Shift is held (it swaps live
+## as Shift goes down and up). It sits just above the button (below it when there's no room), so
+## it never covers the button. ShiftTip.attach(button, brief, detail) replaces the built-in tooltip.
+## brief: plain words ({mana} / {sta} / {hp} become icons). detail: RichTip markup, or "" for none.
+
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
+const GAP := 3.0
+
+var brief := ""
+var detail := ""
+var _button: Control
+var _layer: CanvasLayer
+var _box: PanelContainer
+var _shift := false
+
+
+static func attach(c: Control, brief_text: String, detail_text := "") -> void:
+	c.tooltip_text = ""
+	var t: Node = load("res://scripts/ui/shift_tip.gd").new()
+	t.brief = brief_text
+	t.detail = detail_text
+	c.add_child(t)
+
+
+func _ready() -> void:
+	_button = get_parent()
+	_button.mouse_entered.connect(_show)
+	_button.mouse_exited.connect(_hide)
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	_hide()
+
+
+func _show() -> void:
+	if brief == "" and detail == "":
+		return
+	_hide()
+	_layer = CanvasLayer.new()
+	_layer.layer = 100  # over everything, like a tooltip
+	_button.get_tree().root.add_child(_layer)
+	_shift = Input.is_key_pressed(KEY_SHIFT) and detail != ""
+	_build()
+	set_process(true)
+
+
+func _hide() -> void:
+	set_process(false)
+	if is_instance_valid(_layer):
+		_layer.queue_free()
+	_layer = null
+	_box = null
+
+
+func _build() -> void:
+	if is_instance_valid(_box):
+		_box.queue_free()
+	_box = PanelContainer.new()
+	_box.theme = Art.theme  # a CanvasLayer doesn't pass the root's theme down
+	_box.theme_type_variation = "TooltipPanel"
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.modulate.a = 0.0  # shown once it has its size and place (next frame)
+	if _shift:
+		_box.add_child(RichTip.build(detail, RichTip.WIDTH, true))
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var l := Art.rich_label(brief, 8)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		var w := ThemeDB.fallback_font.get_string_size(Art.words(brief), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		l.custom_minimum_size.x = minf(w + 4.0, 180.0)  # one line when it fits, wrapped when long
+		row.add_child(l)
+		if detail != "":
+			row.add_child(_shift_key())
+		_box.add_child(row)
+	_layer.add_child(_box)
+	for n in _box.find_children("*", "Control", true, false):
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE  # never steals the hover from the button
+
+
+## A tiny "Shift" keycap: there's more to see while Shift is held.
+func _shift_key() -> Control:
+	var key := PanelContainer.new()
+	var sb := Art.box(Color("2c2850"), Color("8a80c0"), 1, 2)
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	key.add_theme_stylebox_override("panel", sb)
+	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	key.add_child(Art.label("Shift", 6, Color("b0a8e0")))
+	return key
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_button) or not _button.is_visible_in_tree():
+		_hide()
+		return
+	var shift := Input.is_key_pressed(KEY_SHIFT) and detail != ""
+	if shift != _shift:
+		_shift = shift
+		_build()
+	if not is_instance_valid(_box):
+		return
+	_box.reset_size()
+	# Above the button's whole group (a menu grid, a row), so it covers none of its neighbours either.
+	var r := _button.get_global_rect()
+	var group: Control = _button.get_parent() if _button.get_parent() is Container else _button
+	var top := minf(r.position.y, group.get_global_rect().position.y)
+	var view := _button.get_viewport_rect().size
+	var s := _box.size
+	var y := top - s.y - GAP
+	if y < 2.0:
+		y = maxf(r.end.y, group.get_global_rect().end.y) + GAP
+	_box.position = Vector2(clampf(r.position.x, 2.0, view.x - s.x - 2.0), y)
+	_box.modulate.a = 1.0

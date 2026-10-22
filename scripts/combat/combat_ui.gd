@@ -16,6 +16,7 @@ const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const RoomDots = preload("res://scripts/ui/room_dots.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
+const ShiftTip = preload("res://scripts/ui/shift_tip.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
 const QTE_SCRIPTS := {
 	"timing": preload("res://scripts/qte/timing_qte.gd"),
@@ -27,6 +28,9 @@ const PANEL_Y := 262.0
 const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
 const MENU_W := 290.0  # width of the action menu (left of the combat log)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
+const BUTTON_H := 26.0  # action and defense buttons
+const BUTTON_FONT := 11
+const BUTTON_ICON := 16
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
@@ -652,18 +656,22 @@ func _clear_menu() -> void:
 		v.lit = false
 
 
-## desc: the button's tooltip (all a player needs; there's no extra hover box).
-func _add_button(text: String, cb: Callable, disabled := false, desc := "", icon_id := "", icon_tex: Texture2D = null) -> Button:
+## brief: one short line shown on hover; detail: the full card (RichTip markup) while Shift is held.
+## Both sit just above the button (see ShiftTip), never over it.
+func _add_button(text: String, cb: Callable, disabled := false, brief := "", icon_id := "", icon_tex: Texture2D = null,
+		detail := "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.custom_minimum_size = Vector2(94, 18)  # _fit_menu() sizes the menu's buttons so captions are never cut
-	b.add_theme_font_size_override("font_size", 9)
+	b.custom_minimum_size = Vector2(94, BUTTON_H)  # _fit_menu() sizes the menu's buttons so captions are never cut
+	b.add_theme_font_size_override("font_size", BUTTON_FONT)
 	if icon_tex:
 		b.icon = icon_tex
 	elif icon_id != "":
 		b.icon = Art.sprite(icon_id)
-	b.tooltip_text = Art.words(desc)
+	b.expand_icon = true  # pixel icons scale up to BUTTON_ICON
+	b.add_theme_constant_override("icon_max_width", BUTTON_ICON)
+	ShiftTip.attach(b, brief, detail)
 	b.pressed.connect(cb)
 	_menu_grid.add_child(b)
 	return b
@@ -680,11 +688,25 @@ func _fit_menu() -> void:
 ## An icon-only back arrow (Esc does the same).
 func _add_back_button(cb: Callable) -> Button:
 	var b := _add_button("", cb, false, "Back (Esc)", "i_back")
-	b.custom_minimum_size = Vector2(28, 18)
+	b.custom_minimum_size = Vector2(34, BUTTON_H)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.size_flags_horizontal = SIZE_SHRINK_BEGIN  # don't stretch to the grid column
 	return b
 
+
+
+## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble and the number.
+func _add_badge(b: Button, icon_id: String, amount: int) -> void:
+	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, Color("c8e86b") if icon_id == "i_stamina" else Color("a8ccff"))
+	badge.mouse_filter = MOUSE_FILTER_IGNORE
+	badge.alignment = BoxContainer.ALIGNMENT_END
+	badge.anchor_left = 1.0
+	badge.anchor_right = 1.0
+	badge.anchor_bottom = 1.0
+	badge.offset_left = -30
+	badge.offset_right = -5
+	b.add_child(badge)
+	b.set_meta("badge_w", 28.0)
 
 
 func _focus_first() -> void:
@@ -704,19 +726,23 @@ func _show_root_menu() -> void:
 	_clear_menu()
 	_menu_header()
 	var c := _acting
-	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks. Most cost {mana}.", "i_skill")
+	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks.", "i_skill", null, "\n".join([
+		"Skills\tAction", "~From your class and your weapon", "Cost: most cost {mana}",
+		"QTE: every skill plays one. Perfect hits harder; a Miss does nothing, but the {mana} is still spent."]))
 	# No counts here (and never greyed out): open the list to see what you have left.
-	_add_button("Cantrips", _show_list.bind("cantrip"), false,
-		"Free, once per fight.", "i_cantrip")
-	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item")
-	var med: float = c.max_mana * Data.MEDITATE_MANA[1]
-	_add_button("Meditate", _do_meditate, false, "Restore %d {mana} (Perfect %d). Timing bar." % [
-		round(med), round(c.max_mana * Data.MEDITATE_MANA[2])], "i_meditate")
+	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight.", "i_cantrip", null, "\n".join([
+		"Cantrips\tAction", "~Free, once per fight each", "QTE: none, they always work.",
+		"More drop from fights and are sold in shops."]))
+	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item", null, "\n".join([
+		"Items\tAction", "~Free, single use", "QTE: none, they always work.", "Find more in loot and shops."]))
+	_add_button("Meditate", _do_meditate, false, "Restore {mana}.", "i_meditate", null, "\n".join([
+		"Meditate\tAction", "On Miss: nothing.", "On Success: +%d {mana}" % round(c.max_mana * Data.MEDITATE_MANA[1]),
+		"On Perfect: +%d {mana}" % round(c.max_mana * Data.MEDITATE_MANA[2]), "QTE: timing bar"]))
 	# Revive only matters with allies (co-op): a lone hero never sees it.
 	if Rules.team(state, "party", false).size() > 1:
 		var downed := Rules.valid_targets(state, c, "downed_ally")
-		_add_button("Revive", _show_revive, downed.is_empty(),
-			"Bring a fallen ally back at 1 HP (once each per fight). Button mash.", "i_revive")
+		_add_button("Revive", _show_revive, downed.is_empty(), "Bring a fallen ally back.", "i_revive", null, "\n".join([
+			"Revive\tAction", "~Once per ally per fight", "On Success: they get up with 1 {hp}.", "QTE: button mash"]))
 	_fit_menu()
 	_focus_first()
 
@@ -737,23 +763,19 @@ func _show_list(kind: String) -> void:
 			label += " x%d" % ids.count(id)
 		if kind == "cantrip" and c.cantrips_used.has(id):
 			label += " (used)"
-		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), Rules.describe_ability(id, c), "", Art.ability_icon(id))
-		RichTip.attach(b, Rules.ability_tooltip(id, c))
+		# Hover: what it does on a hit (or why it can't be used now); Shift: the full card.
+		var brief := Rules.outcome_text(id, c, 1, true)
+		if kind == "cantrip" and c.cantrips_used.has(id):
+			brief = "Already used this fight."
+		elif a.cost > c.mana:
+			brief = "Not enough {mana}."
+		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), brief, "", Art.ability_icon(id),
+			Rules.ability_tooltip(id, c))
 		# Icon, name on the left, cost badge on the right.
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 8)
-		b.add_theme_constant_override("icon_max_width", 12)
+		b.add_theme_font_size_override("font_size", BUTTON_FONT - 1)
 		if a.cost > 0:
-			var badge := Art.icon_label("i_mana", str(a.cost), 8, Color("a8ccff"))
-			badge.mouse_filter = MOUSE_FILTER_IGNORE
-			badge.alignment = BoxContainer.ALIGNMENT_END
-			badge.anchor_left = 1.0
-			badge.anchor_right = 1.0
-			badge.anchor_bottom = 1.0
-			badge.offset_left = -30
-			badge.offset_right = -4
-			b.add_child(badge)
-			b.set_meta("badge_w", 28.0)
+			_add_badge(b, "i_mana", a.cost)
 	_add_back_button(_show_root_menu)
 	_fit_menu()
 	if ids.is_empty():
@@ -898,7 +920,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var shape := "%d %s %s hit%s" % [hits, force, dtype, "" if hits == 1 else "s"]
 	if action.target == "all":
 		shape += ", hits everyone"
-	_set_title("!! %s: %s! React (1-%d)" % [action.name, shape, options.size()])
+	_set_title("!! %s: %s!" % [action.name, shape])
 	_menu_title.add_theme_color_override("font_color", Color("ff8a80"))
 	var per := int(round(Rules.expected_damage(attacker, target, Rules.action_stat(action), action.get("power", 1.0), 1.0)))
 	var incoming := "Incoming: ~%d %s%s." % [per, dtype, " x%d hits" % hits if hits > 1 else ""]
@@ -912,31 +934,24 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	for i in options.size():
 		var key: String = options[i]
 		var d: Dictionary = Data.DEFENSES[key]
-		var tip: Array = [d.name, d.short]
+		var affordable := Rules.can_defend(target, key)
+		# Hover: the one-line how; Shift: the full card (what it blocks, against this attack).
+		var detail: Array = ["%s\tDefense" % d.name, d.desc]
 		if d.has("block"):
 			var def_stat := Rules.stat(target, "def")
-			tip.append("Blocks %s (Perfect %s)." % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)), Rules.pct(Rules.block_share(d, def_stat, 2, dtype))])
-		var affordable := Rules.can_defend(target, key)
-		if not affordable:
-			tip.append("Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}"))
-		tip.append(incoming)
-		var b := _add_button("%d %s" % [i + 1, d.name], func(): _choice_made.emit(key), not affordable, "\n".join(tip), "i_" + key)
-		b.custom_minimum_size = Vector2(143, 18)
+			detail.append("Blocks: %s of each hit (Perfect %s)" % [Rules.pct(Rules.block_share(d, def_stat, 1, dtype)),
+				Rules.pct(Rules.block_share(d, def_stat, 2, dtype))])
+		detail.append("")
+		detail.append("~" + incoming)
+		var brief: String = d.short if affordable else "Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}")
+		var b := _add_button(d.name, func(): _choice_made.emit(key), not affordable, brief, "i_" + key, null, "\n".join(detail))
+		b.custom_minimum_size.x = 143
 		# The cost sits on the right like a skill's Mana cost: a green (Stamina) or blue (Mana) bauble.
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if d.has("stamina_cost") or d.has("mana_cost"):
-			var stam: bool = d.has("stamina_cost")
-			var badge := Art.icon_label("i_stamina" if stam else "i_mana", str(d.stamina_cost if stam else d.mana_cost), 8,
-				Color("c8e86b") if stam else Color("a8ccff"))
-			badge.mouse_filter = MOUSE_FILTER_IGNORE
-			badge.alignment = BoxContainer.ALIGNMENT_END
-			badge.anchor_left = 1.0
-			badge.anchor_right = 1.0
-			badge.anchor_bottom = 1.0
-			badge.offset_left = -24
-			badge.offset_right = -3
-			b.add_child(badge)
-			b.set_meta("badge_w", 22.0)
+		if d.has("stamina_cost"):
+			_add_badge(b, "i_stamina", d.stamina_cost)
+		elif d.has("mana_cost"):
+			_add_badge(b, "i_mana", d.mana_cost)
 		buttons.append(b)
 	_fit_menu()
 	# Only co-op has a time limit (so one player can't stall the others); single player waits.
@@ -955,12 +970,10 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	var picker := _DefensePicker.new()
 	picker.ui = self
 	picker.bar = _menu_timer
-	picker.options = options
-	picker.allowed = options.filter(func(k): return Rules.can_defend(target, k))
 	picker.timed = timed
 	add_child(picker)
 	if Net.autoplay:
-		var auto_pick: String = picker.allowed.pick_random()
+		var auto_pick: String = options.filter(func(k): return Rules.can_defend(target, k)).pick_random()
 		get_tree().create_timer(0.4).timeout.connect(func(): _choice_made.emit(auto_pick))
 
 	var choice: String = await _choice_made
@@ -1000,12 +1013,10 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_set_waiting("Bracing...")
 
 
-## Counts down the defense choice (co-op only) and handles 1-4 hotkeys.
+## Counts down the defense choice (co-op only). Defenses are picked by clicking (no hotkeys).
 class _DefensePicker extends Node:
 	var ui: Node
 	var bar: ProgressBar
-	var options: Array = []
-	var allowed: Array = []   # the options the hero can afford
 	var timed := true         # false in single player: no time limit
 	var _left := Data.DEFENSE_CHOICE_TIME
 	var _done := false
@@ -1018,15 +1029,6 @@ class _DefensePicker extends Node:
 		if _left <= 0.0:
 			_done = true
 			ui._choice_made.emit("none")
-
-	func _unhandled_input(event: InputEvent) -> void:
-		if _done or not (event is InputEventKey) or not event.pressed or event.echo:
-			return
-		var idx: int = [KEY_1, KEY_2, KEY_3, KEY_4].find(event.keycode)
-		if idx >= 0 and idx < options.size() and allowed.has(options[idx]):
-			_done = true
-			get_viewport().set_input_as_handled()
-			ui._choice_made.emit(options[idx])
 
 	func _exit_tree() -> void:
 		_done = true

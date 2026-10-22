@@ -21,8 +21,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
 - **Turn order** by speed. On your turn choose **Skills** (cost Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE), **Meditate** (restore Mana) or **Revive**
-  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). Every ability's tooltip
-  shows its real numbers for that hero. Targets are picked by clicking the monster or hero.
+  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). Hovering a combat button
+  shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
 - **Combat screen**: your gold top-left and your cantrips top-right, your HP, Mana and Stamina
   large above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
   ringed = current, skull = boss). Every unit shows its numbers inside its HP / Mana / Stamina
@@ -108,7 +108,7 @@ Open the project in Godot 4.7 and press Play.
   Tailscale or ZeroTier.
 
 Controls: mouse, or arrow keys/Enter to navigate menus. QTEs use Space/Enter/click and
-arrow keys/WASD; the Mash QTE counts Space only. Keys 1–4 pick a defense. Esc backs out of menus.
+arrow keys/WASD; the Mash QTE counts Space only. Defenses are picked by clicking. Esc backs out of menus.
 
 ## Art
 
