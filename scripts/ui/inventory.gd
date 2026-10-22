@@ -338,9 +338,12 @@ func _build_right(h: Dictionary) -> void:
 	grid.add_theme_constant_override("v_separation", 3)
 	_right.add_child(grid)
 	for i in skills.size():
-		var from: String = "Class" if i < 2 else Data.WEAPON_TYPES[wt].name
+		var from: String = ["Class basic", "Class special"][i] if i < 2 else Data.WEAPON_TYPES[wt].name + " skill"
 		var evolved: bool = skills[i] != base[i]
-		grid.add_child(_ability_tile(skills[i], user, "%s skill%s" % [from, ", evolved" if evolved else ""]))
+		grid.add_child(_ability_tile(skills[i], user, "%s%s" % [from, ", evolved" if evolved else ""]))
+	var passive: Dictionary = Data.CLASSES[h["class"]].get("passive", {})
+	if not passive.is_empty():
+		grid.add_child(_passive_tile(passive))
 	_right.add_child(Art.label("Cantrips", 9, Color("f1c40f")))
 	var crow := GridContainer.new()
 	crow.columns = 2
@@ -367,6 +370,33 @@ func _build_right(h: Dictionary) -> void:
 			l.tooltip_text = "Curse: " + Art.words(Data.CURSES[id].desc)
 			l.mouse_filter = MOUSE_FILTER_STOP
 			flow.add_child(l)
+
+
+## The class passive, laid out like a skill tile (always on, no cost).
+func _passive_tile(p: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.custom_minimum_size = Vector2(102, 24)
+	row.mouse_filter = MOUSE_FILTER_STOP
+	RichTip.attach(row, "%s\tPassive\n~Always on\n%s" % [p.name, p.desc])
+	var frame := PanelContainer.new()
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	var icon := TextureRect.new()
+	icon.texture = Art.sprite("p_" + p.id if Art.SPRITES.has("p_" + p.id) else "s_passive")
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.add_child(icon)
+	row.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(Art.label(p.name, 8, Color("eeeaff")))
+	col.add_child(Art.label("Class passive", 6, Color("8a80c0")))
+	for c in col.get_children():
+		c.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(col)
+	return row
 
 
 func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:

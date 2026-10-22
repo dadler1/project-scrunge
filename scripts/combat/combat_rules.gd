@@ -8,9 +8,9 @@ extends RefCounted
 ## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
 
 const STATUS_ORDER := ["coated", "atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "wound", "weak", "disorient",
-	"vuln", "poison", "bleed", "burn", "subtle", "cripple", "stun"]
+	"vuln", "poison", "bleed", "burn", "subtle", "cripple", "stun", "steady", "iron_will"]
 # Statuses that last one turn longer when applied on a Perfect.
-const PERFECT_BONUS_TURN := ["atk_up", "vuln", "poison", "weak", "slow", "haste"]
+const PERFECT_BONUS_TURN := ["atk_up", "vuln", "poison", "weak", "slow", "haste", "iron_will"]
 const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit Attack", "aoe": "Area Attack",
 	"debuff": "Debuff", "buff": "Buff", "summon": "Summon", "defend": "Defend"}
 
@@ -37,6 +37,8 @@ static func stat(c: Dictionary, key: String) -> float:
 			v *= 1.0 + st.rage.amount
 	if (key == "pres" or key == "mres") and st.has("def_up"):
 		v *= 1.0 + st.def_up.amount
+	if key == "def" and st.has("steady"):
+		v += st.steady.amount
 	if key == "spd":
 		if st.has("haste"):
 			v *= 1.0 + st.haste.amount
@@ -66,6 +68,8 @@ static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key
 	var dmg := maxf(1.0, raw - stat(defender, res_key(dtype_of_stat(stat_key))) * 0.5)
 	if defender.get("status", {}).has("vuln"):
 		dmg *= 1.0 + defender.status.vuln.amount
+	if defender.get("status", {}).has("iron_will"):
+		dmg *= 1.0 - defender.status.iron_will.amount
 	if attacker.get("team", "") == "enemy":
 		dmg *= Data.ENEMY_DAMAGE_MULT
 	return dmg
@@ -175,7 +179,7 @@ static func _add_stacks(target: Dictionary, eff: Dictionary, info: Dictionary, s
 		stacks = mini(stacks, cap)
 	var per: float = eff.get("per", prev.get("per", info.stacks.per))  # evolutions can raise it
 	var turns: int = eff.get("turns", 3)
-	if info.get("keep_timer", false) and not prev.is_empty():
+	if info.get("keep_timer", false) and not prev.is_empty() and not eff.get("refresh", false):
 		turns = prev.turns
 	target.status[eff.type] = {"turns": turns, "amount": stacks * per, "stacks": stacks, "per": per}
 	events.append({"type": "status", "uid": target.uid, "status": eff.type, "name": "%s %d" % [info.name, stacks]})
@@ -352,12 +356,25 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				events.append({"type": "miss", "uid": actor.uid})
 				return true
 			log_event(events, ("%s uses %s (%s).%s" % [actor.name, a.name, qname, spent]) if has_qte(a) else "%s uses %s.%s" % [actor.name, a.name, spent])
+			if a.has("coat"):
+				# Apply Poison: coat the weapon with the chosen poison (replacing any other coat).
+				var poison: String = p.get("variant", a.coat[0])
+				if not a.coat.has(poison):
+					poison = a.coat[0]
+				events.append({"type": "act", "uid": actor.uid, "targets": [actor.uid], "fx": a.get("fx", "poison"), "hits": 0})
+				actor.status.coated = {"turns": 99, "amount": 0.0, "poison": poison}
+				events.append({"type": "status", "uid": actor.uid, "status": "coated", "name": Data.STATUSES[poison].coat})
+				log_event(events, "%s coats their weapon with {s:%s} %s." % [actor.name, poison, Data.STATUSES[poison].coat.to_lower()])
+				return true
 			var fx: String = a.get("fx", "slash")
 			var hits: int = a.get("hits", 1)
 			var damaging := a.has("power") or a.has("flat")
 			events.append({"type": "act", "uid": actor.uid, "targets": targets, "fx": fx, "hits": hits if damaging else 0})
-			var mult: float = Data.OFFENSE_MULT[q]
+			var mult: float = Data.OFFENSE_MULT[q] * passive_damage_mult(state, actor, targets)
 			var dealt := 0
+			var coat: String = actor.status.get("coated", {}).get("poison", "")
+			# Opportunist: each melee hit adds a stack of the coated poison (Poison Blade adds its own).
+			var opportunist: bool = actor.get("passive", "") == "opportunist" and coat != "" and is_melee(a) and not a.has("use_coat")
 			var dtype := dtype_of_stat(a.get("stat", "atk"))
 			for i in (hits if damaging else 1):
 				if i > 0:
@@ -378,6 +395,8 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 					if a.has("flat"):
 						apply_damage(t, int(round(a.flat * mult)), events)
 					dealt += before - t.hp
+					if opportunist and t.alive:
+						add_status(t, {"type": coat, "turns": 3}, actor, q, events)
 			for tid in targets:
 				var t := find(state, tid)
 				if a.has("heal"):
@@ -393,8 +412,46 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				restore_mana(actor, a.mana_gain, events)
 			for eff in a.get("self_effects", []):
 				add_status(actor, eff, actor, q, events)
+			if a.has("use_coat") and coat != "":
+				# Poison Blade: drive the coating in (stacks + a fresh timer), then it wears off.
+				for tid in targets:
+					var t := find(state, tid)
+					if t.alive:
+						add_status(t, {"type": coat, "turns": 3, "stacks": a.use_coat, "refresh": true}, actor, q, events)
+				actor.status.erase("coated")
+			if a.has("restore"):
+				_restore(actor, Data.cost_res(a), a.restore, events)  # a free basic gives back its pool on a hit
+			if actor.get("passive", "") == "arcane_flow" and q == 2 and a.cost > 0 and Data.cost_res(a) == "mana":
+				restore_mana(actor, a.cost / 2, events)
+				log_event(events, "Arcane Flow refunds %d {mana}." % (a.cost / 2))
 			return true
 	return false
+
+
+static func _restore(c: Dictionary, res: String, amount: int, events: Array) -> void:
+	if res == "stamina":
+		restore_stamina(c, amount, events)
+	else:
+		restore_mana(c, amount, events)
+
+
+## Melee abilities (Opportunist): swings and stabs, not shots or spells.
+static func is_melee(a: Dictionary) -> bool:
+	return a.get("melee", a.get("fx", "") in ["slash", "smash"])
+
+
+## Damage multiplier from the attacker's class passive. Keen Eye (Hunter): +5% per SPD point over
+## the targets' average SPD (max +30%), a flat -10% when slower.
+static func passive_damage_mult(state: Dictionary, actor: Dictionary, targets: Array) -> float:
+	if actor.get("passive", "") != "keen_eye" or targets.is_empty():
+		return 1.0
+	var total := 0.0
+	for tid in targets:
+		total += stat(find(state, tid), "spd")
+	var diff := stat(actor, "spd") - total / targets.size()
+	if diff > 0.0:
+		return 1.0 + minf(0.3, 0.05 * floorf(diff))
+	return 0.9 if diff < 0.0 else 1.0
 
 
 # ================================================================ monsters
@@ -569,6 +626,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 			var before: int = target.hp
 			apply_damage(target, dmg, events)
 			took += before - target.hp
+			if target.get("passive", "") == "combat_rage" and target.alive:
+				restore_stamina(target, 1, events)  # Combat Rage: every hit taken gives Stamina
 	# One line per defense: what was played, what it cost or gave back, and the damage taken.
 	var extra: Array = []
 	if d.has("mana_cost"):
@@ -787,6 +846,12 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 		parts.append("you heal %s of the damage dealt" % pct(a.lifesteal))
 	if a.has("mana_gain"):
 		parts.append("+%d {mana} for you" % a.mana_gain)
+	if a.has("restore"):
+		parts.append("+%d %s for you" % [a.restore, "{sta}" if Data.cost_res(a) == "stamina" else "{mana}"])
+	if a.has("use_coat"):
+		parts.append("adds %d stacks of your coated poison, then the coat wears off" % a.use_coat)
+	if a.has("coat"):
+		parts.append("coats your weapon with Subtle, Disorienting or Crippling poison (your choice)")
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
 			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])

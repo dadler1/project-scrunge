@@ -80,6 +80,7 @@ func _host_setup() -> void:
 			"skills": Run.skills(h), "cantrips": h.cantrips.duplicate(),
 			"items": Run.items(h), "cantrips_used": [],
 			"defenses": Data.defenses_for(h["class"]),
+			"passive": Data.CLASSES[h["class"]].get("passive", {}).get("id", ""),
 			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
 		})
 	var kind := Run.encounter_kind()

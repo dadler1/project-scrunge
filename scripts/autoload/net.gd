@@ -202,6 +202,8 @@ func _add_hero(owner: int, hero_name: String) -> void:
 		if not used.has(c):
 			cls = c
 			break
+	if heroes.is_empty() and Data.CLASSES.has(args.get("class", "")):
+		cls = args["class"]  # debug: --class=rogue picks the first hero's class
 	heroes.append({"id": _next_hero_id, "owner": owner, "name": hero_name, "class": cls})
 	_next_hero_id += 1
 

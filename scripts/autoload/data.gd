@@ -65,33 +65,37 @@ const WEAPON_TYPES := {
 const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
-		"desc": "Tough front-liner who shields the party.",
+		"desc": "Tough front-liner who grows stronger with every blow taken.",
 		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dodge": 2, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
-		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
+		"skills": ["strike", "iron_will"], "weapon": "iron_sword",
+		"passive": {"id": "combat_rage", "name": "Combat Rage", "desc": "+1 {sta} every time you're hit."},
 		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
 	},
 	"hunter": {
 		"name": "Hunter",
-		"desc": "Marksman who slows and marks foes.",
+		"desc": "Quick marksman who wounds and bleeds foes.",
 		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dodge": 4, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
-		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
+		"skills": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
+		"passive": {"id": "keen_eye", "name": "Keen Eye", "desc": "+5% damage per {spd} you have over the target (max +30%); -10% when slower."},
 		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
 	},
 	"mage": {
 		"name": "Mage",
-		"desc": "Fragile caster who hits every foe.",
+		"desc": "Fragile caster who rains fire on every foe.",
 		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dodge": 3, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
-		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
+		"skills": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
+		"passive": {"id": "arcane_flow", "name": "Arcane Flow", "desc": "Perfect spells refund half their {mana}."},
 		"defense": "ward",
 		"items": ["health_potion", "bomb"],
 	},
 	"rogue": {
 		"name": "Rogue",
-		"desc": "Quick striker who poisons and parries.",
+		"desc": "Quick striker with a poison for every fight.",
 		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dodge": 4, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
-		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
+		"skills": ["poison_blade", "apply_poison"], "weapon": "dagger",
+		"passive": {"id": "opportunist", "name": "Opportunist", "desc": "Every melee hit adds a stack of your coated poison."},
 		"defense": "parry",
 		"items": ["health_potion", "bomb"],
 	},
@@ -104,32 +108,31 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
 # heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). mana_restore: fraction of max Mana. lifesteal: heal self for a
 # fraction of damage dealt. mana_gain: flat Mana for the user.
+# res / cost: what it costs, from which pool ("stamina" or "mana", by fantasy). basic: the class's free
+# basic; restore: Stamina or Mana (its res) back on a hit. coat: Apply Poison's choices; use_coat: Poison
+# Blade's stacks of the coated poison (then the coat wears off). melee: counts as melee (Opportunist).
 # effects: applied to targets (min_quality = QTE quality needed, max_quality = best quality it still
 # applies on). self_effects: applied to the user.
 # qte: timing | sequence | mash | direction ; qte_speed scales difficulty (skills only: cantrips and
 # items have no QTE and always land as a Good result). fx: combat animation.
 const ABILITIES := {
-	# --- Class skills ---
-	"shield_bash": {"name": "Shield Bash", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.8, "qte": "timing", "qte_speed": 1.2, "fx": "smash",
-		"effects": [{"type": "stun", "turns": 1, "min_quality": 2}], "desc": "Slam with your shield.", "evolves": ["concussive_bash", "bulwark_bash"]},
-	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 8, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
-		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2, "min_quality": 1, "max_quality": 1},
-			{"type": "def_up", "turns": 3, "amount": 0.4, "min_quality": 2}], "desc": "Grit your teeth and brace."},
-	"aimed_shot": {"name": "Aimed Strike", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.8, "qte": "timing", "qte_speed": 1.4, "fx": "arrow",
-		"desc": "Heavy, precise blow. Tighter timing.", "evolves": ["deadeye", "marked_shot"]},
-	"snare": {"name": "Snare", "kind": "skill", "cost": 5, "res": "stamina", "target": "enemy", "qte": "direction", "fx": "debuff",
-		"effects": [{"type": "slow", "turns": 3, "amount": 0.35, "min_quality": 1}, {"type": "weak", "turns": 2, "amount": 0.2, "min_quality": 2}],
-		"desc": "Tangle their legs."},
-	"fireball": {"name": "Fireball", "kind": "skill", "cost": 12, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 0.85, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
-		"desc": "Burn all enemies.", "evolves": ["inferno", "searing_blaze"]},
-	"frost_lance": {"name": "Frost Lance", "kind": "skill", "cost": 8, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.3, "qte": "sequence", "fx": "frost",
-		"effects": [{"type": "vuln", "turns": 2, "amount": 0.2, "min_quality": 1}, {"type": "slow", "turns": 2, "amount": 0.25, "min_quality": 2}],
-		"desc": "Pierce and chill.", "evolves": ["glacial_spike", "frost_nova"]},
-	"poison_blade": {"name": "Poison Blade", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.6, "qte": "timing", "fx": "poison",
-		"effects": [{"type": "poison", "turns": 3, "amount": 0.5, "scale": "atk", "min_quality": 1}], "desc": "Coat your blade in venom.",
-		"evolves": ["toxic_blade", "crippling_blade"]},
-	"shadow_step": {"name": "Shadow Step", "kind": "skill", "cost": 6, "res": "stamina", "target": "self", "qte": "direction", "fx": "smoke",
-		"effects": [{"type": "evade", "turns": 99}, {"type": "haste", "turns": 2, "amount": 0.4}], "desc": "Melt into the shadows and quicken."},
+	# --- Class skills: a free basic (restore: Stamina or Mana back on a hit) and a special ---
+	"strike": {"name": "Strike", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
+		"self_effects": [{"type": "steady", "turns": 1, "amount": 3}], "desc": "A sure blow that leaves you on guard.", "basic": true},
+	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 20, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
+		"effects": [{"type": "iron_will", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Steel yourself against every blow."},
+	"aimed_shot": {"name": "Aimed Shot", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
+		"effects": [{"type": "wound", "turns": 3, "min_quality": 1}], "restore": 3, "desc": "A careful shot that wounds.", "basic": true},
+	"throw_hatchet": {"name": "Throw Hatchet", "kind": "skill", "cost": 9, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.2, "qte": "timing", "fx": "arrow",
+		"effects": [{"type": "bleed", "turns": 3, "amount": 0.3, "scale": "atk", "floor": true, "min_quality": 1}], "desc": "A spinning hatchet that leaves them bleeding."},
+	"arcane_bolt": {"name": "Arcane Bolt", "kind": "skill", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.0, "qte": "sequence", "fx": "magic",
+		"restore": 4, "desc": "A bolt of raw magic that feeds your Mana.", "basic": true},
+	"meteor": {"name": "Meteor", "kind": "skill", "cost": 24, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 1.2, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
+		"effects": [{"type": "burn", "turns": 3, "amount": 0.3, "scale": "matk", "floor": true, "min_quality": 1}], "desc": "Call down fire on every foe."},
+	"poison_blade": {"name": "Poison Blade", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
+		"restore": 3, "use_coat": 2, "desc": "Drive your coating deep: 2 stacks, then the coat wears off.", "basic": true, "melee": true},
+	"apply_poison": {"name": "Apply Poison", "kind": "skill", "cost": 2, "res": "mana", "target": "self", "qte": "", "fx": "poison",
+		"coat": ["subtle", "disorient", "cripple"], "desc": "Coat your weapon with a poison of your choice."},
 
 	# --- Weapon skills ---
 	"slash": {"name": "Slash", "kind": "skill", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
@@ -140,8 +143,6 @@ const ABILITIES := {
 		"desc": "A fast arrow.", "evolves": ["twin_shot", "piercing_shot"]},
 	"volley": {"name": "Volley", "kind": "skill", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.65, "qte": "timing", "fx": "arrow",
 		"desc": "Rain arrows on all enemies.", "evolves": ["arrow_storm", "barbed_volley"]},
-	"arcane_bolt": {"name": "Arcane Bolt", "kind": "skill", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.0, "qte": "sequence", "fx": "magic",
-		"desc": "A bolt of raw magic.", "evolves": ["arcane_missiles", "mana_bolt"]},
 	"staff_jab": {"name": "Staff Jab", "kind": "skill", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
 		"desc": "A quick whack with the staff."},
 	"arcane_blast": {"name": "Arcane Blast", "kind": "skill", "cost": 10, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.6, "qte": "sequence", "qte_speed": 1.2, "fx": "magic",
@@ -162,17 +163,13 @@ const ABILITIES := {
 
 	# --- Evolved skills (the boss lets each hero evolve one basic skill into one of two) ---
 	"mighty_strike": {"name": "Mighty Strike", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.5, "qte": "timing", "fx": "smash",
-		"desc": "Strike, evolved: raw power."},
+		"desc": "Slash, evolved: raw power."},
 	"rending_strike": {"name": "Rending Strike", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.1, "qte": "timing", "fx": "slash",
-		"effects": [{"type": "vuln", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Strike, evolved: opens wounds."},
+		"effects": [{"type": "vuln", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Slash, evolved: opens wounds."},
 	"whirlwind": {"name": "Whirlwind", "kind": "skill", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.95, "qte": "timing", "fx": "slash",
 		"desc": "Cleave, evolved: a spinning storm of steel."},
 	"sundering_cleave": {"name": "Sundering Cleave", "kind": "skill", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
 		"effects": [{"type": "vuln", "turns": 2, "amount": 0.2, "min_quality": 1}], "desc": "Cleave, evolved: cracks every guard."},
-	"concussive_bash": {"name": "Concussive Bash", "kind": "skill", "cost": 7, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "qte_speed": 1.2, "fx": "smash",
-		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Shield Bash, evolved: rings their bell."},
-	"bulwark_bash": {"name": "Bulwark Bash", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "smash",
-		"self_effects": [{"type": "def_up", "turns": 3, "amount": 0.4}], "desc": "Shield Bash, evolved: bash, then brace."},
 	"twin_shot": {"name": "Twin Shot", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.65, "hits": 2, "qte": "timing", "fx": "arrow",
 		"desc": "Quick Shot, evolved: two arrows at once."},
 	"piercing_shot": {"name": "Piercing Shot", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.15, "qte": "timing", "fx": "arrow",
@@ -181,22 +178,6 @@ const ABILITIES := {
 		"desc": "Volley, evolved: blot out the sky."},
 	"barbed_volley": {"name": "Barbed Volley", "kind": "skill", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.6, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "poison", "turns": 3, "amount": 0.3, "scale": "atk", "min_quality": 1}], "desc": "Volley, evolved: barbed tips."},
-	"deadeye": {"name": "Deadeye", "kind": "skill", "cost": 7, "res": "stamina", "target": "enemy", "stat": "atk", "power": 2.4, "qte": "timing", "qte_speed": 1.5, "fx": "arrow",
-		"desc": "Aimed Strike, evolved: one perfect blow."},
-	"marked_shot": {"name": "Marked Strike", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.8, "qte": "timing", "qte_speed": 1.3, "fx": "arrow",
-		"effects": [{"type": "vuln", "turns": 3, "amount": 0.3, "min_quality": 1}], "desc": "Aimed Strike, evolved: marks the prey."},
-	"arcane_missiles": {"name": "Arcane Missiles", "kind": "skill", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 0.45, "hits": 3, "qte": "sequence", "fx": "magic",
-		"desc": "Arcane Bolt, evolved: a volley of seeking bolts."},
-	"mana_bolt": {"name": "Mana Bolt", "kind": "skill", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.15, "mana_gain": 3, "qte": "sequence", "fx": "magic",
-		"desc": "Arcane Bolt, evolved: siphons mana."},
-	"inferno": {"name": "Inferno", "kind": "skill", "cost": 15, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 1.1, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
-		"desc": "Fireball, evolved: a sea of flame."},
-	"searing_blaze": {"name": "Searing Blaze", "kind": "skill", "cost": 13, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 0.8, "qte": "sequence", "fx": "fire",
-		"effects": [{"type": "poison", "turns": 3, "amount": 0.35, "scale": "matk", "min_quality": 1}], "desc": "Fireball, evolved: flames that cling."},
-	"glacial_spike": {"name": "Glacial Spike", "kind": "skill", "cost": 10, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.7, "qte": "sequence", "fx": "frost",
-		"effects": [{"type": "vuln", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Frost Lance, evolved: a spear of ice."},
-	"frost_nova": {"name": "Frost Nova", "kind": "skill", "cost": 11, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 0.7, "qte": "sequence", "fx": "frost",
-		"effects": [{"type": "slow", "turns": 2, "amount": 0.3, "min_quality": 1}], "desc": "Frost Lance, evolved: freezes every foe."},
 	"flurry": {"name": "Flurry", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.45, "hits": 3, "qte": "timing", "fx": "slash",
 		"desc": "Stab, evolved: three lightning jabs."},
 	"venom_stab": {"name": "Venom Stab", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
@@ -205,11 +186,6 @@ const ABILITIES := {
 		"desc": "Backstab, evolved: find the gap."},
 	"shadowstrike": {"name": "Shadowstrike", "kind": "skill", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.6, "qte": "timing", "qte_speed": 1.2, "fx": "slash",
 		"self_effects": [{"type": "evade", "turns": 99}], "desc": "Backstab, evolved: strike and vanish."},
-	"toxic_blade": {"name": "Toxic Blade", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "poison",
-		"effects": [{"type": "poison", "turns": 4, "amount": 0.8, "scale": "atk", "min_quality": 1}], "desc": "Poison Blade, evolved: deadlier venom."},
-	"crippling_blade": {"name": "Crippling Blade", "kind": "skill", "cost": 6, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "poison",
-		"effects": [{"type": "poison", "turns": 3, "amount": 0.5, "scale": "atk", "min_quality": 1},
-			{"type": "weak", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Poison Blade, evolved: saps their strength."},
 
 	# --- Cantrips (free, once per combat, no QTE; heroes hold up to MAX_CANTRIPS) ---
 	"war_cry": {"name": "War Cry", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "buff",
@@ -310,6 +286,8 @@ const STATUSES := {
 	"bleed": {"name": "Bleeding", "desc": "Takes {amt} damage at the start of each turn."},
 	"burn": {"name": "Burning", "desc": "Takes {amt} magic damage at the start of each turn."},
 	# The Rogue's weapon coating: which poison its melee hits add (see the Rogue kit).
+	"steady": {"name": "On Guard", "desc": "DEF +{amt}: wider defense timing."},
+	"iron_will": {"name": "Iron Will", "desc": "Takes {pct}% less damage."},
 	"coated": {"name": "Coated Weapon", "desc": "Melee hits add a stack of {poison}."},
 }
 

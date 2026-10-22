@@ -5,8 +5,18 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 
 ## Current state: floor 1 (doors, events, boss)
 
-- **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: 2 from the class and
-  2 from the equipped weapon type** (sword, bow, staff, dagger, axe; bare hands as a fallback).
+- **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: a free class basic, a class
+  special and 2 from the equipped weapon type**, plus a **class passive**:
+  - Warrior: Strike (+3 DEF for a turn), Iron Will (20 Stamina, -25% damage taken for 2 turns),
+    Combat Rage (+1 Stamina per hit taken).
+  - Hunter: Aimed Shot (+3 Stamina, 1 Wound), Throw Hatchet (Bleed), Keen Eye (+5% damage per SPD
+    over the target, max +30%, -10% when slower).
+  - Mage: Arcane Bolt (+4 Mana), Meteor (24 Mana, every foe, Burn), Arcane Flow (Perfect spells
+    refund half their Mana).
+  - Rogue: Apply Poison (coat the weapon: Subtle, Disorienting or Crippling), Poison Blade (+3
+    Stamina, 2 stacks of the coat, then it wears off), Opportunist (melee hits add a stack).
+  Weapon types: sword, bow, staff, dagger, axe (bare hands as a fallback). The new class abilities
+  have no evolutions yet; weapon skills still evolve.
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
   **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Revive and
@@ -203,5 +213,6 @@ godot --path . -- --single --autostart --event=shop --screenshot=C:/temp/shop.pn
   `shop`, `trap`, `curse`, `boon`, `puzzle`, `rest`), skipping the draft (random cantrips);
   the run continues from the door choice afterwards.
 - `--seed=<n>` makes the door rolls repeatable.
+- `--class=<warrior|hunter|mage|rogue>` picks the first hero's class.
 - `--bag` opens the Bag on the door/event screen; `--auto_delay=<s>` holds autoplayed
   defense QTEs and loot screens on screen (both for screenshots).

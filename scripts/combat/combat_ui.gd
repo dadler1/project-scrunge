@@ -30,6 +30,9 @@ const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner por
 const MENU_W := 290.0  # width of the action menu (left of the combat log)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
 const BUTTON_H := 26.0  # action and defense buttons
+# What each of the Rogue's poisons does, for the Apply Poison choice.
+const COAT_BRIEFS := {"subtle": "Bursts for 3 per stack, 3 turns after the first stack.",
+	"disorient": "-10% damage dealt per stack (max 5), 3 turns.", "cripple": "At 10 stacks, stunned for a turn."}
 const BUTTON_FONT := 11
 const BUTTON_ICON := 16
 const UNIT_W := 84.0
@@ -791,10 +794,26 @@ func _show_list(kind: String) -> void:
 
 func _choose_ability(id: String) -> void:
 	var a := Data.ability(id)
-	if a.target in ["enemy", "ally"]:
+	if a.has("coat"):
+		_show_coats(id)
+	elif a.target in ["enemy", "ally"]:
 		_show_targets(Rules.valid_targets(state, _acting, a.target), _commit_ability.bind(id), _show_list.bind(a.kind))
 	else:
 		_commit_ability(-1, id)
+
+
+## Apply Poison: pick which poison to coat the weapon with.
+func _show_coats(id: String) -> void:
+	_clear_menu()
+	_set_title("Choose a poison")
+	var a := Data.ability(id)
+	for poison in a.coat:
+		var st: Dictionary = Data.STATUSES[poison]
+		_add_button(st.coat, _commit_ability.bind(-1, id, poison), false, COAT_BRIEFS.get(poison, ""), "s_" + poison, null,
+			"%s\tPoison\n%s\n~Melee hits add a stack; Poison Blade adds 2." % [st.coat, COAT_BRIEFS.get(poison, "")])
+	_add_back_button(_show_list.bind("skill"))
+	_fit_menu()
+	_focus_first()
 
 
 func _show_revive() -> void:
@@ -818,7 +837,7 @@ func _on_unit_clicked(uid: int) -> void:
 		_pending_target_pick.call(uid)
 
 
-func _commit_ability(target: int, id: String) -> void:
+func _commit_ability(target: int, id: String, variant := "") -> void:
 	var a := Data.ability(id)
 	var actor := _acting
 	_pending_target_pick = Callable()
@@ -837,7 +856,7 @@ func _commit_ability(target: int, id: String) -> void:
 		await _wait(0.5)
 	if is_instance_valid(v):
 		v.clear_pose()
-	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q})
+	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q, "variant": variant})
 
 
 ## How a hero stands while playing an ability's QTE.
@@ -895,7 +914,7 @@ func _autoplay_turn() -> void:
 	var target := -1
 	if a.target in ["enemy", "ally"]:
 		target = Rules.valid_targets(state, c, a.target).pick_random()
-	_commit_ability(target, id)
+	_commit_ability(target, id, a.coat.pick_random() if a.has("coat") else "")
 
 
 # ================================================================ defense
@@ -1567,15 +1586,17 @@ class UnitView extends Control:
 		for ch in _status_row.get_children():
 			ch.queue_free()
 		_status_row.visible = c.alive or c.team == "party"  # fallen monsters show (and catch) nothing
-		# Monster passives first (they never run out), then statuses.
-		if c.team == "enemy":
-			for pas in Data.MONSTERS.get(c.kind, {}).get("passives", []):
-				var p_icon := TextureRect.new()
-				p_icon.texture = Art.sprite("s_passive")
-				p_icon.custom_minimum_size = Vector2(8, 8)
-				p_icon.tooltip_text = "Passive - %s: %s" % [pas.name, pas.desc]
-				p_icon.mouse_filter = MOUSE_FILTER_STOP
-				_status_row.add_child(p_icon)
+		# Passives first (they never run out: a monster's traits, a hero's class passive), then statuses.
+		var passives: Array = Data.MONSTERS.get(c.kind, {}).get("passives", []) if c.team == "enemy" else []
+		if c.team == "party" and Data.CLASSES.get(c.kind, {}).has("passive"):
+			passives = [Data.CLASSES[c.kind].passive]
+		for pas in passives:
+			var p_icon := TextureRect.new()
+			p_icon.texture = Art.sprite("p_" + pas.id if pas.has("id") and Art.SPRITES.has("p_" + pas.id) else "s_passive")
+			p_icon.custom_minimum_size = Vector2(8, 8)
+			p_icon.tooltip_text = "Passive - %s: %s" % [pas.name, Art.words(pas.desc)]
+			p_icon.mouse_filter = MOUSE_FILTER_STOP
+			_status_row.add_child(p_icon)
 		var keys: Array = c.status.keys()
 		keys.sort_custom(func(a, b): return _R.STATUS_ORDER.find(a) < _R.STATUS_ORDER.find(b))
 		for k in keys:
