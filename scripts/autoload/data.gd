@@ -25,14 +25,15 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 # Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
-const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
+const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dodge": "Dodge", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
 	"def": "DEF", "pres": "PRES", "mres": "MRES", "spd": "SPD"}
 # Stats shown to players, in order (POW is hidden).
-const STAT_ORDER := ["hp", "mana", "stamina", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
+const STAT_ORDER := ["hp", "mana", "stamina", "dodge", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"mana": "Mana. Magical abilities cost it. Full at the start of every fight.",
 	"stamina": "Stamina. Physical abilities cost it, and Block and Shield Wall. Full at the start of every fight.",
+	"dodge": "Dodges per fight. Dodge and Combat Roll each use one; they come back at the start of every fight.",
 	"dex": "Dexterity. Higher DEX makes your skill, Revive and trap-disarm QTEs slower and easier.",
 	"atk": "Attack. Physical skills deal ATK x their power. Comes from your weapon and your strength.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
@@ -65,7 +66,7 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Tough front-liner who shields the party.",
-		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dodge": 2, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"skills": ["shield_bash", "iron_will"], "weapon": "iron_sword",
 		"defense": "shield_wall",
 		"items": ["health_potion", "health_potion"],
@@ -73,7 +74,7 @@ const CLASSES := {
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Marksman who slows and marks foes.",
-		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dodge": 4, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"skills": ["aimed_shot", "snare"], "weapon": "short_bow",
 		"defense": "combat_roll",
 		"items": ["health_potion", "throwing_knife"],
@@ -81,7 +82,7 @@ const CLASSES := {
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who hits every foe.",
-		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dodge": 3, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"skills": ["fireball", "frost_lance"], "weapon": "apprentice_staff",
 		"defense": "ward",
 		"items": ["health_potion", "bomb"],
@@ -89,7 +90,7 @@ const CLASSES := {
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker who poisons and parries.",
-		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dodge": 4, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"skills": ["poison_blade", "shadow_step"], "weapon": "dagger",
 		"defense": "parry",
 		"items": ["health_potion", "bomb"],
@@ -306,13 +307,13 @@ const STATUSES := {
 # instead of SPACE (dodges; harder against light attacks, easier against heavy ones).
 # block: share of each hit negated, by quality [Miss, Good, Perfect] = base + per_def x DEF, at most
 # cap (on top of normal resistance). vs: the damage type it is built for (half as effective against
-# the other type). mana_cost / stamina_cost: spent to use it. stamina_on_perfect: Stamina back if every note is Perfect.
+# the other type). mana_cost / stamina_cost: spent to use it. charge: uses one of the hero's Dodges. stamina_on_perfect: Stamina back if every note is Perfect.
 # short: a one-line "how", shown in the combat menu's hover box (desc is the full tooltip).
 # Everyone has Dodge and Block; each class adds its own (CLASSES.defense).
 const DEFENSES := {
-	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "stamina_cost": 3,
+	"dodge": {"name": "Dodge", "window": [0.13, 0.06], "first_only": true, "arrow": true, "charge": true,
 		"short": "Press the arrow on the first note to dodge that hit.",
-		"desc": "3 Stamina. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
+		"desc": "Uses a Dodge. Press the arrow on the FIRST note to avoid that hit; later hits land in full. Easier vs heavy attacks, harder vs light ones."},
 	"block": {"name": "Block", "window": [0.14, 0.06], "stamina_cost": 2,
 		"block": {"base": [0.0, 0.2, 0.4], "per_def": [0.0, 0.03, 0.04], "cap": 0.85},
 		"short": "Press SPACE on every note.",
@@ -328,10 +329,10 @@ const DEFENSES := {
 	"parry": {"name": "Parry", "window": [0.09, 0.04], "mult": [1.0, 0.5, 0.0], "stamina_on_perfect": 4,
 		"short": "Tight SPACE on every note: Perfect negates, Good halves.",
 		"desc": "Rogue. Tight timing on every note: Perfect negates a hit, Good halves it. Free. All Perfect: +4 Stamina."},
-	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "stamina_cost": 3,
+	"combat_roll": {"name": "Combat Roll", "window": [0.12, 0.055], "first_only": true, "arrow": true, "charge": true,
 		"on_success": {"type": "slow", "turns": 2, "amount": 0.3},
 		"short": "Arrow on the first note: dodge it and Slow the attacker.",
-		"desc": "Hunter, 3 Stamina. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
+		"desc": "Hunter, uses a Dodge. Like Dodge, but a successful roll also Slows the attacker (-30% SPD for 2 turns), pushing it later in the turn order."},
 	# Not assigned to any class right now.
 	"counter": {"name": "Counter", "window": [0.14, 0.06], "mult": [1.0, 0.75, 0.75], "counter": [0.0, 0.4, 0.7],
 		"short": "Take 75% of each hit; timed notes strike back.",

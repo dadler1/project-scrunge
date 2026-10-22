@@ -446,9 +446,11 @@ static func block_share(d: Dictionary, def_stat: float, q: int, dtype: String) -
 	return share
 
 
-## Whether a hero can afford a defense right now (Mana and stamina).
+## Whether a hero can afford a defense right now (Mana, Stamina, a Dodge left).
 static func can_defend(target: Dictionary, defense: String) -> bool:
 	var d: Dictionary = Data.DEFENSES.get(defense, {})
+	if d.get("charge", false) and target.get("dodges", 0) <= 0:
+		return false
 	return target.get("mana", 0) >= d.get("mana_cost", 0) and target.get("stamina", 0) >= d.get("stamina_cost", 0)
 
 
@@ -481,6 +483,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 		events.append({"type": "mana", "uid": target.uid, "amount": -d.mana_cost})
 	if d.has("stamina_cost"):
 		restore_stamina(target, -d.stamina_cost, events)
+	if d.get("charge", false):
+		target.dodges = maxi(0, target.get("dodges", 0) - 1)
 	for i in hits:
 		if not target.alive:
 			break
@@ -524,6 +528,8 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 		extra.append("-%d {mana}" % d.mana_cost)
 	if d.has("stamina_cost"):
 		extra.append("-%d {sta}" % d.stamina_cost)
+	if d.get("charge", false):
+		extra.append("-1 {dodge}")
 	if defense == "parry" and perfects == hits and target.alive:
 		extra.append("+%d {sta}" % d.stamina_on_perfect)
 	extra.append("-%d {hp}" % took if took > 0 else "no damage")

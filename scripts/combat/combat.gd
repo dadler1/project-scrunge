@@ -74,7 +74,7 @@ func _host_setup() -> void:
 		cs.append({
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
 			"hp": h.hp, "max_hp": s.hp, "mana": int(round(s.mana * Run.start_mana_fraction(h))), "max_mana": s.mana,
-			"stamina": s.stamina, "max_stamina": s.stamina,
+			"stamina": s.stamina, "max_stamina": s.stamina, "dodges": s.dodge, "max_dodges": s.dodge,
 			"atk": s.atk, "pow": s.pow, "dex": s.dex, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
 			"skills": Run.skills(h), "cantrips": h.cantrips.duplicate(),

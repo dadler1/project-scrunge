@@ -698,9 +698,11 @@ func _add_back_button(cb: Callable) -> Button:
 
 
 
-## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble and the number.
+## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble, or a wing (Dodges
+## left), and the number.
 func _add_badge(b: Button, icon_id: String, amount: int) -> void:
-	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, Color("c8e86b") if icon_id == "i_stamina" else Color("a8ccff"))
+	var col: Color = {"i_stamina": Color("c8e86b"), "i_dodges": Color("d8f4ff")}.get(icon_id, Color("a8ccff"))
+	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, col)
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.alignment = BoxContainer.ALIGNMENT_END
 	badge.anchor_left = 1.0
@@ -945,7 +947,9 @@ func _defend(intent: Dictionary, uid: int) -> void:
 				Rules.pct(Rules.block_share(d, def_stat, 2, dtype))])
 		detail.append("")
 		detail.append("~" + incoming)
-		var brief: String = d.short if affordable else "Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}")
+		var brief: String = d.short
+		if not affordable:
+			brief = "No {dodge} left this fight." if d.get("charge", false) else "Not enough %s." % ("{sta}" if d.has("stamina_cost") else "{mana}")
 		var b := _add_button(d.name, func(): _choice_made.emit(key), not affordable, brief, "i_" + key, null, "\n".join(detail))
 		b.custom_minimum_size.x = 143
 		# The cost sits on the right like a skill's Mana cost: a green (Stamina) or blue (Mana) bauble.
@@ -954,6 +958,8 @@ func _defend(intent: Dictionary, uid: int) -> void:
 			_add_badge(b, "i_stamina", d.stamina_cost)
 		elif d.has("mana_cost"):
 			_add_badge(b, "i_mana", d.mana_cost)
+		elif d.get("charge", false):
+			_add_badge(b, "i_dodges", target.get("dodges", 0))  # Dodges left this fight
 		buttons.append(b)
 	var affordable_any: bool = options.any(func(k): return Rules.can_defend(target, k))
 	if not affordable_any:

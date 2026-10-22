@@ -22,6 +22,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Stamina and Mana**: physical abilities cost Stamina, magical ones Mana, chosen by each
   ability's fantasy (`res` in `Data.ABILITIES`). Pools: Warrior 30 / 10, Hunter 25 / 15,
   Rogue 28 / 12, Mage 10 / 40 (Stamina / Mana); both refill at the start of every fight.
+  **Dodges** (Warrior 2, Mage 3, Hunter 4, Rogue 4) are charges for Dodge and Combat Roll, also
+  refilled every fight and listed on the character sheet.
 - **Turn order** by speed. On your turn choose **Skills** (cost Stamina or Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE) or **Revive**
   (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
@@ -53,7 +55,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   hits are big, slow notes, light hits small and quick. In co-op you get 30 seconds to pick a defense (single player has no time limit),
   then play it on the notes while the monster swings on every beat and your hero visibly
   dodges, blocks, parries or wards each one:
-  - **Dodge** (everyone, 3 stamina): press the arrow on the first note to avoid that hit
+  - **Dodge** (everyone, uses a Dodge): press the arrow on the first note to avoid that hit
     completely; later hits land in full. Easier against heavy attacks, harder against light ones.
   - **Block** (everyone, 2 Stamina): press on every note; each blocked hit loses 20% + 3% per DEF
     (40% + 4% per DEF on Perfect, up to 85%).
@@ -61,7 +63,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     up to 90%).
   - **Ward** (Mage, 6 Mana): the magical version, for magic attacks.
   - **Parry** (Rogue, free): tight timing on every note; Perfect negates a hit (all Perfect: +4 Stamina).
-  - **Combat Roll** (Hunter, 3 stamina): a dodge that also Slows the attacker, pushing it later
+  - **Combat Roll** (Hunter, uses a Dodge): a dodge that also Slows the attacker, pushing it later
     in the turns.
   - Counter stays in the data but isn't given to any class right now.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
