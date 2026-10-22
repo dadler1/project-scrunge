@@ -25,7 +25,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   negate. **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
-- **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips from the unlocked
+- **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips (shown on stone pedestals) from the unlocked
   pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
