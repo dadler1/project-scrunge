@@ -514,20 +514,20 @@ const SHOP_INTROS := [
 		"desc": "A surprisingly honest goblin runs a stall out of an old minecart. \"Cheap! Mostly not stolen!\""},
 ]
 
-# qte: the QTE each hero plays. damage: fraction of max HP lost per quality [Miss, Good, Perfect].
+# art: the event picture (default icon_trap). qte: the QTE each hero plays. damage: fraction of max HP lost per quality [Miss, Good, Perfect].
 # disarm: heroes with this stat can disarm the trap safely instead of playing the QTE.
 # Traps never knock a hero below 1 HP.
 const TRAPS := {
 	"spike_pit": {"name": "Spike Pit", "verb": "Leap clear", "qte": "direction", "speed": 1.0, "damage": [0.25, 0.10, 0.0],
 		"disarm": {"stat": "dex", "min": 8, "verb": "Jam the trigger plate"},
 		"desc": "The floor gives way above a bed of rusty spikes!"},
-	"swinging_blade": {"name": "Swinging Blade", "verb": "Time the dash", "qte": "timing", "speed": 1.2, "damage": [0.30, 0.12, 0.0],
+	"swinging_blade": {"name": "Swinging Blade", "art": "swinging_blade", "verb": "Time the dash", "qte": "timing", "speed": 1.2, "damage": [0.30, 0.12, 0.0],
 		"disarm": {"stat": "dex", "min": 7, "verb": "Slip under the blade"},
 		"desc": "A pendulum blade sweeps back and forth across the corridor."},
-	"cave_in": {"name": "Cave-in", "verb": "Shove the rocks", "qte": "mash", "speed": 1.0, "damage": [0.25, 0.12, 0.03],
+	"cave_in": {"name": "Cave-in", "art": "cave_in", "verb": "Shove the rocks", "qte": "mash", "speed": 1.0, "damage": [0.25, 0.12, 0.03],
 		"disarm": {"stat": "atk", "min": 9, "verb": "Hold up the beam"},
 		"desc": "The ceiling groans. Rocks rain down and pin you in place!"},
-	"hex_runes": {"name": "Hex Runes", "verb": "Trace the counter-rune", "qte": "sequence", "speed": 1.0, "damage": [0.15, 0.05, 0.0],
+	"hex_runes": {"name": "Hex Runes", "art": "hex_runes", "verb": "Trace the counter-rune", "qte": "sequence", "speed": 1.0, "damage": [0.15, 0.05, 0.0],
 		"curse_on_miss": "jinxed", "disarm": {"stat": "matk", "min": 9, "verb": "Unravel the runes"},
 		"desc": "Glowing runes flare under your feet. Miss the counter-rune and be jinxed."},
 }
@@ -538,9 +538,9 @@ const TRAP_PERFECT_GOLD := 8  # a Perfect (or a disarm) also turns up some loot
 const CURSE_EVENTS := [
 	{"name": "Witch's Hut", "art": "witch", "gift_gold": 30,
 		"desc": "A crooked witch blocks the path. \"Every traveler pays my toll,\" she cackles, pointing a bony finger at %s. She'll pay 30 gold for the privilege."},
-	{"name": "Whispering Idol", "art": "witch", "gift_item": "elixir",
+	{"name": "Whispering Idol", "art": "idol", "gift_item": "elixir",
 		"desc": "A jade idol whispers your names. Its gaze settles on %s. Accept its mark and it gives up the elixir in its hands."},
-	{"name": "Hex Fog", "art": "witch", "gift_gold": 20,
+	{"name": "Hex Fog", "art": "hex_fog", "gift_gold": 20,
 		"desc": "A violet fog rolls through the cave and coils around %s. Coins glitter where it passed."},
 ]
 const CURSE_CHOICES := 2
@@ -549,9 +549,9 @@ const CURSE_RESIST := {"qte": "sequence", "speed": 1.3}
 const BOON_EVENTS := [
 	{"name": "Fairy Ring", "art": "fairy",
 		"desc": "Glowing mushrooms circle a mossy glade. Tiny voices offer each of you a gift."},
-	{"name": "Ancient Shrine", "art": "fairy",
+	{"name": "Ancient Shrine", "art": "shrine",
 		"desc": "A forgotten shrine hums with old power. Each of you may ask it for one blessing."},
-	{"name": "Wishing Well", "art": "fairy",
+	{"name": "Wishing Well", "art": "wishing_well",
 		"desc": "A well full of starlight. Toss in a wish and a blessing floats back up."},
 ]
 const BOON_CHOICES := 3

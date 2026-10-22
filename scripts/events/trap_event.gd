@@ -11,7 +11,7 @@ var _pending := {}  # local: hero ids whose QTE is running or queued
 func host_build() -> Dictionary:
 	var id: String = Data.TRAPS.keys().pick_random()
 	var t: Dictionary = Data.TRAPS[id]
-	return {"title": t.name, "desc": t.desc, "art": "icon_trap", "trap": id, "results": {}}
+	return {"title": t.name, "desc": t.desc, "art": t.get("art", "icon_trap"), "trap": id, "results": {}}
 
 
 func _trap() -> Dictionary:
