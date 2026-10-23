@@ -245,7 +245,11 @@ func _maybe_resolve_intent() -> void:
 	events.append({"type": "act", "uid": attacker.uid, "targets": intent.targets, "fx": intent.action.get("fx", "slash"),
 		"hits": intent.beats.size(), "heavy": intent.force == "heavy"})
 	for uid in intent.targets:
-		_perfects += Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, _defenses[uid], events)
+		var perfects := Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, _defenses[uid], events)
+		_perfects += perfects
+		# For loot that needs every defended beat to be a Perfect.
+		state.def_beats = state.get("def_beats", 0) + intent.beats.size()
+		state.def_perfects = state.get("def_perfects", 0) + perfects
 	if attacker.alive:
 		_self_effects(attacker, intent.action, events)
 		Rules.roll_intent(state, attacker)
@@ -288,11 +292,17 @@ func _host_victory() -> void:
 		var regen := Run.post_combat_heal(h)
 		if regen > 0.0:
 			Rules.log_event(events, "%s regenerates %d {hp}." % [h.name, Run.heal(h, regen)])
-		var loot := Rules.roll_rewards(h, kind)
-		loot.coins = gold
-		if loot.item != "" and not Run.give_item(h, loot.item):
-			h.coins += Data.sell_price(loot.item)
-			Rules.log_event(events, "%s's bag is full: %s sold for %s." % [h.name, Data.action(loot.item).name, Art.money(Data.sell_price(loot.item))])
+		var loot := Rules.roll_rewards(state, h, kind)
+		h.coins += loot.coins
+		if loot.coins > 0:
+			Rules.log_event(events, "%s finds %s more." % [h.name, Art.money(loot.coins)])
+		loot.coins += gold
+		for item in loot.items:
+			if Data.is_gear(item):
+				Rules.log_event(events, "%s: %s" % [h.name, Run.add_gear(h.id, item)])
+			elif not Run.give_item(h, item):
+				h.coins += Data.sell_price(item)
+				Rules.log_event(events, "%s's bag is full: %s sold for %s." % [h.name, Data.action(item).name, Art.money(Data.sell_price(item))])
 		_rewards[h.id] = loot
 	var unlocked: Array = Progress.add("combats_won")
 	unlocked += Progress.add("perfect_defenses", _perfects)

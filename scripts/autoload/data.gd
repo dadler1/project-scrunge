@@ -242,12 +242,30 @@ const UNLOCKS := {
 const ITEMS := ["health_potion", "throwing_knife", "bomb", "elixir", "smelling_salts"]
 const ITEM_RARITY := {"health_potion": "common", "throwing_knife": "common", "bomb": "uncommon", "smelling_salts": "uncommon", "elixir": "rare"}
 const RARITY_WEIGHTS := {"common": 60, "uncommon": 30, "rare": 10}
-# Drop chances after a fight, per hero. Elites always offer a choice of 2 pieces of gear.
-const DROPS := {
-	"normal": {"item": 0.30, "cantrip": 0.08},
-	"elite": {"item": 0.60, "cantrip": 0.20, "gear": 2},
-	"boss": {"item": 1.0, "cantrip": 0.0},
-}
+# ---------------------------------------------------------------- loot
+# After a win, every hero rolls the loot table of every monster that fell (summoned monsters only
+# give coins). A monster's table is LOOT_BASE plus its own "loot" list; its "coins": [min, max]
+# (copper) are rolled once per monster and every hero gets them.
+# Each entry drops on a roll under its "chance" (default 1.0), and only when all of its "if"
+# conditions hold:
+#   {"item": id}            that item or piece of gear (into the bag)
+#   {"item": "random"}      a consumable picked by rarity (RARITY_WEIGHTS)
+#   {"pick": [ids]}         one of these, at random
+#   {"cantrip": "random"}   an unlocked cantrip the hero doesn't hold (offered on the reward screen)
+#   {"gear_choice": n}      the hero picks one of n pieces of gear they don't own yet (elites)
+#   {"coins": [min, max]}   extra copper for this hero
+# Conditions, in "if": {...}:
+#   How it died:       "killed_by": "fire" | "poison" | "bleed" | "physical" | "magic" | an action id |
+#                      a class id (the killer's); "perfect_kill": true (the killing blow was a Perfect)
+#   How the fight went: "no_hero_fell": true, "max_rounds": n (won by the end of round n),
+#                      "all_perfect_defense": true (every defended beat was a Perfect), "solo": true
+#   Party / run:       "floor": n or [min, max], "party_size": n or [min, max], "carries": an item or
+#                      gear id, "boon": id, "curse": id (all three about the hero rolling)
+const LOOT_BASE := [
+	{"chance": 0.15, "item": "random"},
+	{"chance": 0.04, "cantrip": "random"},
+	{"chance": 0.01, "pick": ["lucky_charm", "focus_ring", "warding_charm"]},  # a rare find
+]
 const BAG_SIZE := 12      # bag slots per hero (gear and items; cantrips live separately)
 const COINS := ["gold", "silver", "copper"]  # biggest first; money is kept as a copper total
 const COIN_VALUES := {"gold": 100, "silver": 10, "copper": 1}
@@ -307,6 +325,7 @@ const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense star
 # next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
 const MONSTERS := {
 	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "coins": [4, 8],
+		"loot": [{"chance": 0.25, "item": "smelling_salts", "if": {"killed_by": "fire"}}],  # boiled down to salts
 		"passives": [{"trigger": "struck_physical", "target": "attacker", "effect": {"type": "slow", "turns": 2, "amount": 0.25},
 			"name": "Sticky", "desc": "Heroes who hit it with a physical attack are Slowed (-25% SPD, 2 turns)."}],
 		"actions": [
@@ -318,6 +337,7 @@ const MONSTERS := {
 			{"id": "bud_off", "name": "Bud Off", "target": "self", "summon": "slime", "weight": 1, "fx": "summon"},
 		]},
 	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "int": 2, "pres": 0, "mres": 1, "spd": 9}, "coins": [3, 6],
+		"loot": [{"chance": 0.2, "item": "throwing_knife", "if": {"perfect_kill": true}}],
 		"actions": [
 			{"id": "bite_flurry", "name": "Bite Flurry", "target": "single", "power": 0.45, "hits": 3, "force": "light", "beats": [0.8, 1.05, 1.3], "speed": 1.1, "weight": 6, "fx": "slash"},
 			{"id": "frenzy", "name": "Frenzy", "target": "single", "power": 0.35, "hits": 4, "force": "light", "beats": [0.7, 0.85, 1.1, 1.25], "speed": 1.2, "weight": 3, "fx": "slash"},
@@ -328,6 +348,8 @@ const MONSTERS := {
 				"effects": [{"type": "weak", "turns": 2, "amount": 0.25}]},
 		]},
 	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "coins": [6, 12],
+		"loot": [{"chance": 0.08, "pick": ["rusty_sword", "bone_knife"]},
+			{"chance": 0.3, "item": "bomb", "if": {"killed_by": "poison"}}],
 		"actions": [
 			{"id": "shank", "name": "Shank", "target": "single", "power": 1.0, "beats": [0.9], "speed": 1.1, "weight": 3, "fx": "slash"},
 			{"id": "dirty_trick", "name": "Dirty Trick", "target": "single", "power": 0.5, "force": "light", "beats": [0.7], "speed": 1.2, "weight": 2, "fx": "poison",
@@ -338,6 +360,8 @@ const MONSTERS := {
 		]},
 	# Every turn: a heavy attack AND more Rage. End the fight fast.
 	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "coins": [25, 40],
+		"loot": [{"gear_choice": 2}, {"chance": 0.45, "item": "random"}, {"chance": 0.16, "cantrip": "random"},
+			{"chance": 0.5, "item": "war_axe", "if": {"no_hero_fell": true, "max_rounds": 6}}],
 		"actions": [
 			{"id": "club", "name": "Club Smash", "target": "single", "power": 1.4, "force": "heavy", "beats": [1.6], "speed": 0.9, "weight": 3, "fx": "smash",
 				"self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
@@ -347,6 +371,8 @@ const MONSTERS := {
 				"effects": [{"type": "vuln", "turns": 2, "amount": 0.2}], "self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
 		]},
 	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "int": 7, "pres": 4, "mres": 4, "spd": 5}, "coins": [60, 80],
+		"loot": [{"item": "random"}, {"chance": 0.5, "item": "elixir", "if": {"no_hero_fell": true}},
+			{"coins": [20, 40], "if": {"solo": true}}],
 		"pattern": ["tongue_lash", "spore_cloud", "call_brood", "swell", "belly_flop"],
 		"actions": [
 			{"id": "tongue_lash", "name": "Tongue Lash", "target": "single", "power": 0.7, "hits": 2, "force": "light", "beats": [0.8, 1.0], "speed": 1.3, "fx": "slash"},

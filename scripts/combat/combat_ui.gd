@@ -1062,15 +1062,17 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(Art.label(h.name, 10, Color("f1c40f")))
-	head.add_child(Art.icon_label("i_gold", "+%d" % r.coins, 9, Color("f1c40f")))
-	if r.item != "":
-		var rarity: String = Data.ITEM_RARITY.get(r.item, "common")
-		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.action(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])
-		found.get_child(0).texture = Art.item_icon(r.item)
+	head.add_child(Art.coin_row(r.coins, 9))
+	for item in r.items:
+		var gear := Data.is_gear(item)
+		var rarity: String = Data.ITEM_RARITY.get(item, "uncommon" if gear else "common")
+		var name: String = Data.EQUIPMENT[item].name if gear else Data.action(item).name
+		var found := Art.icon_label("i_item", name, 9, Art.RARITY_COLORS[rarity])
+		found.get_child(0).texture = Art.item_icon(item)
 		found.mouse_filter = MOUSE_FILTER_STOP
-		RichTip.attach(found, Rules.action_tooltip(r.item, Run.stats(h)))
+		RichTip.attach(found, Rules.gear_tooltip(item) if gear else Rules.action_tooltip(item, Run.stats(h)))
 		head.add_child(found)
-	else:
+	if r.items.is_empty():
 		head.add_child(Art.label("No item dropped.", 8, Color("8a80c0")))
 	box.add_child(head)
 	var done := Button.new()

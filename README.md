@@ -36,7 +36,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
   left, **Wait** skips the turn. Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
-- **Combat screen**: your HP and gold top-left and your cantrips top-right, your Mana and Stamina
+- **Combat screen**: your HP and coins top-left and your cantrips top-right, your Mana and Stamina
   as bars (numbers inside) above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
   ringed = current, skull = boss). Every unit has a pixel-art HP bar (`scripts/ui/pixel_bar.gd`:
   ticks every 10 HP, a pale damage trail that drains after a hit, its numbers inside); statuses
@@ -69,15 +69,21 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   minigame easier; heavy attacks are easier to read, light and fast ones harder
   (`Rules.defense_speed`). An attack's side effects land on the grades in its `effect_on` (all
   by default). Evasive still avoids a hit outright.
-- **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
-  chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero
+- **Coins**: gold, silver and copper (1 gold = 10 silver = 100 copper). Each hero keeps one copper
+  total that always shows converted up.
+- **Loot** after each win: every hero rolls the loot table of every monster that fell (summoned ones
+  only give coins). Tables live in `data.gd`: `LOOT_BASE` for everyone (a chance at an item, a cantrip,
+  a rare trinket) plus each monster's own `loot` and `coins` range. Entries can need conditions: how
+  the monster died (fire, poison, a Perfect hit, a class or ability), how the fight went (no hero
+  fell, within N rounds, all Perfect defenses, solo) or the party and run (floor, party size, a carried
+  item, a boon or curse). Elites offer a choice of 2 pieces of gear. The boss lets each hero
   **evolve** one random basic ability into one of two stronger versions.
 - **Doors**: between rooms the party picks one of 2-3 doors: Monsters, Elite, Shop, Rest
   Site or **Unknown**. Nothing further ahead is shown, and an Unknown door only turns into a
   trap, curse, boon or riddle when you step through. In co-op every player votes (most votes
   wins, a tie goes to the host's pick). 7 rooms, then the boss.
 - **Rooms**:
-  - **Shop**: each hero spends their own gold on 1 piece of gear, 1 cantrip, 2 consumables or a
+  - **Shop**: each hero spends their own coins on 1 piece of gear, 1 cantrip, 2 consumables or a
     curse cleansing. Hover an offer for its details.
   - **Trap**: every hero either reacts (the trap's QTE decides the damage) or tries to disarm
     it: the same QTE, easier with more of the trap's stat (DEX for spike pit and blade, ATK for
@@ -99,7 +105,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
   only at a merchant, for half the price). Abilities and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
-- **Icons in text**: event and combat text show HP, gold, Mana and Stamina as icons, and stats as
+- **Icons in text**: event and combat text show HP, coins, Mana and Stamina as icons, and stats as
   an icon followed by their short name (`Art.rich`); tooltips spell them out.
 - **Stats in events**: nothing is ever locked behind a stat. Checks use DEX (dexterity), ATK
   (strength) and Intellect (intellect); every point above a check's number makes its QTE 6% slower,
@@ -162,7 +168,7 @@ their content (`scripts/ui/event_scene.gd`): a cave tiled from the grey `scene_w
 | --- | --- |
 | `scripts/autoload/data.gd` | All classes, abilities, evolutions, cantrips and unlocks, items, monsters, equipment, door rules, boons, curses and event content (tuning lives here) |
 | `scripts/autoload/net.gd` | Host/join/single player, lobby roster, scene sync |
-| `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, abilities, items, cantrips, boons, curses, floor step, doors), host-authoritative |
+| `scripts/autoload/run.gd` | Persistent run state (HP, coins, gear, abilities, items, cantrips, boons, curses, floor step, doors), host-authoritative |
 | `scripts/autoload/progress.gd` | Lifetime counters and cantrip unlocks, saved on the host |
 | `scripts/autoload/art.gd` | Sprite loading (PNGs in `assets/sprites/`, recolours, hero compositing), backdrop, UI theme |
 | `scripts/autoload/sfx.gd` | Sound effects from `assets/sounds/`: `Sfx.play("slash")` |

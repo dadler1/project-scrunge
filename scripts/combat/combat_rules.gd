@@ -83,7 +83,10 @@ static func log_event(events: Array, text: String) -> void:
 	events.append({"type": "log", "text": text})
 
 
-static func apply_damage(target: Dictionary, amount: int, events: Array) -> void:
+## Damage a combatant (after its Shield). cause: what dealt it, remembered as target.killed if it
+## falls, for conditional loot: {"by": uid, "class", "action", "dtype", "fx", "quality"} for a
+## hit, {"dot": status} for damage over time.
+static func apply_damage(target: Dictionary, amount: int, events: Array, cause: Dictionary = {}) -> void:
 	if not target.alive or amount <= 0:
 		return
 	if target.status.has("shield"):
@@ -101,6 +104,8 @@ static func apply_damage(target: Dictionary, amount: int, events: Array) -> void
 	events.append({"type": "damage", "uid": target.uid, "amount": amount})
 	if target.hp == 0:
 		target.alive = false
+		target.fell = true
+		target.killed = cause
 		target.status = {}
 		events.append({"type": "down", "uid": target.uid})
 		log_event(events, "%s falls!" % target.name)
@@ -205,14 +210,14 @@ static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 	var can_act := true
 	if c.status.has("poison"):
 		log_event(events, "%s takes %d {hp} from {s:poison} poison." % [c.name, int(c.status.poison.amount)])
-		apply_damage(c, int(c.status.poison.amount), events)
+		apply_damage(c, int(c.status.poison.amount), events, {"dot": "poison"})
 		if not c.alive:
 			return false
 	for dot in ["bleed", "burn"]:
 		if c.status.has(dot):
 			log_event(events, "%s takes %d {hp} from {s:%s} %s." % [c.name, int(c.status[dot].amount), dot,
 				"bleeding" if dot == "bleed" else "burning"])
-			apply_damage(c, int(c.status[dot].amount), events)
+			apply_damage(c, int(c.status[dot].amount), events, {"dot": dot})
 			if not c.alive:
 				return false
 	if c.status.has("stun"):
@@ -229,7 +234,7 @@ static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 			c.status.erase(key)
 	for b in bursts:  # after the loop: a burst can down the target (which clears its statuses)
 		log_event(events, "%s's {s:%s} %s bursts for %d {hp}!" % [c.name, b[0], Data.STATUSES[b[0]].name.to_lower(), b[1]])
-		apply_damage(c, b[1], events)
+		apply_damage(c, b[1], events, {"dot": b[0]})
 		if not c.alive:
 			return false
 	return can_act
@@ -376,6 +381,8 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			# Opportunist: each melee hit adds a stack of the coated poison (Poison Blade adds its own).
 			var opportunist: bool = actor.get("passive", "") == "opportunist" and coat != "" and is_melee(a) and not a.has("use_coat")
 			var dtype := dtype_of_stat(a.get("stat", "atk"))
+			var cause := {"by": actor.uid, "class": actor.kind if actor.team == "party" else "", "action": id, "dtype": dtype,
+				"fx": fx, "quality": q}
 			for i in (hits if damaging else 1):
 				if i > 0:
 					events.append({"type": "pause", "t": 0.1})
@@ -390,10 +397,10 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 						continue
 					var before: int = t.hp
 					if a.has("power"):
-						apply_damage(t, calc_damage(actor, t, a.stat, a.power, mult), events)
+						apply_damage(t, calc_damage(actor, t, a.stat, a.power, mult), events, cause)
 						on_struck(t, actor, dtype, events)
 					if a.has("flat"):
-						apply_damage(t, int(round(a.flat * mult)), events)
+						apply_damage(t, int(round(a.flat * mult)), events, cause)
 					dealt += before - t.hp
 					if opportunist and t.alive:
 						add_status(t, {"type": coat, "turns": 3}, actor, q, events)
@@ -626,28 +633,112 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 
 # ================================================================ rewards
 
-## Per-hero loot after a win. kind: normal | elite | boss.
-## {"item": id or "", "cantrip": id or "", "gear": [ids], "evolve": {"ability", "options"}}
-static func roll_rewards(h: Dictionary, kind: String) -> Dictionary:
-	var d: Dictionary = Data.DROPS[kind]
-	var r := {"item": "", "cantrip": "", "gear": [], "evolve": {}}
-	if randf() < d.get("item", 0.0):
-		r.item = Run.roll_item()
-	if randf() < d.get("cantrip", 0.0):
-		var pool: Array = Progress.cantrip_pool().filter(func(c): return not h.cantrips.has(c))
-		if not pool.is_empty():
-			r.cantrip = pool.pick_random()
-	if d.has("gear"):
-		var owned: Array = h.equipment.values() + h.bag
-		var eq_pool: Array = Data.LOOT_GEAR.filter(func(e): return not owned.has(e))
-		eq_pool.shuffle()
-		r.gear = eq_pool.slice(0, d.gear)
+## Per-hero loot after a win: this hero rolls the loot table (Data.LOOT_BASE + the monster's own
+## "loot") of every monster that fell, except summoned ones. kind: normal | elite | boss.
+## {"items": [ids], "cantrip": id or "", "gear": [ids to choose from], "coins": extra copper,
+##  "evolve": {"ability", "options"}}
+static func roll_rewards(state: Dictionary, h: Dictionary, kind: String) -> Dictionary:
+	var r := {"items": [], "cantrip": "", "gear": [], "coins": 0, "evolve": {}}
+	for e in team(state, "enemy", false):
+		if e.alive or e.get("summoned", false):
+			continue
+		for entry in Data.LOOT_BASE + Data.MONSTERS[e.kind].get("loot", []):
+			if loot_conditions_met(entry.get("if", {}), state, h, e) and randf() < entry.get("chance", 1.0):
+				_add_loot(r, entry, h)
 	if kind == "boss":
 		var evolvable := Run.evolvable_abilities(h)
 		if not evolvable.is_empty():
 			var ability: String = evolvable.pick_random()
 			r.evolve = {"ability": ability, "options": Data.action(ability).evolves}
 	return r
+
+
+## One loot entry that dropped, added to the hero's rewards r (see Data.LOOT_BASE for the kinds).
+static func _add_loot(r: Dictionary, entry: Dictionary, h: Dictionary) -> void:
+	if entry.has("item"):
+		r.items.append(Run.roll_item() if entry.item == "random" else entry.item)
+	elif entry.has("pick"):
+		r.items.append(entry.pick.pick_random())
+	elif entry.has("cantrip") and r.cantrip == "":
+		var pool: Array = Progress.cantrip_pool().filter(func(c): return not h.cantrips.has(c))
+		if not pool.is_empty():
+			r.cantrip = pool.pick_random()
+	elif entry.has("gear_choice") and r.gear.is_empty():
+		var owned: Array = h.equipment.values() + h.bag
+		var eq_pool: Array = Data.LOOT_GEAR.filter(func(g): return not owned.has(g))
+		eq_pool.shuffle()
+		r.gear = eq_pool.slice(0, entry.gear_choice)
+	elif entry.has("coins"):
+		r.coins += randi_range(entry.coins[0], entry.coins[1])
+
+
+## Whether a loot entry's "if" conditions all hold for this hero, this fight and this fallen
+## monster e (see Data.LOOT_BASE for the conditions).
+static func loot_conditions_met(cond: Dictionary, state: Dictionary, h: Dictionary, e: Dictionary) -> bool:
+	var party: Array = team(state, "party", false)
+	var cause: Dictionary = e.get("killed", {})
+	for k in cond:
+		var want = cond[k]
+		match k:
+			"killed_by":
+				if not killed_by(cause, want):
+					return false
+			"perfect_kill":
+				if (cause.get("quality", -1) == 2) != want:
+					return false
+			"no_hero_fell":
+				if party.any(func(c): return c.get("fell", false)) == want:
+					return false
+			"max_rounds":
+				if state.round > want:
+					return false
+			"all_perfect_defense":
+				var beats: int = state.get("def_beats", 0)
+				if (beats > 0 and state.get("def_perfects", 0) >= beats) != want:
+					return false
+			"solo":
+				if (party.size() == 1) != want:
+					return false
+			"floor":
+				if not _in_range(Run.floor_num, want):
+					return false
+			"party_size":
+				if not _in_range(party.size(), want):
+					return false
+			"carries":
+				if not (h.equipment.values() + h.bag).has(want):
+					return false
+			"boon":
+				if not h.boons.has(want):
+					return false
+			"curse":
+				if not h.curses.has(want):
+					return false
+			_:
+				push_warning("Unknown loot condition: %s" % k)
+				return false
+	return true
+
+
+## Whether a death's cause (Rules.apply_damage) matches what: "fire" (fire attacks, Burn), "poison"
+## (poison attacks and every poison status), "bleed", "physical", "magic", an action id or a class id.
+static func killed_by(cause: Dictionary, what: String) -> bool:
+	var dot: String = cause.get("dot", "")
+	match what:
+		"fire":
+			return cause.get("fx", "") == "fire" or dot == "burn"
+		"poison":
+			return cause.get("fx", "") == "poison" or dot in ["poison", "subtle", "disorient", "cripple"]
+		"bleed":
+			return dot == "bleed"
+		"physical", "magic":
+			return cause.get("dtype", "") == what
+	return cause.get("action", "") == what or cause.get("class", "") == what
+
+
+## Whether n is want (a number) or within want ([min, max]).
+static func _in_range(n: int, want) -> bool:
+	return n >= want[0] and n <= want[1] if want is Array else n == int(want)
 
 
 # ================================================================ descriptions
