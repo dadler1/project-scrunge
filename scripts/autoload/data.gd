@@ -481,7 +481,7 @@ const TRAPS := {
 		"desc": "The ceiling groans. Rocks rain down and pin you in place!"},
 	"hex_runes": {"name": "Hex Runes", "art": "hex_runes", "verb": "Trace the counter-rune", "qte": "sequence", "speed": 1.0, "damage": [0.15, 0.05, 0.0],
 		"curse_on_miss": "jinxed", "disarm": {"stat": "matk", "min": 9, "verb": "Unravel the runes"},
-		"desc": "Glowing runes flare under your feet. Miss the counter-rune and be jinxed."},
+		"desc": "Glowing runes flare under your feet. Something feels off..."},
 }
 const TRAP_PERFECT_GOLD := 8  # a Perfect (or a disarm) also turns up some loot
 
@@ -519,8 +519,8 @@ const STAT_CHECK_QTE := {"atk": "mash", "dex": "direction", "spd": "direction", 
 # of these strikes instead. hurt: fraction of max HP (never below 1). gold: gold lost. curse: a
 # random curse. steal: a random consumable from the bag. %s = the hero's name.
 const BOON_MISHAPS := [
-	{"text": "The blessing curdles. A bolt of light smites %s!", "hurt": 0.15},
-	{"text": "A loose rock drops from above and bonks %s on the head!", "hurt": 0.10},
+	{"text": "The blessing curdles and a feeling of dread dominates your mind. Holy light smites %s!", "hurt": 0.15},
+	{"text": "A loose rock drops from above and bonks %s on the head! You feel a little stupider.", "hurt": 0.10, "matk": 0.8},
 	{"text": "The magic sours into a curse on %s!", "curse": true},
 	{"text": "Giggling sprites empty %s's purse and flee!", "gold": 15},
 	{"text": "A magpie swoops down and makes off with something from %s's bag!", "steal": true},
