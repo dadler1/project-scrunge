@@ -87,5 +87,5 @@ static func _line(line: String, width: float, inline := false) -> RichTextLabel:
 	l.add_theme_font_size_override("normal_font_size", 7 if muted else 8)
 	l.add_theme_color_override("default_color", Color("8a80c0") if muted else Color("eeeaff"))
 	l.mouse_filter = MOUSE_FILTER_IGNORE
-	l.text = Art.rich(line) if inline else Art.words(line)
+	l.text = Art.rich(line) if inline else Art.keywords(Art.words(line))
 	return l

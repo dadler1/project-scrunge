@@ -1264,7 +1264,7 @@ func _log_line(bbcode: String) -> void:
 func _float(v: Control, text: String, color: Color) -> void:
 	if v == null:
 		return
-	var l := Art.rich_label("[center]%s[/center]" % text, 12, color)
+	var l := Art.rich_label("[center]%s[/center]" % text, 12, color, false)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 3)
 	l.fit_content = false

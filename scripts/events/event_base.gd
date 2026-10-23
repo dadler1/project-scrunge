@@ -274,7 +274,7 @@ func make_button(text: String, cb: Callable, disabled := false, min_size := Vect
 		if disabled:
 			center.modulate = Color(1, 1, 1, 0.45)  # like a disabled button's text
 		b.add_child(center)
-		center.add_child(Art.rich_label("[center]%s[/center]" % text, 8))
+		center.add_child(Art.rich_label("[center]%s[/center]" % text, 8, Color("eeeaff"), false))
 	b.disabled = disabled
 	b.custom_minimum_size = min_size
 	b.add_theme_font_size_override("font_size", 8)

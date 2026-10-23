@@ -419,15 +419,108 @@ func coins(copper: int) -> Array:
 	return out if not out.is_empty() else [["copper", 0]]
 
 
+# Keyword colours in descriptive text (tooltips, cards, event text, the combat log; see keywords()).
+# Buttons, titles and floating numbers stay plain.
+const KEYWORD_COLORS := {
+	"hp": "ff5a5a", "mana": "6fa8ff", "stamina": "c8e86b", "atk": "ff9f43", "int": "c08cff", "dex": "3fd0b0",
+	"def": "8fb0d8", "spd": "9ff0ff", "enemy": "c94040", "ally": "5dff7a", "physical": "d8b98a", "magic": "ff8ad8",
+	"buff": "9ef0a0", "debuff": "b77cff", "perfect": "f1c40f", "good": "ffffff", "miss": "8a8a99",
+}
+# Which colour each stat / resource token takes ({hp} -> hp...).
+const TOKEN_KEYWORDS := {"{hp}": "hp", "{mana}": "mana", "{sta}": "stamina", "{atk}": "atk", "{int}": "int",
+	"{dex}": "dex", "{def}": "def", "{pres}": "def", "{mres}": "def", "{spd}": "spd"}
+# Words coloured by kind (whole words, any case). Status names are added from Data.STATUSES.
+const KEYWORD_WORDS := {
+	"hp": ["HP", "health"], "mana": ["Mana"], "stamina": ["Stamina"], "atk": ["ATK", "attack power"],
+	"int": ["INT", "Intellect"], "dex": ["DEX", "Dexterity"], "def": ["DEF", "PRES", "MRES", "Defense"], "spd": ["SPD", "Speed"],
+	"enemy": ["enemy", "enemies", "an enemy", "foe", "foes", "monster", "monsters"],
+	"ally": ["you", "your", "yours", "yourself", "ally", "allies", "an ally", "party", "the party"],
+	"physical": ["physical"], "magic": ["magic", "magical"],
+	"debuff": ["poison", "poisons", "burn", "burns", "bleed", "bleeds", "stun", "stuns", "slow", "slows", "wound",
+		"wounds", "weaken", "weakens", "cripple", "cripples", "disorient", "disorients"],
+	"buff": ["shield", "shields", "empowers", "fortifies", "evade"],
+}
+# Statuses that help whoever has them (the rest hurt).
+const BUFFS := ["atk_up", "rage", "def_up", "haste", "shield", "evade", "steady", "iron_will", "coated"]
+var _keyword_re: RegEx       # built on first use (needs Data's status names)
+var _keyword_of := {}        # lower-case word -> kind
+var _quality_re := RegEx.create_from_string("\\b(Perfect|Good|Miss)\\b")  # case matters: "good" is just a word
+var _markup_re := RegEx.create_from_string("\\[[^\\]]*\\]|\\{[^}]*\\}")
+
+
+## Text with its keywords coloured as BBCode: stats, resources, coins, enemies (dark red), you and
+## your allies (green), damage types, statuses (buffs green, debuffs purple) and QTE results.
+## BBCode tags are left alone; {hp}-style tokens are wrapped so the stat name after the icon is
+## coloured too.
+func keywords(text: String) -> String:
+	if _keyword_re == null:
+		_build_keywords()
+	var out := ""
+	var at := 0
+	for m in _markup_re.search_all(text):
+		out += _color_words(text.substr(at, m.get_start() - at))
+		var tag := m.get_string()
+		out += "[color=#%s]%s[/color]" % [KEYWORD_COLORS[TOKEN_KEYWORDS[tag]], tag] if TOKEN_KEYWORDS.has(tag) else tag
+		at = m.get_end()
+	return out + _color_words(text.substr(at))
+
+
+func _color_words(s: String) -> String:
+	if s == "":
+		return s
+	var matches := _keyword_re.search_all(s)
+	matches.reverse()
+	for m in matches:
+		var kind: String = _keyword_of.get(m.get_string().to_lower(), "")
+		if kind != "":
+			s = s.left(m.get_start()) + "[color=#%s]%s[/color]" % [KEYWORD_COLORS[kind], m.get_string()] + s.substr(m.get_end())
+	matches = _quality_re.search_all(s)
+	matches.reverse()
+	for m in matches:
+		var kind := m.get_string().to_lower()
+		s = s.left(m.get_start()) + "[color=#%s]%s[/color]" % [KEYWORD_COLORS[kind], m.get_string()] + s.substr(m.get_end())
+	return s
+
+
+func _build_keywords() -> void:
+	var words_by_kind := KEYWORD_WORDS.duplicate(true)
+	for id in Data.STATUSES:
+		var kind := "buff" if BUFFS.has(id) else "debuff"
+		words_by_kind[kind] = words_by_kind.get(kind, []) + [Data.STATUSES[id].name]
+	var all: Array = []
+	for kind in words_by_kind:
+		for w in words_by_kind[kind]:
+			_keyword_of[w.to_lower()] = kind
+			all.append(w)
+	all.sort_custom(func(a, b): return a.length() > b.length())  # "an enemy" before "enemy"
+	var alts: Array = all.map(func(w): return _regex_escape(w))
+	_keyword_re = RegEx.create_from_string("(?i)\\b(%s)\\b" % "|".join(alts))
+
+
+static func _regex_escape(s: String) -> String:
+	var out := ""
+	for ch in s:
+		out += ("\\" + ch) if "\\^$.|?*+()[]{}".contains(ch) else ch
+	return out
+
+
+## One coin of coins() as BBCode: its count (in the coin's colour when colored) and its icon.
+func _coin_bbcode(c: Array, colored: bool) -> String:
+	var count := "[color=#%s]%d[/color]" % [COIN_COLORS[c[0]].to_html(false), c[1]] if colored else str(c[1])
+	return count + "[img=8x8]%s[/img]" % _inline_path(COIN_ICONS[c[0]])
+
+
 ## Text with resources and stats as inline icons, as BBCode (for RichTextLabels such as the
 ## combat log and event text): {mana} / {sta} / {hp} and the word HP become icons; {coins:N}
 ## becomes coins; {atk} / {dex}... and the words ATK, DEX... become an icon followed by the short
-## name; {s:<status>} becomes the status's icon.
-func rich(text: String) -> String:
+## name; {s:<status>} becomes the status's icon. colored: keyword colours (see keywords()); off for
+## buttons and floating numbers.
+func rich(text: String, colored := true) -> String:
 	text = iconize(text)
+	if colored:
+		text = keywords(text)
 	for m in _coins_token.search_all(text):
-		var parts: Array = coins(int(m.get_string(1))).map(
-			func(c): return "%d[img=8x8]%s[/img]" % [c[1], _inline_path(COIN_ICONS[c[0]])])
+		var parts: Array = coins(int(m.get_string(1))).map(func(c): return _coin_bbcode(c, colored))
 		text = text.replace(m.get_string(), ("-" if m.get_string(1).begins_with("-") else "") + " ".join(parts))
 	for t in STAT_TOKENS:
 		if text.contains(t):
@@ -552,8 +645,8 @@ func fit_button_groups(root: Node, width := 600.0) -> void:
 		fit_button_groups(c, width)
 
 
-## A one-line label that shows {mana} / {sta} as baubles.
-func rich_label(text: String, size := 10, color := Color("eeeaff")) -> RichTextLabel:
+## A one-line label that shows {mana} / {sta} as baubles. colored: keyword colours (see rich()).
+func rich_label(text: String, size := 10, color := Color("eeeaff"), colored := true) -> RichTextLabel:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true
 	l.fit_content = true
@@ -562,7 +655,7 @@ func rich_label(text: String, size := 10, color := Color("eeeaff")) -> RichTextL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("normal_font_size", size)
 	l.add_theme_color_override("default_color", color)
-	l.text = rich(text)
+	l.text = rich(text, colored)
 	return l
 
 
