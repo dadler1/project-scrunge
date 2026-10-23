@@ -786,11 +786,11 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 	#if q == 0:
 		#return "Nothing happens."
 	var a := Data.ability(id)
-	var who: String = {"enemy": "[color=red]an enemy[/color]",
-	"all_enemies": "[color=red]every enemy[/color]",
-	"ally": "[color=green]an ally[/color]", 
-	"all_allies": "[color=green]the whole party[/color]", 
-	"self": "[color=green]yourself[/color]"}.get(a.target, "a target")
+	var who: String = {"enemy": "an enemy",
+	"all_enemies": "every enemy",
+	"ally": "an ally", 
+	"all_allies": "the whole party", 
+	"self": "yourself"}.get(a.target, "a target")
 	var mult: float = Data.OFFENSE_MULT[q]
 	var parts: Array = []
 	if a.has("power"):
