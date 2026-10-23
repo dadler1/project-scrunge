@@ -20,7 +20,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
   **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own ability, Revive and
-  trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** makes
+  trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **Intellect** x the spell's power. **DEF** makes
   the defense minigames easier (wider timing windows). **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
@@ -81,14 +81,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     curse cleansing. Hover an offer for its details.
   - **Trap**: every hero either reacts (the trap's QTE decides the damage) or tries to disarm
     it: the same QTE, easier with more of the trap's stat (DEX for spike pit and blade, ATK for
-    the cave-in, MATK for hex runes) and with DEX. Good/Perfect disarms it and keeps the loot;
+    the cave-in, Intellect for hex runes) and with DEX. Good/Perfect disarms it and keeps the loot;
     a Miss takes the full Miss damage.
   - **Curse**: one hero takes a lasting curse (pick one of two for a gift, or try to resist).
   - **Boon**: each hero picks one of three lasting blessings. Some come with a stat check
     (Might: ATK): a QTE that's easier with more of that stat. A Miss fizzles and brings a random
     mishap (smitten, a falling rock, a curse, robbed...).
   - **Riddle**: every player answers a multiple-choice riddle or logic puzzle. Parts of some
-    are written in old runes: each player rolls with their best MATK hero and reads none, some
+    are written in old runes: each player rolls with their best Intellect hero and reads none, some
     or all of the words.
   - **Rest Site**: each hero heals, cleanses a curse, or **trains**: picks one of their basic abilities
     and evolves it now (one of its two evolutions, like the boss's reward).
@@ -102,7 +102,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 - **Icons in text**: event and combat text show HP, gold, Mana and Stamina as icons, and stats as
   an icon followed by their short name (`Art.rich`); tooltips spell them out.
 - **Stats in events**: nothing is ever locked behind a stat. Checks use DEX (dexterity), ATK
-  (strength) and MATK (intellect); every point above a check's number makes its QTE 6% slower,
+  (strength) and Intellect (intellect); every point above a check's number makes its QTE 6% slower,
   every point below 6% faster.
 
 - **Sound**: retro sound effects (WAVs in `assets/sounds/`, 16-bit 22 kHz mono) for attacks, spells,

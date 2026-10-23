@@ -4,7 +4,7 @@ extends "res://scripts/events/event_base.gd"
 ## gets gold and a random item. Wrong: each of their heroes takes a little damage.
 ## The answer stays on the host until the reveal. Parts of some questions are written in old
 ## runes ([[...]] in Data). Each player rolls once to read them, helped by their best hero's
-## MATK: a low roll reads nothing, a middling one some of the words, a great one all of it.
+## INT: a low roll reads nothing, a middling one some of the words, a great one all of it.
 
 var _answer := -1  # host only
 

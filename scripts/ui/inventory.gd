@@ -13,7 +13,7 @@ const SLOT_SIZE := Vector2(30, 30)
 
 ## The Bag spells stats out in full (elsewhere they keep their short forms).
 const FULL_STAT_NAMES := {"mana": "Mana", "stamina": "Stamina", "dex": "Dexterity", "atk": "Attack",
-	"matk": "Magic Attack", "def": "Defense", "pres": "Physical Resistance", "mres": "Magic Resistance", "spd": "Speed"}
+	"int": "Intellect", "def": "Defense", "pres": "Physical Resistance", "mres": "Magic Resistance", "spd": "Speed"}
 
 var _hero_id := -1
 var _selected := {}  # {"kind": "bag"|"equip", "index": int, "slot": String}
@@ -145,14 +145,14 @@ func _build_left(h: Dictionary) -> void:
 	var from_strength := int(round(s.pow * Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)))
 	var formula := "%d from your weapon + %d from strength%s" % [w.get("dmg", 0), from_strength,
 		"" if s.atk == w.get("dmg", 0) + from_strength else " (with boons and curses: %d)" % s.atk]
-	var icons := {"mana": "i_mana", "stamina": "i_stamina", "dex": "i_dex", "atk": "i_atk", "matk": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	var icons := {"mana": "i_mana", "stamina": "i_stamina", "dex": "i_dex", "atk": "i_atk", "int": "i_mag", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 	var table := PanelContainer.new()
 	table.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 3))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 0)
 	table.add_child(rows)
 	var n := 0
-	for group in [["mana", "stamina"], ["dex", "atk", "matk"], ["def", "pres", "mres"], ["spd"]]:
+	for group in [["mana", "stamina"], ["dex", "atk", "int"], ["def", "pres", "mres"], ["spd"]]:
 		if n > 0:
 			var gap := Control.new()
 			gap.custom_minimum_size = Vector2(0, 3)

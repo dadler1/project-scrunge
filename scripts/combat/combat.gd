@@ -75,7 +75,7 @@ func _host_setup() -> void:
 			"uid": h.id, "team": "party", "owner": h.owner, "name": h.name, "kind": h["class"],
 			"hp": h.hp, "max_hp": s.hp, "mana": int(round(s.mana * Run.start_mana_fraction(h))), "max_mana": s.mana,
 			"stamina": s.stamina, "max_stamina": s.stamina,
-			"atk": s.atk, "pow": s.pow, "dex": s.dex, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
+			"atk": s.atk, "pow": s.pow, "dex": s.dex, "int": s.int, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
 			"abilities": Run.abilities(h), "cantrips": h.cantrips.duplicate(),
 			"items": Run.items(h), "cantrips_used": [],
@@ -104,7 +104,7 @@ func _make_enemy(m: String) -> Dictionary:
 	var hp := int(round(md.stats.hp * (1.0 + 0.5 * (Run.heroes.size() - 1))))
 	var e := {
 		"uid": _next_enemy_uid, "team": "enemy", "owner": 0, "name": md.name, "kind": m,
-		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "matk": md.stats.matk,
+		"hp": hp, "max_hp": hp, "atk": md.stats.atk, "int": md.stats.int,
 		"pres": md.stats.pres, "mres": md.stats.mres, "spd": md.stats.spd, "alive": true, "status": {},
 		"elite": md.get("elite", false), "boss": md.get("boss", false), "intent": {},
 	}

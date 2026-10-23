@@ -187,7 +187,7 @@ func stats(h: Dictionary) -> Dictionary:
 			else:
 				s[k] = int(round(s.get(k, 0) * m.stat_mult[k]))
 	s.hp = maxi(1, s.hp)
-	for k in ["def", "pres", "mres", "pow", "matk", "dex"]:
+	for k in ["def", "pres", "mres", "pow", "int", "dex"]:
 		s[k] = maxi(0, s.get(k, 0))
 	s.spd = maxi(1, s.spd)
 	var atk_bonus: int = s.get("atk", 0)

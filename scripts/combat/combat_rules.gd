@@ -3,7 +3,7 @@ extends RefCounted
 ## clients). Mutates combatant dictionaries in `state` and appends UI events:
 ## {"type": "act"|"strike"|"damage"|"heal"|"mana"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon", ...}
 ##
-## Damage: physical = ATK x power, minus half the target's PRES; magic = MATK x power, minus half
+## Damage: physical = ATK x power, minus half the target's PRES; magic = INT x power, minus half
 ## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
 ## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
 
@@ -30,7 +30,7 @@ static func team(state: Dictionary, team_name: String, alive_only := true) -> Ar
 static func stat(c: Dictionary, key: String) -> float:
 	var v: float = c.get(key, 0)
 	var st: Dictionary = c.get("status", {})
-	if key == "atk" or key == "matk":
+	if key == "atk" or key == "int":
 		if st.has("atk_up"):
 			v *= 1.0 + st.atk_up.amount
 		if key == "atk" and st.has("rage"):
@@ -50,7 +50,7 @@ static func stat(c: Dictionary, key: String) -> float:
 
 
 static func dtype_of_stat(stat_key: String) -> String:
-	return "magic" if stat_key == "matk" else "physical"
+	return "magic" if stat_key == "int" else "physical"
 
 
 static func res_key(dtype: String) -> String:
@@ -142,7 +142,7 @@ static func effect_turns(eff: Dictionary, quality: int) -> int:
 static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> float:
 	var amount: float = eff.get("amount", 0.0)
 	if eff.get("floor", false):
-		# Bleed / Burn ticks: a share of the source's ATK or MATK, rounded down, at least 1 (any QTE result).
+		# Bleed / Burn ticks: a share of the source's ATK or INT, rounded down, at least 1 (any QTE result).
 		return maxf(1.0, floorf(amount * stat(source, eff.scale)))
 	if eff.has("scale"):
 		var mult: float = Data.ENEMY_DAMAGE_MULT if eff.type == "poison" and source.get("team", "") == "enemy" else 1.0
@@ -489,7 +489,7 @@ static func action_force(action: Dictionary) -> String:
 
 ## Attack stat a monster action uses.
 static func action_stat(action: Dictionary) -> String:
-	return "matk" if action.get("dtype", "physical") == "magic" else "atk"
+	return "int" if action.get("dtype", "physical") == "magic" else "atk"
 
 
 ## Pick a monster's next action and its targets (shown to everyone as its intent).
@@ -673,7 +673,7 @@ static func status_tooltip(type: String, st: Dictionary) -> String:
 	return status_text(type, st.get("amount", 0.0), st.get("turns", 1), st)
 
 
-## Full description of an action with real numbers for this user (stats: atk, matk, max_hp, max_mana).
+## Full description of an action with real numbers for this user (stats: atk, int, max_hp, max_mana).
 static func describe_action(id: String, user: Dictionary) -> String:
 	var a := Data.action(id)
 	if a.is_empty():
@@ -685,8 +685,8 @@ static func describe_action(id: String, user: Dictionary) -> String:
 	if a.has("power"):
 		var base: float = user.get(a.stat, 0) * a.power
 		var hits: int = a.get("hits", 1)
-		var kind := "magic" if a.stat == "matk" else "physical"
-		var res := "MRES" if a.stat == "matk" else "PRES"
+		var kind := "magic" if a.stat == "int" else "physical"
+		var res := "MRES" if a.stat == "int" else "PRES"
 		var amounts := "%d (Perfect %d)" % [round(base), round(base * 1.5)] if qte else "%d" % round(base)
 		if hits > 1:
 			lines.append("Hits %s %d times for %s %s damage each (%s of %s), minus half its %s." % [who, hits, amounts, kind, pct(a.power), Data.STAT_NAMES[a.stat], res])
@@ -750,7 +750,7 @@ const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
 
 
 ## Tooltip for an ability, cantrip or consumable: cost and what each QTE result does with
-## this user's numbers (stats: atk, matk, max_hp, max_mana). type_label overrides the header type.
+## this user's numbers (stats: atk, int, max_hp, max_mana). type_label overrides the header type.
 static func action_tooltip(id: String, user: Dictionary, type_label := "") -> String:
 	var a := Data.action(id)
 	if a.is_empty():
@@ -766,7 +766,7 @@ static func action_tooltip(id: String, user: Dictionary, type_label := "") -> St
 	if a.kind == "ability":
 		lines.append("Cost: %s" % (Data.cost_text(a) if a.cost > 0 else "free"))
 	if a.has("power"):
-		var res := "MRES" if a.stat == "matk" else "PRES"
+		var res := "MRES" if a.stat == "int" else "PRES"
 		lines.append("Damage: %s of %s, minus half the target's %s" % [pct(a.power), Data.STAT_NAMES[a.stat], res])
 	lines.append("")
 	if has_qte(a):
@@ -795,7 +795,7 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 	var parts: Array = []
 	if a.has("power"):
 		var dmg := int(round(user.get(a.stat, 0) * a.power * mult))
-		var kind := "magic" if a.stat == "matk" else "physical"
+		var kind := "magic" if a.stat == "int" else "physical"
 		var hits: int = a.get("hits", 1)
 		if hits > 1:
 			parts.append("Deals %d hits of %d %s damage to %s\n" % [hits, dmg, kind, who])

@@ -16,17 +16,17 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 #   (Might). Physical abilities deal ATK x power.
 # DEX: makes the hero's own ability, Revive and trap-disarm QTEs slower and easier
 #   (DEX_QTE_STEP per point away from DEX_BASE; see Run.dex_qte_speed). Defenses use DEF instead.
-# MATK: spells deal MATK x the spell's power.
+# INT: spells deal INT x the spell's power.
 # DEF: makes the defense minigames easier (wider timing windows, fewer presses to mash).
 # PRES / MRES: physical / magical resistance. Each hit loses half of it.
 # Stamina: physical abilities cost it. Full at the start of every fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 # Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
-const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dex": "DEX", "atk": "ATK", "pow": "POW", "matk": "MATK",
+const STAT_NAMES := {"hp": "HP", "mana": "Mana", "stamina": "Stamina", "dex": "DEX", "atk": "ATK", "pow": "POW", "int": "INT",
 	"def": "DEF", "pres": "PRES", "mres": "MRES", "spd": "SPD"}
 # Stats shown to players, in order (POW is hidden).
-const STAT_ORDER := ["hp", "mana", "stamina", "dex", "atk", "matk", "def", "pres", "mres", "spd"]
+const STAT_ORDER := ["hp", "mana", "stamina", "dex", "atk", "int", "def", "pres", "mres", "spd"]
 const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"mana": "Mana. Magical abilities cost it. Full at the start of every fight.",
@@ -34,7 +34,7 @@ const STAT_DESCS := {
 	"dex": "Dexterity. Higher DEX makes your ability, Revive and trap-disarm QTEs slower and easier.",
 	"atk": "Attack. Physical abilities deal ATK x their power. Comes from your weapon and your strength.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
-	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
+	"int": "Intellect. Spells deal Intellect x their power. Also reads old runes.",
 	"def": "Defense. Makes the minigames you play to defend against attacks easier.",
 	"pres": "Physical resistance. Each physical hit loses half your PRES.",
 	"mres": "Magical resistance. Each magical hit loses half your MRES.",
@@ -42,7 +42,7 @@ const STAT_DESCS := {
 	"gold": "Gold. Money to be spent at a merchant... or maybe somewhere else.",
 }
 # What each stat stands for when an event checks it.
-const STAT_HINTS := {"atk": "strength", "pow": "strength", "dex": "dexterity", "matk": "intellect", "def": "reflexes",
+const STAT_HINTS := {"atk": "strength", "pow": "strength", "dex": "dexterity", "int": "intellect", "def": "reflexes",
 	"pres": "toughness", "mres": "willpower", "spd": "quickness"}
 const DEF_WINDOW_BONUS := 0.05  # each point of DEF widens defense timing windows by 5%
 const DEX_BASE := 5         # DEX at which ability QTEs run at the normal pace
@@ -63,7 +63,7 @@ const CLASSES := {
 	"warrior": {
 		"name": "Warrior",
 		"desc": "Tough front-liner who grows stronger with every blow taken.",
-		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
+		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "int": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
 		"abilities": ["strike", "iron_will"], "weapon": "iron_sword",
 		"passive": {"id": "combat_rage", "name": "Combat Rage", "desc": "+1 {sta} every time you're hit."},
 		"items": ["health_potion", "health_potion"],
@@ -71,7 +71,7 @@ const CLASSES := {
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Quick marksman who wounds and bleeds foes.",
-		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
+		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "int": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
 		"abilities": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
 		"passive": {"id": "keen_eye", "name": "Keen Eye", "desc": "+5% damage per {spd} you have over the target (max +30%); -10% when slower."},
 		"items": ["health_potion", "throwing_knife"],
@@ -79,7 +79,7 @@ const CLASSES := {
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who rains fire on every foe.",
-		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
+		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "int": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
 		"abilities": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
 		"passive": {"id": "arcane_flow", "name": "Arcane Flow", "desc": "Perfect spells refund half their {mana}."},
 		"items": ["health_potion", "bomb"],
@@ -87,7 +87,7 @@ const CLASSES := {
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker with a poison for every fight.",
-		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
+		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "int": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
 		"abilities": ["poison_blade", "apply_poison"], "weapon": "dagger",
 		"passive": {"id": "opportunist", "name": "Opportunist", "desc": "Every melee hit adds a stack of your coated poison."},
 		"items": ["health_potion", "bomb"],
@@ -98,7 +98,7 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # kind: ability | cantrip | item
 # target: enemy | all_enemies | ally | all_allies | self
 # stat/power: damage per hit = stat x power (hits: number of hits). stat atk = physical damage
-# (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
+# (reduced by PRES), int = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
 # heal: fraction of target max HP (heal_fixed: the QTE result doesn't change it). mana_restore: fraction of max Mana. lifesteal: heal self for a
 # fraction of damage dealt. mana_gain: flat Mana for the user.
 # res / cost: what it costs, from which pool ("stamina" or "mana", by fantasy). basic: the class's free
@@ -118,10 +118,10 @@ const ACTIONS := {
 		"effects": [{"type": "wound", "turns": 3, "min_quality": 1}], "restore": 3, "desc": "A careful shot that wounds.", "basic": true},
 	"throw_hatchet": {"name": "Throw Hatchet", "kind": "ability", "cost": 9, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.2, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "bleed", "turns": 3, "amount": 0.3, "scale": "atk", "floor": true, "min_quality": 1}], "desc": "A spinning hatchet that leaves them bleeding."},
-	"arcane_bolt": {"name": "Arcane Bolt", "kind": "ability", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.0, "qte": "sequence", "fx": "magic",
+	"arcane_bolt": {"name": "Arcane Bolt", "kind": "ability", "cost": 0, "res": "mana", "target": "enemy", "stat": "int", "power": 1.0, "qte": "sequence", "fx": "magic",
 		"restore": 4, "desc": "A bolt of raw magic that feeds your Mana.", "basic": true},
-	"meteor": {"name": "Meteor", "kind": "ability", "cost": 24, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 1.2, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
-		"effects": [{"type": "burn", "turns": 3, "amount": 0.3, "scale": "matk", "floor": true, "min_quality": 1}], "desc": "Call down fire on every foe."},
+	"meteor": {"name": "Meteor", "kind": "ability", "cost": 24, "res": "mana", "target": "all_enemies", "stat": "int", "power": 1.2, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
+		"effects": [{"type": "burn", "turns": 3, "amount": 0.3, "scale": "int", "floor": true, "min_quality": 1}], "desc": "Call down fire on every foe."},
 	"poison_blade": {"name": "Poison Blade", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
 		"restore": 3, "use_coat": 2, "desc": "Drive your coating deep: 2 stacks, then the coat wears off.", "basic": true, "melee": true},
 	"apply_poison": {"name": "Apply Poison", "kind": "ability", "cost": 2, "res": "mana", "target": "self", "qte": "", "fx": "poison",
@@ -138,7 +138,7 @@ const ACTIONS := {
 		"desc": "Rain arrows on all enemies.", "evolves": ["arrow_storm", "barbed_volley"]},
 	"staff_jab": {"name": "Staff Jab", "kind": "ability", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
 		"desc": "A quick whack with the staff."},
-	"arcane_blast": {"name": "Arcane Blast", "kind": "ability", "cost": 10, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.6, "qte": "sequence", "qte_speed": 1.2, "fx": "magic",
+	"arcane_blast": {"name": "Arcane Blast", "kind": "ability", "cost": 10, "res": "mana", "target": "enemy", "stat": "int", "power": 1.6, "qte": "sequence", "qte_speed": 1.2, "fx": "magic",
 		"desc": "Channel the staff into one big blast."},
 	"stab": {"name": "Stab", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
 		"desc": "A quick jab.", "evolves": ["flurry", "venom_stab"]},
@@ -190,7 +190,7 @@ const ACTIONS := {
 	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.1, "heal_fixed": true, "fx": "heal",
 		"desc": "Patch up an ally."},
 	"barrier": {"name": "Barrier", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "shield",
-		"effects": [{"type": "shield", "turns": 99, "amount": 1.2, "scale": "matk"}], "desc": "A shimmering ward around the party."},
+		"effects": [{"type": "shield", "turns": 99, "amount": 1.2, "scale": "int"}], "desc": "A shimmering ward around the party."},
 	"mend": {"name": "Mend", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.2, "fx": "heal",
 		"desc": "Soothing light for everyone."},
 	"smoke_bomb": {"name": "Smoke Bomb", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
@@ -207,7 +207,7 @@ const ACTIONS := {
 		"effects": [{"type": "vuln", "turns": 1, "amount": 0.2, "min_quality": 2}], "desc": "Loud, bright and painful."},
 	"quickstep": {"name": "Quickstep", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
 		"effects": [{"type": "haste", "turns": 3, "amount": 0.5}, {"type": "atk_up", "turns": 2, "amount": 0.2}], "desc": "Dance ahead of the turn order."},
-	"drain": {"name": "Drain", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "matk", "power": 1.4, "lifesteal": 0.5, "fx": "magic",
+	"drain": {"name": "Drain", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "int", "power": 1.4, "lifesteal": 0.5, "fx": "magic",
 		"desc": "Steal an enemy's life force."},
 
 	# --- Items (one-time use, free, no QTE) ---
@@ -255,7 +255,7 @@ const SELL_RATIO := 0.5   # merchants buy at half the base price
 # {pct} = amount as a percentage, {amt} = amount as a number. stack: re-applying adds up.
 # tier: the name gets a tier numeral, one per this much amount (Fortified I/II/III = +20/40/60%).
 const STATUSES := {
-	"atk_up": {"name": "Empowered", "desc": "ATK and MATK +{pct}%."},
+	"atk_up": {"name": "Empowered", "desc": "ATK and Intellect +{pct}%."},
 	"rage": {"name": "Rage", "desc": "ATK +{pct}%. Grows every time it acts.", "stack": true},
 	"def_up": {"name": "Fortified", "desc": "PRES and MRES +{pct}%.", "tier": 0.2},
 	"haste": {"name": "Hasted", "desc": "SPD +{pct}%: acts earlier."},
@@ -304,7 +304,7 @@ const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense star
 # Normal monsters pick by weight; bosses loop their pattern. Everyone sees each monster's
 # next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
 const MONSTERS := {
-	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "matk": 5, "pres": 1, "mres": 2, "spd": 3}, "gold": [4, 8],
+	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "gold": [4, 8],
 		"passives": [{"trigger": "struck_physical", "target": "attacker", "effect": {"type": "slow", "turns": 2, "amount": 0.25},
 			"name": "Sticky", "desc": "Heroes who hit it with a physical attack are Slowed (-25% SPD, 2 turns)."}],
 		"actions": [
@@ -315,7 +315,7 @@ const MONSTERS := {
 				"effects": [{"type": "def_up", "turns": 3, "amount": 0.6}]},
 			{"id": "bud_off", "name": "Bud Off", "target": "self", "summon": "slime", "weight": 1, "fx": "summon"},
 		]},
-	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "matk": 2, "pres": 0, "mres": 1, "spd": 9}, "gold": [3, 6],
+	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "int": 2, "pres": 0, "mres": 1, "spd": 9}, "gold": [3, 6],
 		"actions": [
 			{"id": "bite_flurry", "name": "Bite Flurry", "target": "single", "power": 0.45, "hits": 3, "force": "light", "beats": [0.8, 1.05, 1.3], "speed": 1.1, "weight": 6, "fx": "slash"},
 			{"id": "frenzy", "name": "Frenzy", "target": "single", "power": 0.35, "hits": 4, "force": "light", "beats": [0.7, 0.85, 1.1, 1.25], "speed": 1.2, "weight": 3, "fx": "slash"},
@@ -325,7 +325,7 @@ const MONSTERS := {
 			{"id": "screech", "name": "Screech", "target": "all", "weight": 1, "fx": "debuff",
 				"effects": [{"type": "weak", "turns": 2, "amount": 0.25}]},
 		]},
-	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "matk": 2, "pres": 2, "mres": 1, "spd": 6}, "gold": [6, 12],
+	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "gold": [6, 12],
 		"actions": [
 			{"id": "shank", "name": "Shank", "target": "single", "power": 1.0, "beats": [0.9], "speed": 1.1, "weight": 3, "fx": "slash"},
 			{"id": "dirty_trick", "name": "Dirty Trick", "target": "single", "power": 0.5, "force": "light", "beats": [0.7], "speed": 1.2, "weight": 2, "fx": "poison",
@@ -335,7 +335,7 @@ const MONSTERS := {
 			{"id": "call_bats", "name": "Whistle for Bats", "target": "self", "summon": "cave_bat", "weight": 1, "fx": "summon"},
 		]},
 	# Every turn: a heavy attack AND more Rage. End the fight fast.
-	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "matk": 2, "pres": 4, "mres": 2, "spd": 4}, "gold": [25, 40],
+	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "gold": [25, 40],
 		"actions": [
 			{"id": "club", "name": "Club Smash", "target": "single", "power": 1.4, "force": "heavy", "beats": [1.6], "speed": 0.9, "weight": 3, "fx": "smash",
 				"self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
@@ -344,12 +344,12 @@ const MONSTERS := {
 			{"id": "skull_crack", "name": "Skull Crack", "target": "single", "power": 1.2, "force": "heavy", "beats": [1.5], "speed": 0.95, "weight": 2, "fx": "smash",
 				"effects": [{"type": "vuln", "turns": 2, "amount": 0.2}], "self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
 		]},
-	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "matk": 7, "pres": 4, "mres": 4, "spd": 5}, "gold": [60, 80],
+	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "int": 7, "pres": 4, "mres": 4, "spd": 5}, "gold": [60, 80],
 		"pattern": ["tongue_lash", "spore_cloud", "call_brood", "swell", "belly_flop"],
 		"actions": [
 			{"id": "tongue_lash", "name": "Tongue Lash", "target": "single", "power": 0.7, "hits": 2, "force": "light", "beats": [0.8, 1.0], "speed": 1.3, "fx": "slash"},
 			{"id": "spore_cloud", "name": "Spore Cloud", "target": "all", "power": 0.5, "dtype": "magic", "beats": [1.0], "fx": "poison",
-				"effects": [{"type": "poison", "turns": 3, "amount": 0.3, "scale": "matk"}]},
+				"effects": [{"type": "poison", "turns": 3, "amount": 0.3, "scale": "int"}]},
 			{"id": "call_brood", "name": "Call the Brood", "target": "self", "summon": "slime", "fx": "summon"},
 			{"id": "swell", "name": "Swell", "target": "self", "fx": "buff",
 				"telegraph": "The Mire King swells up... a Belly Flop is coming!",
@@ -369,13 +369,13 @@ const EQUIPMENT := {
 	"war_axe": {"name": "War Axe", "slot": "weapon", "type": "axe", "dmg": 6, "speed": "heavy", "stats": {"spd": -1}, "look": "w_war_axe"},
 	"short_bow": {"name": "Short Bow", "slot": "weapon", "type": "bow", "dmg": 3, "speed": "medium", "stats": {}, "look": "w_short_bow"},
 	"hunting_bow": {"name": "Hunting Bow", "slot": "weapon", "type": "bow", "dmg": 4, "speed": "medium", "stats": {"spd": 1, "dex": 1}, "look": "w_hunting_bow"},
-	"apprentice_staff": {"name": "Apprentice Staff", "slot": "weapon", "type": "staff", "dmg": 2, "speed": "heavy", "stats": {"matk": 1}, "look": "w_apprentice_staff"},
-	"oak_staff": {"name": "Oak Staff", "slot": "weapon", "type": "staff", "dmg": 3, "speed": "heavy", "stats": {"matk": 4}, "look": "w_oak_staff"},
+	"apprentice_staff": {"name": "Apprentice Staff", "slot": "weapon", "type": "staff", "dmg": 2, "speed": "heavy", "stats": {"int": 1}, "look": "w_apprentice_staff"},
+	"oak_staff": {"name": "Oak Staff", "slot": "weapon", "type": "staff", "dmg": 3, "speed": "heavy", "stats": {"int": 4}, "look": "w_oak_staff"},
 	"dagger": {"name": "Dagger", "slot": "weapon", "type": "dagger", "dmg": 4, "speed": "light", "stats": {}, "look": "w_dagger"},
 	"bone_knife": {"name": "Bone Knife", "slot": "weapon", "type": "dagger", "dmg": 5, "speed": "light", "stats": {"spd": 1, "dex": 1}, "look": "w_bone_knife"},
 	"leather_vest": {"name": "Leather Vest", "slot": "armor", "stats": {"pres": 2, "hp": 5}, "look": {"light": "n", "dark": "N"}},
 	"chainmail": {"name": "Chainmail", "slot": "armor", "stats": {"pres": 4, "spd": -1}, "look": {"light": "g", "dark": "G"}},
-	"mage_robe": {"name": "Mage Robe", "slot": "armor", "stats": {"mres": 3, "matk": 1}, "look": {"light": "b", "dark": "B"}},
+	"mage_robe": {"name": "Mage Robe", "slot": "armor", "stats": {"mres": 3, "int": 1}, "look": {"light": "b", "dark": "B"}},
 	"lucky_charm": {"name": "Lucky Charm", "slot": "trinket", "stats": {"spd": 1, "dex": 2}},
 	"mana_amulet": {"name": "Spirit Amulet", "slot": "trinket", "stats": {"mana": 8}},
 	"giants_belt": {"name": "Giant's Belt", "slot": "trinket", "stats": {"hp": 15}},
@@ -426,7 +426,7 @@ const ROOM_SCENES := {
 const CURSES := {
 	"frail": {"name": "Frail", "desc": "Max HP -15%.", "stat_mult": {"hp": 0.85}},
 	"sluggish": {"name": "Sluggish", "desc": "SPD -2.", "stats": {"spd": -2}},
-	"withered": {"name": "Withered", "desc": "ATK and MATK -20%.", "stat_mult": {"atk": 0.8, "matk": 0.8}},
+	"withered": {"name": "Withered", "desc": "ATK and Intellect -20%.", "stat_mult": {"atk": 0.8, "int": 0.8}},
 	"brittle": {"name": "Brittle", "desc": "PRES and MRES -2.", "stats": {"pres": -2, "mres": -2}},
 	"clumsy": {"name": "Clumsy", "desc": "DEF -3: tighter defense timing.", "stats": {"def": -3}},
 	"drained": {"name": "Drained", "desc": "Start every fight with half your {mana}.", "start_mana": 0.5},
@@ -435,7 +435,7 @@ const CURSES := {
 const BOONS := {
 	"vigor": {"name": "Vigor", "desc": "Max HP +12.", "stats": {"hp": 12}},
 	"might": {"name": "Might", "desc": "ATK +3.", "stats": {"atk": 3}, "req": {"stat": "atk", "min": 8}},
-	"arcana": {"name": "Arcana", "desc": "MATK +4.", "stats": {"matk": 4}, "req": {"stat": "matk", "min": 7}},
+	"arcana": {"name": "Arcana", "desc": "Intellect +4.", "stats": {"int": 4}, "req": {"stat": "int", "min": 7}},
 	"swiftness": {"name": "Swiftness", "desc": "SPD +2.", "stats": {"spd": 2}, "req": {"stat": "spd", "min": 6}},
 	"stone_skin": {"name": "Stone Skin", "desc": "PRES +3.", "stats": {"pres": 3}, "req": {"stat": "pres", "min": 3}},
 	"spirit_shell": {"name": "Spirit Shell", "desc": "MRES +3.", "stats": {"mres": 3}, "req": {"stat": "mres", "min": 3}},
@@ -480,7 +480,7 @@ const TRAPS := {
 		"disarm": {"stat": "atk", "min": 9, "verb": "Hold up the beam"},
 		"desc": "The ceiling groans. Rocks rain down and pin you in place!"},
 	"hex_runes": {"name": "Hex Runes", "art": "hex_runes", "verb": "Trace the counter-rune", "qte": "sequence", "speed": 1.0, "damage": [0.15, 0.05, 0.0],
-		"curse_on_miss": "jinxed", "disarm": {"stat": "matk", "min": 9, "verb": "Unravel the runes"},
+		"curse_on_miss": "jinxed", "disarm": {"stat": "int", "min": 9, "verb": "Unravel the runes"},
 		"desc": "Glowing runes flare under your feet. Something feels off..."},
 }
 const TRAP_PERFECT_GOLD := 8  # a Perfect (or a disarm) also turns up some loot
@@ -513,22 +513,22 @@ const BOON_CHOICES := 3
 # point below makes it faster (see Run.check_qte_speed).
 const STAT_CHECK_STEP := 0.06
 # The QTE a boon's stat check uses.
-const STAT_CHECK_QTE := {"atk": "mash", "dex": "direction", "spd": "direction", "matk": "sequence",
+const STAT_CHECK_QTE := {"atk": "mash", "dex": "direction", "spd": "direction", "int": "sequence",
 	"pres": "mash", "mres": "sequence", "def": "timing"}
 # What happens when a hero fails the QTE for a boon with a requirement: the blessing fizzles and one
 # of these strikes instead. hurt: fraction of max HP (never below 1). gold: gold lost. curse: a
 # random curse. steal: a random consumable from the bag. %s = the hero's name.
 const BOON_MISHAPS := [
 	{"text": "The blessing curdles and a feeling of dread dominates your mind. Holy light smites %s!", "hurt": 0.15},
-	{"text": "A loose rock drops from above and bonks %s on the head! You feel a little stupider.", "hurt": 0.10, "matk": 0.8},
+	{"text": "A loose rock drops from above and bonks %s on the head! You feel a little stupider.", "hurt": 0.10, "int": 0.8},
 	{"text": "The magic sours into a curse on %s!", "curse": true},
 	{"text": "Giggling sprites empty %s's purse and flee!", "gold": 15},
 	{"text": "A magpie swoops down and makes off with something from %s's bag!", "steal": true},
 	{"text": "The glade erupts in stinging spores. %s staggers out coughing!", "hurt": 0.08, "gold": 5},
 ]
 
-# Old runes in riddles: each player rolls to read them, with their best MATK hero. Roll =
-# randf() + RUNE_ROLL_STEP x (MATK - the riddle's min). Below RUNE_PARTIAL: nothing readable;
+# Old runes in riddles: each player rolls to read them, with their best INT hero. Roll =
+# randf() + RUNE_ROLL_STEP x (INT - the riddle's min). Below RUNE_PARTIAL: nothing readable;
 # below RUNE_FULL: some words readable; otherwise all of it.
 const RUNE_ROLL_STEP := 0.1
 const RUNE_PARTIAL := 0.35
@@ -536,28 +536,28 @@ const RUNE_FULL := 0.75
 
 # Multiple-choice riddles and logic puzzles. answer = index into options (shuffled when shown).
 # Text inside [[...]] is written in old runes: each player rolls to read them with their best
-# hero's req stat (MATK) against req.min (see RUNE_ROLL_STEP): none, some or all of the words.
+# hero's req stat (INT) against req.min (see RUNE_ROLL_STEP): none, some or all of the words.
 const PUZZLES := [
 	{"kind": "riddle", "q": "The more you take, the more you leave behind. What am I?",
 		"options": ["Footsteps", "Gold", "Time", "Memories"], "answer": 0},
 	{"kind": "riddle", "q": "I have a mouth but [[never eat, a bed but never sleep]]. What am I?",
-		"req": {"stat": "matk", "min": 6}, "options": ["A river", "A cave", "A dragon", "A coffin"], "answer": 0},
+		"req": {"stat": "int", "min": 6}, "options": ["A river", "A cave", "A dragon", "A coffin"], "answer": 0},
 	{"kind": "riddle", "q": "Light as a feather, [[yet the strongest warrior can't hold me for long]]. What am I?",
-		"req": {"stat": "matk", "min": 7}, "options": ["Breath", "A shadow", "Smoke", "A secret"], "answer": 0},
+		"req": {"stat": "int", "min": 7}, "options": ["Breath", "A shadow", "Smoke", "A secret"], "answer": 0},
 	{"kind": "riddle", "q": "What can you catch but never throw?",
 		"options": ["A cold", "A ball", "A fish", "A thief"], "answer": 0},
 	{"kind": "riddle", "q": "I have cities but no houses, [[forests but no trees, rivers but no water]]. What am I?",
-		"req": {"stat": "matk", "min": 8}, "options": ["A map", "A dream", "A painting", "A ruin"], "answer": 0},
+		"req": {"stat": "int", "min": 8}, "options": ["A map", "A dream", "A painting", "A ruin"], "answer": 0},
 	{"kind": "logic", "q": "The runes read [[2, 6, 12, 20, 30]] ... Which rune comes next?",
-		"req": {"stat": "matk", "min": 8}, "options": ["42", "40", "36", "48"], "answer": 0},
+		"req": {"stat": "int", "min": 8}, "options": ["42", "40", "36", "48"], "answer": 0},
 	{"kind": "logic", "q": "Three chests. Gold: \"Not here.\" Silver: \"It's in the gold chest.\" Bronze: \"Not in me.\" Only one sign is true. Where is the treasure?",
 		"options": ["Bronze chest", "Gold chest", "Silver chest", "None of them"], "answer": 0},
 	{"kind": "logic", "q": "A guard who always lies or always tells the truth says: [[\"I am a liar, or the left door is safe.\"]] Which door is safe?",
-		"req": {"stat": "matk", "min": 6}, "options": ["The left door", "The right door", "Neither door", "Can't tell"], "answer": 0},
+		"req": {"stat": "int", "min": 6}, "options": ["The left door", "The right door", "Neither door", "Can't tell"], "answer": 0},
 	{"kind": "logic", "q": "A goblin, a slime and a bat stand in a line. The goblin is not first. The bat stands right behind the slime. Who is last?",
 		"options": ["The goblin", "The slime", "The bat", "Can't tell"], "answer": 0},
 	{"kind": "logic", "q": "3 skulls weigh as much as 2 gems. [[1 gem weighs as much as 3 coins.]] How many coins balance 6 skulls?",
-		"req": {"stat": "matk", "min": 7}, "options": ["12", "9", "18", "8"], "answer": 0},
+		"req": {"stat": "int", "min": 7}, "options": ["12", "9", "18", "8"], "answer": 0},
 ]
 const PUZZLE_INTROS := {
 	"riddle": {"name": "The Stone Sphinx", "art": "sphinx",

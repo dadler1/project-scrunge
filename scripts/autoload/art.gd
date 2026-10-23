@@ -382,15 +382,17 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 # turns into the icons and words() into "Mana" / "Stamina" / "HP" / "gold" (tooltips). Stats are an
 # icon followed by their short name: {atk} -> [sword] ATK.
 const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "gold": "i_gold", "atk": "i_atk",
-	"matk": "i_mag", "dex": "i_dex", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+	"int": "i_mag", "dex": "i_dex", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"],
 	"{gold}": ["i_gold", "gold"]}
-const STAT_ABBR_TOKENS := {"{atk}": "atk", "{matk}": "matk", "{dex}": "dex", "{def}": "def", "{pres}": "pres",
+const STAT_ABBR_TOKENS := {"{atk}": "atk", "{int}": "int", "{dex}": "dex", "{def}": "def", "{pres}": "pres",
 	"{mres}": "mres", "{spd}": "spd"}
+# Stats spelled out in full after their icon in descriptive text (tight spots use Data.STAT_NAMES).
+const RICH_NAMES := {"int": "Intellect"}
 # {s:poison} etc.: a status's own icon (rich) or its name (words).
 var _status_token := RegEx.create_from_string("\\{s:(\\w+)\\}")
 # Plain words in event and combat text that rich() shows as icons too (see iconize()).
-var _stat_word := RegEx.create_from_string("\\b(MATK|ATK|DEX|DEF|PRES|MRES|SPD|HP)\\b")
+var _stat_word := RegEx.create_from_string("\\b(INT|Intellect|ATK|DEX|DEF|PRES|MRES|SPD|HP)\\b")
 var _gold_word := RegEx.create_from_string("(?i)(?<!\\{)\\bgold\\b(?!\\})")  # not inside a {gold} token
 
 
@@ -406,18 +408,19 @@ func rich(text: String) -> String:
 	for t in STAT_ABBR_TOKENS:
 		if text.contains(t):
 			var k: String = STAT_ABBR_TOKENS[t]
-			text = text.replace(t, "[img=8x8]%s[/img]%s" % [_inline_path(STAT_ICONS[k]), Data.STAT_NAMES[k]])
+			text = text.replace(t, "[img=8x8]%s[/img]%s" % [_inline_path(STAT_ICONS[k]), RICH_NAMES.get(k, Data.STAT_NAMES[k])])
 	for m in _status_token.search_all(text):
 		text = text.replace(m.get_string(), "[img=8x8]%s[/img]" % _inline_path("s_" + m.get_string(1)))
 	return text
 
 
-## Plain stat words ("HP", "gold", "DEX", "MATK"...) as their tokens, so rich() draws them as icons.
+## Plain stat words ("HP", "gold", "DEX", "INT"...) as their tokens, so rich() draws them as icons.
 func iconize(text: String) -> String:
 	var matches := _stat_word.search_all(text)
 	matches.reverse()  # replace from the end so earlier offsets stay valid
 	for m in matches:
-		text = text.left(m.get_start()) + "{%s}" % m.get_string(1).to_lower() + text.substr(m.get_end())
+		var key := "int" if m.get_string(1) == "Intellect" else m.get_string(1).to_lower()
+		text = text.left(m.get_start()) + "{%s}" % key + text.substr(m.get_end())
 	matches = _gold_word.search_all(text)
 	matches.reverse()
 	for m in matches:
@@ -435,7 +438,8 @@ func words(text: String) -> String:
 	for t in STAT_TOKENS:
 		text = text.replace(t, STAT_TOKENS[t][1])
 	for t in STAT_ABBR_TOKENS:
-		text = text.replace(t, Data.STAT_NAMES[STAT_ABBR_TOKENS[t]])
+		var k: String = STAT_ABBR_TOKENS[t]
+		text = text.replace(t, RICH_NAMES.get(k, Data.STAT_NAMES[k]))
 	for m in _status_token.search_all(text):
 		text = text.replace(m.get_string(), "")
 	return text.replace("  ", " ")

@@ -872,7 +872,7 @@ func _pose_for(a: Dictionary) -> String:
 	match a.kind:
 		"item": return "item"
 		"cantrip": return "cantrip"
-	return "cast" if a.get("stat", "") == "matk" or a.get("fx", "") in ["magic", "fire", "frost"] else "ready"
+	return "cast" if a.get("stat", "") == "int" or a.get("fx", "") in ["magic", "fire", "frost"] else "ready"
 
 
 func _commit_revive(target: int) -> void:
