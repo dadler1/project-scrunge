@@ -816,7 +816,7 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 	if a.has("mana_gain"):
 		parts.append("Restores %d {mana} to you\n" % a.mana_gain)
 	if a.has("restore"):
-		parts.append("+%d %s for you" % [a.restore, "{sta}" if Data.cost_res(a) == "stamina" else "{mana}"])
+		parts.append("Restores %d %s to you\n" % [a.restore, "{sta}" if Data.cost_res(a) == "stamina" else "{mana}"])
 	if a.has("use_coat"):
 		parts.append("Applies %d stacks of your coated poison\n Removes coat from your weapon.\n" % a.use_coat)
 	if a.has("coat"):

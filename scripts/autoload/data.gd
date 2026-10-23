@@ -111,7 +111,7 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 const ABILITIES := {
 	# --- Class skills: a free basic (restore: Stamina or Mana back on a hit) and a special ---
 	"strike": {"name": "Strike", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
-		"self_effects": [{"type": "steady", "turns": 1, "amount": 3}], "restore": 3, "desc": "A sure blow that leaves you on guard.", "basic": true},
+		"self_effects": [{"type": "steady", "turns": 1, "amount": 3}], "restore": 6, "desc": "A sure blow that leaves you on guard.", "basic": true},
 	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 20, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
 		"effects": [{"type": "iron_will", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Steel yourself against every blow."},
 	"aimed_shot": {"name": "Aimed Shot", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
