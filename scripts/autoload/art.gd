@@ -48,6 +48,8 @@ const RECOLORS := {
 	"g_chainmail": {"base": "g_armor", "swap": {"n": "g", "N": "G"}},
 	"g_mage_robe": {"base": "g_armor", "swap": {"n": "b", "N": "B"}},
 	"g_warding_charm": {"base": "g_mana_amulet", "swap": {"b": "p", "u": "w"}},
+	"i_silver": {"base": "i_gold", "swap": {"y": "g", "O": "G"}},
+	"i_copper": {"base": "i_gold", "swap": {"y": "O", "O": "n", "w": "s"}},
 }
 
 # Sprites can be drawn at double resolution (2x the pixels, more detail): they show at the same size
@@ -378,13 +380,14 @@ func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 	return l
 
 
-# Resources are shown as icons, not words: text says {mana} / {sta} / {hp} / {gold}, which rich()
-# turns into the icons and words() into "Mana" / "Stamina" / "HP" / "gold" (tooltips). Stats are an
-# icon followed by their short name: {atk} -> [sword] ATK.
-const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "gold": "i_gold", "atk": "i_atk",
+# Resources are shown as icons, not words: text says {mana} / {sta} / {hp}, which rich() turns into
+# the icons and words() into "Mana" / "Stamina" / "HP" (tooltips). Money is {coins:<copper>} (see
+# money()): each coin's count and icon. Stats are an icon followed by their short name: {atk} -> [sword] ATK.
+const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "coins": "i_gold", "atk": "i_atk",
 	"int": "i_mag", "dex": "i_dex", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
-const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"],
-	"{gold}": ["i_gold", "gold"]}
+const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"]}
+const COIN_ICONS := {"gold": "i_gold", "silver": "i_silver", "copper": "i_copper"}
+const COIN_COLORS := {"gold": Color("f1c40f"), "silver": Color("c8d0dc"), "copper": Color("e08a4a")}
 const STAT_ABBR_TOKENS := {"{atk}": "atk", "{int}": "int", "{dex}": "dex", "{def}": "def", "{pres}": "pres",
 	"{mres}": "mres", "{spd}": "spd"}
 # Stats spelled out in full after their icon in descriptive text (tight spots use Data.STAT_NAMES).
@@ -393,15 +396,39 @@ const RICH_NAMES := {"int": "Intellect"}
 var _status_token := RegEx.create_from_string("\\{s:(\\w+)\\}")
 # Plain words in event and combat text that rich() shows as icons too (see iconize()).
 var _stat_word := RegEx.create_from_string("\\b(INT|Intellect|ATK|DEX|DEF|PRES|MRES|SPD|HP)\\b")
-var _gold_word := RegEx.create_from_string("(?i)(?<!\\{)\\bgold\\b(?!\\})")  # not inside a {gold} token
+var _coins_token := RegEx.create_from_string("\\{coins:(-?\\d+)\\}")
+
+
+## An amount of money (in copper) as a text token: rich() shows it as coins ("1[gold] 4[silver]"),
+## words() as "1 gold 4 silver".
+func money(copper: int) -> String:
+	return "{coins:%d}" % copper
+
+
+## Money split into coins, biggest first, converted up as far as it goes: 142 copper ->
+## [["gold", 1], ["silver", 4], ["copper", 2]]. Coins with a count of 0 are left out (all of
+## them for 0, which is [["copper", 0]]).
+func coins(copper: int) -> Array:
+	var out: Array = []
+	var left := absi(copper)
+	for c in Data.COINS:
+		var n: int = left / Data.COIN_VALUES[c]
+		left -= n * Data.COIN_VALUES[c]
+		if n > 0:
+			out.append([c, n])
+	return out if not out.is_empty() else [["copper", 0]]
 
 
 ## Text with resources and stats as inline icons, as BBCode (for RichTextLabels such as the
-## combat log and event text): {mana} / {sta} / {hp} / {gold} and the words HP and gold become
-## icons; {atk} / {dex}... and the words ATK, DEX... become an icon followed by the short name;
-## {s:<status>} becomes the status's icon.
+## combat log and event text): {mana} / {sta} / {hp} and the word HP become icons; {coins:N}
+## becomes coins; {atk} / {dex}... and the words ATK, DEX... become an icon followed by the short
+## name; {s:<status>} becomes the status's icon.
 func rich(text: String) -> String:
 	text = iconize(text)
+	for m in _coins_token.search_all(text):
+		var parts: Array = coins(int(m.get_string(1))).map(
+			func(c): return "%d[img=8x8]%s[/img]" % [c[1], _inline_path(COIN_ICONS[c[0]])])
+		text = text.replace(m.get_string(), ("-" if m.get_string(1).begins_with("-") else "") + " ".join(parts))
 	for t in STAT_TOKENS:
 		if text.contains(t):
 			text = text.replace(t, "[img=8x8]%s[/img]" % _inline_path(STAT_TOKENS[t][0]))
@@ -414,17 +441,13 @@ func rich(text: String) -> String:
 	return text
 
 
-## Plain stat words ("HP", "gold", "DEX", "INT"...) as their tokens, so rich() draws them as icons.
+## Plain stat words ("HP", "DEX", "INT"...) as their tokens, so rich() draws them as icons.
 func iconize(text: String) -> String:
 	var matches := _stat_word.search_all(text)
 	matches.reverse()  # replace from the end so earlier offsets stay valid
 	for m in matches:
 		var key := "int" if m.get_string(1) == "Intellect" else m.get_string(1).to_lower()
 		text = text.left(m.get_start()) + "{%s}" % key + text.substr(m.get_end())
-	matches = _gold_word.search_all(text)
-	matches.reverse()
-	for m in matches:
-		text = text.left(m.get_start()) + "{gold}" + text.substr(m.get_end())
 	return text
 
 
@@ -437,6 +460,9 @@ func has_icons(text: String) -> bool:
 func words(text: String) -> String:
 	for t in STAT_TOKENS:
 		text = text.replace(t, STAT_TOKENS[t][1])
+	for m in _coins_token.search_all(text):
+		var parts: Array = coins(int(m.get_string(1))).map(func(c): return "%d %s" % [c[1], c[0]])
+		text = text.replace(m.get_string(), ("-" if m.get_string(1).begins_with("-") else "") + " ".join(parts))
 	for t in STAT_ABBR_TOKENS:
 		var k: String = STAT_ABBR_TOKENS[t]
 		text = text.replace(t, RICH_NAMES.get(k, Data.STAT_NAMES[k]))
@@ -550,6 +576,17 @@ func icon_label(icon_id: String, text: String, size := 8, color := Color("eeeaff
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	hb.add_child(tr)
 	hb.add_child(label(text, size, color))
+	return hb
+
+
+## Money as a row of coins, each icon followed by its count (biggest coin first, see coins()).
+func coin_row(copper: int, size := 8) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	for c in coins(copper):
+		hb.add_child(icon_label(COIN_ICONS[c[0]], str(c[1]), size, COIN_COLORS[c[0]]))
+	hb.tooltip_text = words(Data.STAT_DESCS.coins)
+	hb.mouse_filter = Control.MOUSE_FILTER_STOP
 	return hb
 
 

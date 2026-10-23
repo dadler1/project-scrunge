@@ -1,7 +1,7 @@
 extends "res://scripts/events/event_base.gd"
 ## Riddle / logic puzzle: every player answers the same multiple-choice question on their own.
 ## When all have answered, the host reveals the answer. Right: each of that player's heroes
-## gets gold and a random item. Wrong: each of their heroes takes a little damage.
+## gets coins and a random item. Wrong: each of their heroes takes a little damage.
 ## The answer stays on the host until the reveal. Parts of some questions are written in old
 ## runes ([[...]] in Data). Each player rolls once to read them, helped by their best hero's
 ## INT: a low roll reads nothing, a middling one some of the words, a great one all of it.
@@ -66,10 +66,10 @@ func _maybe_reveal() -> void:
 		for h in heroes_of(peer):
 			if right:
 				var item: String = Run.roll_item()
-				h.gold += Data.PUZZLE_REWARD_GOLD
+				h.coins += Data.PUZZLE_REWARD_COINS
 				if not Run.give_item(h, item):
-					h.gold += Data.sell_price(item)
-				state.results.append("%s gains %d gold and a %s." % [h.name, Data.PUZZLE_REWARD_GOLD, Data.action(item).name])
+					h.coins += Data.sell_price(item)
+				state.results.append("%s gains %s and a %s." % [h.name, Art.money(Data.PUZZLE_REWARD_COINS), Data.action(item).name])
 			else:
 				state.results.append("%s is stung for %d damage." % [h.name, Run.hurt(h, Data.PUZZLE_PENALTY_HP)])
 	log_auto("answer revealed: " + str(state.results))
@@ -177,7 +177,7 @@ func render() -> void:
 		var n: int = state.answers.size()
 		add_text("Answer locked in. Waiting for the others (%d/%d)..." % [n, state.get("peers", 1)], 9, Color("b0a8e0"))
 	else:
-		add_text("Right: +%d gold and an item per hero. Wrong: lose %d%% HP." % [Data.PUZZLE_REWARD_GOLD, int(Data.PUZZLE_PENALTY_HP * 100)], 8, Color("b0a8e0"))
+		add_text("Right: +%s and an item per hero. Wrong: lose %d%% HP." % [Art.money(Data.PUZZLE_REWARD_COINS), int(Data.PUZZLE_PENALTY_HP * 100)], 8, Color("b0a8e0"))
 		if mine < 0 and not grid.get_children().is_empty():
 			grid.get_child(0).grab_focus.call_deferred()
 

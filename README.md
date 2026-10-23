@@ -232,5 +232,6 @@ godot --path . -- --single --autostart --event=shop --screenshot=C:/temp/shop.pn
   the run continues from the door choice afterwards.
 - `--seed=<n>` makes the door rolls repeatable.
 - `--class=<warrior|hunter|mage|rogue>` picks the first hero's class.
+- `--coins=<n>` starts every hero with n copper (e.g. 1234 = 12 gold 3 silver 4 copper).
 - `--bag` opens the Bag on the door/event screen; `--auto_delay=<s>` holds autoplayed
   defense QTEs and loot screens on screen (both for screenshots).

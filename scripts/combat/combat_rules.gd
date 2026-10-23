@@ -776,7 +776,7 @@ static func action_tooltip(id: String, user: Dictionary, type_label := "") -> St
 		lines.append("Effect: %s" % outcome_text(id, user, 1))
 	if a.kind == "item":
 		lines.append("")
-		lines.append("Value: %d gold" % Data.price(id))
+		lines.append("Value: %s" % Art.money(Data.price(id)))
 	return "\n".join(lines)
 
 
@@ -885,7 +885,7 @@ static func gear_tooltip(id: String) -> String:
 			var sk := Data.action(s)
 			lines.append("%s: %s" % [sk.name, Data.cost_text(sk) if sk.cost > 0 else "free"])
 	lines.append("")
-	lines.append("Value: %d gold" % Data.price(id))
+	lines.append("Value: %s" % Art.money(Data.price(id)))
 	return "\n".join(lines)
 
 

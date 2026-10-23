@@ -275,24 +275,24 @@ func _host_victory() -> void:
 	var kind: String = state.encounter
 	var gold := 0
 	for e in Rules.team(state, "enemy", false):
-		var g: Array = Data.MONSTERS[e.kind].gold
+		var g: Array = Data.MONSTERS[e.kind].coins
 		gold += randi_range(g[0], g[1])
-	var events: Array = [{"type": "log", "text": "Victory! Each hero gains %d gold." % gold}]
+	var events: Array = [{"type": "log", "text": "Victory! Each hero gains %s." % Art.money(gold)}]
 	_rewards = {}
 	for c in Rules.team(state, "party", false):
 		var h := Run.hero(c.uid)
 		# Heroes who are down get back up with 1 HP after the fight.
 		h.hp = c.hp if c.alive else 1
 		Run.set_items_after_combat(h, c.items)
-		h.gold += gold
+		h.coins += gold
 		var regen := Run.post_combat_heal(h)
 		if regen > 0.0:
 			Rules.log_event(events, "%s regenerates %d {hp}." % [h.name, Run.heal(h, regen)])
 		var loot := Rules.roll_rewards(h, kind)
-		loot.gold = gold
+		loot.coins = gold
 		if loot.item != "" and not Run.give_item(h, loot.item):
-			h.gold += Data.sell_price(loot.item)
-			Rules.log_event(events, "%s's bag is full: %s sold for %d gold." % [h.name, Data.action(loot.item).name, Data.sell_price(loot.item)])
+			h.coins += Data.sell_price(loot.item)
+			Rules.log_event(events, "%s's bag is full: %s sold for %s." % [h.name, Data.action(loot.item).name, Art.money(Data.sell_price(loot.item))])
 		_rewards[h.id] = loot
 	var unlocked: Array = Progress.add("combats_won")
 	unlocked += Progress.add("perfect_defenses", _perfects)

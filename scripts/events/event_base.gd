@@ -98,7 +98,7 @@ func _build_frame() -> void:
 	_title = Art.label("", 16, Color("f1c40f"))
 	_title.position = Vector2(82, 4)
 	main.add_child(_title)
-	_desc = Art.rich_label("", 9, Color("d0c8f0"))  # HP, gold and stats as icons
+	_desc = Art.rich_label("", 9, Color("d0c8f0"))  # HP, coins and stats as icons
 	_desc.fit_content = false
 	_desc.position = Vector2(82, 26)
 	_desc.size = Vector2(532, 46)
@@ -253,7 +253,7 @@ func clear_body() -> void:
 		c.queue_free()
 
 
-## A paragraph of room text; HP, gold, Mana, Stamina and stats show as icons (Art.rich).
+## A paragraph of room text; HP, coins, Mana, Stamina and stats show as icons (Art.rich).
 func add_text(text: String, size := 9, color := Color("eeeaff")) -> RichTextLabel:
 	var l := Art.rich_label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -266,7 +266,7 @@ func make_button(text: String, cb: Callable, disabled := false, min_size := Vect
 	var b := Button.new()
 	b.text = text
 	if Art.has_icons(text):
-		# HP, gold, Mana, stats...: show the text as rich text over the button so the icons sit inline.
+		# HP, coins, Mana, stats...: show the text as rich text over the button so the icons sit inline.
 		b.text = ""
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

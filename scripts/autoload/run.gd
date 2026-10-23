@@ -1,5 +1,5 @@
 extends Node
-## Persistent state for the current run (hero HP, gold, equipped gear, bag, cantrips,
+## Persistent state for the current run (hero HP, coins, equipped gear, bag, cantrips,
 ## evolved abilities, boons, curses) and where the party is on the floor (which step, which
 ## doors are on offer). Only the host mutates it; every change is pushed to all peers with
 ## _sync. Players change their bags through request_bag(), which the host validates.
@@ -8,7 +8,7 @@ signal changed
 
 var active := false
 var floor_num := 1
-## [{"id", "owner", "name", "class", "hp", "gold", "equipment": {slot: id},
+## [{"id", "owner", "name", "class", "hp", "coins" (in copper), "equipment": {slot: id},
 ##   "bag": [Data.BAG_SIZE item/gear ids, "" = empty], "cantrips": [], "evolved": {ability: evolved},
 ##   "boons": [], "curses": []}]
 ## Abilities aren't stored: two come from the class and two from the equipped weapon (abilities()).
@@ -31,7 +31,7 @@ func host_start(roster: Array) -> void:
 		var cls: Dictionary = Data.CLASSES[r["class"]]
 		var h := {
 			"id": r.id, "owner": r.owner, "name": r.name, "class": r["class"],
-			"hp": 0, "gold": 0,
+			"hp": 0, "coins": int(Net.args.get("coins", "0")),  # --coins=<copper>: debug money
 			"equipment": {"weapon": cls.weapon, "armor": "", "trinket": ""},
 			"bag": [], "cantrips": [], "evolved": {}, "boons": [], "curses": [],
 		}
@@ -297,7 +297,7 @@ func add_gear(hero_id: int, eq_id: String) -> String:
 		return "equipped"
 	if give_item(h, eq_id):
 		return "in the bag"
-	h.gold += Data.sell_price(eq_id)
+	h.coins += Data.sell_price(eq_id)
 	return "bag full, sold for %dg" % Data.sell_price(eq_id)
 
 
@@ -376,7 +376,7 @@ func _h_bag(p: Dictionary) -> void:
 		"sell":
 			if room != "shop" or not valid_from or h.bag[from] == "":
 				return
-			h.gold += Data.sell_price(h.bag[from])
+			h.coins += Data.sell_price(h.bag[from])
 			h.bag[from] = ""
 		_:
 			return

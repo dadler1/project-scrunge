@@ -122,7 +122,7 @@ func _build_left(h: Dictionary) -> void:
 	portrait.flip_h = true
 	_left.add_child(portrait)
 	_left.add_child(Art.label("%s the %s" % [h.name, Data.CLASSES[h["class"]].name], 9, Color("f1c40f")))
-	# HP as a bar, gold, then the stats in a framed table: icon, name, value (and the bonus or
+	# HP as a bar, coins, then the stats in a framed table: icon, name, value (and the bonus or
 	# penalty from gear, boons and curses), grouped and with alternating row shading.
 	var hp := HBoxContainer.new()
 	hp.add_theme_constant_override("separation", 4)
@@ -137,9 +137,7 @@ func _build_left(h: Dictionary) -> void:
 	hp.add_child(bar)
 	hp.add_child(Art.label("%d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3)))
 	_left.add_child(hp)
-	var gold := Art.icon_label("i_gold", "%d gold" % h.gold, 8, Color("f1c40f"))
-	gold.tooltip_text = Data.STAT_DESCS.gold
-	_left.add_child(gold)
+	_left.add_child(Art.coin_row(h.coins, 8))
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
 	# POW is hidden: the ATK tooltip splits ATK into "weapon" and "strength".
 	var from_strength := int(round(s.pow * Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)))
@@ -298,7 +296,7 @@ func item_name(id: String) -> String:
 
 ## Organized tooltip (RichTip markup) for a bag or equipment item.
 func item_tooltip(id: String, h: Dictionary) -> String:
-	var sells := "\n~A merchant buys it for %d gold." % Data.sell_price(id)
+	var sells := "\n~A merchant buys it for %s." % Art.money(Data.sell_price(id))
 	if Data.is_gear(id):
 		return Rules.gear_tooltip(id) + sells
 	var user := Run.stats(h)

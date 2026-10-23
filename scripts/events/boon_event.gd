@@ -54,10 +54,10 @@ func _mishap(h: Dictionary) -> String:
 	var parts: Array = [m.text % h.name]
 	if m.has("hurt"):
 		parts.append("-%d HP." % Run.hurt(h, m.hurt))
-	if m.has("gold"):
-		var lost := mini(h.gold, int(m.gold))
-		h.gold -= lost
-		parts.append("-%d gold." % lost)
+	if m.has("coins"):
+		var lost := mini(h.coins, int(m.coins))
+		h.coins -= lost
+		parts.append("-%s." % Art.money(lost))
 	if m.get("curse", false):
 		var pool: Array = Data.CURSES.keys().filter(func(c): return not h.curses.has(c))
 		if pool.is_empty():

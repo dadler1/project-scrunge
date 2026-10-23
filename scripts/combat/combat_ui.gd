@@ -82,7 +82,7 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: VBoxContainer  # top-right: "Floor 1" (+ ELITE / BOSS) over the room circles
-var _gold_strip: HeroStrip      # top-left: HP and gold
+var _coin_strip: HeroStrip      # top-left: HP and coins
 var _cantrip_strip: HeroStrip   # top-right, left of the room circles
 var _resource_strip: HeroStrip  # HP / Mana / Stamina, large, above the action buttons
 var _portrait: HeroPortrait
@@ -126,13 +126,13 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
-	# The controlled hero's HP and gold top-left and cantrips top-right (left of the floor and room);
+	# The controlled hero's HP and coins top-left and cantrips top-right (left of the floor and room);
 	# HP / Mana / Stamina sit above the action buttons, their portrait in the bottom-left corner
 	# over the action panel (both added with it, below).
-	_gold_strip = HeroStrip.new()
-	_gold_strip.parts = ["hp", "gold"]
-	_gold_strip.position = Vector2(4, 4)
-	add_child(_gold_strip)
+	_coin_strip = HeroStrip.new()
+	_coin_strip.parts = ["hp", "coins"]
+	_coin_strip.position = Vector2(4, 4)
+	add_child(_coin_strip)
 	_cantrip_strip = HeroStrip.new()
 	_cantrip_strip.parts = ["cantrips"]
 	_cantrip_strip.position = Vector2(CANTRIPS_RIGHT, 14)
@@ -485,8 +485,8 @@ func on_end(won: bool) -> void:
 		var hp: Array = state.get("combatants", []).map(func(c): return "%s %d/%d" % [c.name, c.hp, c.max_hp])
 		print("AUTOPLAY_FINAL_HP: ", ", ".join(hp))
 		for h in Run.heroes:
-			print("AUTOPLAY_HERO: %s abilities=%s cantrips=%s bag=%s gear=%s boons=%s curses=%s gold=%d" % [
-				h.name, Run.abilities(h), h.cantrips, h.bag.filter(func(i): return i != ""), h.equipment, h.boons, h.curses, h.gold])
+			print("AUTOPLAY_HERO: %s abilities=%s cantrips=%s bag=%s gear=%s boons=%s curses=%s coins=%d" % [
+				h.name, Run.abilities(h), h.cantrips, h.bag.filter(func(i): return i != ""), h.equipment, h.boons, h.curses, h.coins])
 		print("AUTOPLAY_RESULT: ", "WIN" if won else "LOSS")
 		await get_tree().create_timer(1.0).timeout
 		get_tree().quit()
@@ -1062,7 +1062,7 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(Art.label(h.name, 10, Color("f1c40f")))
-	head.add_child(Art.icon_label("i_gold", "+%d" % r.gold, 9, Color("f1c40f")))
+	head.add_child(Art.icon_label("i_gold", "+%d" % r.coins, 9, Color("f1c40f")))
 	if r.item != "":
 		var rarity: String = Data.ITEM_RARITY.get(r.item, "common")
 		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.action(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])
@@ -1249,7 +1249,7 @@ func _update_hud() -> void:
 			shown = mine[0]
 			_shown_hero = shown.uid
 	if not shown.is_empty():
-		for strip in [_gold_strip, _cantrip_strip, _resource_strip]:
+		for strip in [_coin_strip, _cantrip_strip, _resource_strip]:
 			strip.show_hero(shown.uid, shown)
 		_portrait.show_hero(shown.uid)
 

@@ -20,8 +20,8 @@ func host_build() -> Dictionary:
 
 
 func _gift_text(ev: Dictionary) -> String:
-	if ev.has("gift_gold"):
-		return "+%d gold" % ev.gift_gold
+	if ev.has("gift_coins"):
+		return "+" + Art.money(ev.gift_coins)
 	if ev.has("gift_item"):
 		return "a free %s" % Data.action(ev.gift_item).name
 	return "nothing"
@@ -61,10 +61,10 @@ func _accept(h: Dictionary, curse: String) -> void:
 	var ev: Dictionary = Data.CURSE_EVENTS[state.event]
 	if curse != "":
 		Run.add_curse(h.id, curse)
-	if ev.has("gift_gold"):
-		h.gold += ev.gift_gold
+	if ev.has("gift_coins"):
+		h.coins += ev.gift_coins
 	if ev.has("gift_item") and not Run.give_item(h, ev.gift_item):
-		h.gold += Data.sell_price(ev.gift_item)  # full bag: take the value instead
+		h.coins += Data.sell_price(ev.gift_item)  # full bag: take the value instead
 	if curse != "":
 		state.outcome = "%s accepts %s (%s) and receives %s." % [h.name, Data.CURSES[curse].name, Data.CURSES[curse].desc, _gift_text(ev)]
 	else:

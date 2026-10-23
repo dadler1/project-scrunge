@@ -1,7 +1,7 @@
 extends HBoxContainer
-## The controlled hero's stats: HP, Mana, stamina and gold as icons with numbers, and an icon per
+## The controlled hero's stats: HP, Mana, stamina and coins as icons with numbers, and an icon per
 ## cantrip (hover for its tooltip). Out of combat (door screen, events) it is one row along the top
-## with the cantrips at its right end. Combat splits it up (see `parts`): HP and gold top-left, cantrips
+## with the cantrips at its right end. Combat splits it up (see `parts`): HP and coins top-left, cantrips
 ## top-right, and HP / Mana / Stamina large in the action panel. Out of combat it reads Run (Mana
 ## and stamina are full there); in combat combat_ui passes the hero's combatant so HP, Mana,
 ## stamina and used cantrips are live.
@@ -10,9 +10,9 @@ const Rules = preload("res://scripts/combat/combat_rules.gd")
 const PixelBar = preload("res://scripts/ui/pixel_bar.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
-## What this strip shows: any of "resources" (HP, Mana, Stamina), "hp" (HP alone), "gold", "cantrips",
+## What this strip shows: any of "resources" (HP, Mana, Stamina), "hp" (HP alone), "coins", "cantrips",
 ## or "bars" (Mana and Stamina as pixel bars with the numbers inside: the combat panel).
-var parts: Array = ["resources", "gold", "cantrips"]
+var parts: Array = ["resources", "coins", "cantrips"]
 var big := false        # larger text and icons (the combat panel)
 var width := 608.0      # with resources and cantrips, the cantrips sit at the right end of this
 var hero_id := -1
@@ -50,8 +50,8 @@ func refresh() -> void:
 	if parts.has("resources"):
 		add_child(_stat("i_mana", "%d/%d" % [c.get("mana", s.mana), c.get("max_mana", s.mana)], Color("7fb2ff"), "mana"))
 		add_child(_stat("i_stamina", "%d/%d" % [c.get("stamina", s.stamina), c.get("max_stamina", s.stamina)], Color("c8e86b"), "stamina"))
-	if parts.has("gold"):
-		add_child(_stat("i_gold", str(h.gold), Color("f1c40f"), "gold"))
+	if parts.has("coins"):
+		add_child(Art.coin_row(h.coins, 12 if big else 7))
 	if parts.has("cantrips"):
 		if parts.size() > 1:
 			custom_minimum_size.x = width

@@ -39,7 +39,7 @@ const STAT_DESCS := {
 	"pres": "Physical resistance. Each physical hit loses half your PRES.",
 	"mres": "Magical resistance. Each magical hit loses half your MRES.",
 	"spd": "Speed. Higher SPD acts earlier every round.",
-	"gold": "Gold. Money to be spent at a merchant... or maybe somewhere else.",
+	"coins": "Coins: gold, silver and copper (1 gold = 10 silver = 100 copper). Spent at merchants... or maybe somewhere else.",
 }
 # What each stat stands for when an event checks it.
 const STAT_HINTS := {"atk": "strength", "pow": "strength", "dex": "dexterity", "int": "intellect", "def": "reflexes",
@@ -249,6 +249,8 @@ const DROPS := {
 	"boss": {"item": 1.0, "cantrip": 0.0},
 }
 const BAG_SIZE := 12      # bag slots per hero (gear and items; cantrips live separately)
+const COINS := ["gold", "silver", "copper"]  # biggest first; money is kept as a copper total
+const COIN_VALUES := {"gold": 100, "silver": 10, "copper": 1}
 const SELL_RATIO := 0.5   # merchants buy at half the base price
 
 # ---------------------------------------------------------------- statuses
@@ -304,7 +306,7 @@ const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense star
 # Normal monsters pick by weight; bosses loop their pattern. Everyone sees each monster's
 # next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
 const MONSTERS := {
-	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "gold": [4, 8],
+	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "coins": [4, 8],
 		"passives": [{"trigger": "struck_physical", "target": "attacker", "effect": {"type": "slow", "turns": 2, "amount": 0.25},
 			"name": "Sticky", "desc": "Heroes who hit it with a physical attack are Slowed (-25% SPD, 2 turns)."}],
 		"actions": [
@@ -315,7 +317,7 @@ const MONSTERS := {
 				"effects": [{"type": "def_up", "turns": 3, "amount": 0.6}]},
 			{"id": "bud_off", "name": "Bud Off", "target": "self", "summon": "slime", "weight": 1, "fx": "summon"},
 		]},
-	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "int": 2, "pres": 0, "mres": 1, "spd": 9}, "gold": [3, 6],
+	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "int": 2, "pres": 0, "mres": 1, "spd": 9}, "coins": [3, 6],
 		"actions": [
 			{"id": "bite_flurry", "name": "Bite Flurry", "target": "single", "power": 0.45, "hits": 3, "force": "light", "beats": [0.8, 1.05, 1.3], "speed": 1.1, "weight": 6, "fx": "slash"},
 			{"id": "frenzy", "name": "Frenzy", "target": "single", "power": 0.35, "hits": 4, "force": "light", "beats": [0.7, 0.85, 1.1, 1.25], "speed": 1.2, "weight": 3, "fx": "slash"},
@@ -325,7 +327,7 @@ const MONSTERS := {
 			{"id": "screech", "name": "Screech", "target": "all", "weight": 1, "fx": "debuff",
 				"effects": [{"type": "weak", "turns": 2, "amount": 0.25}]},
 		]},
-	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "gold": [6, 12],
+	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "coins": [6, 12],
 		"actions": [
 			{"id": "shank", "name": "Shank", "target": "single", "power": 1.0, "beats": [0.9], "speed": 1.1, "weight": 3, "fx": "slash"},
 			{"id": "dirty_trick", "name": "Dirty Trick", "target": "single", "power": 0.5, "force": "light", "beats": [0.7], "speed": 1.2, "weight": 2, "fx": "poison",
@@ -335,7 +337,7 @@ const MONSTERS := {
 			{"id": "call_bats", "name": "Whistle for Bats", "target": "self", "summon": "cave_bat", "weight": 1, "fx": "summon"},
 		]},
 	# Every turn: a heavy attack AND more Rage. End the fight fast.
-	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "gold": [25, 40],
+	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "coins": [25, 40],
 		"actions": [
 			{"id": "club", "name": "Club Smash", "target": "single", "power": 1.4, "force": "heavy", "beats": [1.6], "speed": 0.9, "weight": 3, "fx": "smash",
 				"self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
@@ -344,7 +346,7 @@ const MONSTERS := {
 			{"id": "skull_crack", "name": "Skull Crack", "target": "single", "power": 1.2, "force": "heavy", "beats": [1.5], "speed": 0.95, "weight": 2, "fx": "smash",
 				"effects": [{"type": "vuln", "turns": 2, "amount": 0.2}], "self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
 		]},
-	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "int": 7, "pres": 4, "mres": 4, "spd": 5}, "gold": [60, 80],
+	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "int": 7, "pres": 4, "mres": 4, "spd": 5}, "coins": [60, 80],
 		"pattern": ["tongue_lash", "spore_cloud", "call_brood", "swell", "belly_flop"],
 		"actions": [
 			{"id": "tongue_lash", "name": "Tongue Lash", "target": "single", "power": 0.7, "hits": 2, "force": "light", "beats": [0.8, 1.0], "speed": 1.3, "fx": "slash"},
@@ -404,7 +406,7 @@ const FLOOR_STEPS := 7
 const DOORS := {
 	"combat": {"name": "Monsters", "desc": "A fight with a group of monsters.", "icon": "icon_combat"},
 	"elite": {"name": "Elite", "desc": "A dangerous foe. Gear and better loot.", "icon": "icon_elite"},
-	"shop": {"name": "Shop", "desc": "Spend gold on gear, items, cantrips and cleansing.", "icon": "icon_shop"},
+	"shop": {"name": "Shop", "desc": "Spend coins on gear, items, cantrips and cleansing.", "icon": "icon_shop"},
 	"rest": {"name": "Rest Site", "desc": "Heal up, cleanse a curse or train an ability.", "icon": "icon_rest"},
 	"unknown": {"name": "Unknown", "desc": "Could be a blessing, a curse, a trap or a riddle. You'll find out inside.", "icon": "icon_unknown"},
 	"boss": {"name": "Boss", "desc": "The guardian of this floor.", "icon": "icon_boss"},
@@ -447,7 +449,7 @@ const BOONS := {
 }
 
 # ---------------------------------------------------------------- events
-# Base gold prices (shops vary them by +-10%).
+# Base prices in copper (shops vary them by +-10%).
 const PRICES := {
 	"health_potion": 14, "throwing_knife": 12, "bomb": 18, "elixir": 24, "smelling_salts": 14,
 	"pocket_sand": 32, "rally": 38, "focus": 32, "war_cry": 40, "second_wind": 36, "bandage": 30,
@@ -461,7 +463,7 @@ const SHOP_STOCK := {"equipment": 1, "item": 2, "cantrip": 1}  # plus the Cleans
 const SHOP_CLEANSE_PRICE := 35
 const SHOP_INTROS := [
 	{"name": "Wandering Merchant", "art": "merchant",
-		"desc": "A hooded merchant has spread a blanket of wares across the tunnel floor. \"Gold only. Each piece sold once.\""},
+		"desc": "A hooded merchant has spread a blanket of wares across the tunnel floor. \"Coin only. Each piece sold once.\""},
 	{"name": "Goblin Bazaar", "art": "goblin",
 		"desc": "A surprisingly honest goblin runs a stall out of an old minecart. \"Cheap! Mostly not stolen!\""},
 ]
@@ -483,16 +485,16 @@ const TRAPS := {
 		"curse_on_miss": "jinxed", "disarm": {"stat": "int", "min": 9, "verb": "Unravel the runes"},
 		"desc": "Glowing runes flare under your feet. Something feels off..."},
 }
-const TRAP_PERFECT_GOLD := 8  # a Perfect (or a disarm) also turns up some loot
+const TRAP_PERFECT_COINS := 8  # a Perfect (or a disarm) also turns up some loot
 
 # One hero must bear the curse (%s = their name). Their player picks one of two curses or
 # tries to resist: a hard QTE where only a Perfect avoids the curse, and resisting forfeits the gift.
 const CURSE_EVENTS := [
-	{"name": "Witch's Hut", "art": "witch", "gift_gold": 30,
-		"desc": "A crooked witch blocks the path. \"Every traveler pays my toll,\" she cackles, pointing a bony finger at %s. She'll pay 30 gold for the privilege."},
+	{"name": "Witch's Hut", "art": "witch", "gift_coins": 30,
+		"desc": "A crooked witch blocks the path. \"Every traveler pays my toll,\" she cackles, pointing a bony finger at %s. She'll pay {coins:30} for the privilege."},
 	{"name": "Whispering Idol", "art": "idol", "gift_item": "elixir",
 		"desc": "A jade idol whispers your names. Its gaze settles on %s. Accept its mark and it gives up the elixir in its hands."},
-	{"name": "Hex Fog", "art": "hex_fog", "gift_gold": 20,
+	{"name": "Hex Fog", "art": "hex_fog", "gift_coins": 20,
 		"desc": "A violet fog rolls through the cave and coils around %s. Coins glitter where it passed."},
 ]
 const CURSE_CHOICES := 2
@@ -516,15 +518,15 @@ const STAT_CHECK_STEP := 0.06
 const STAT_CHECK_QTE := {"atk": "mash", "dex": "direction", "spd": "direction", "int": "sequence",
 	"pres": "mash", "mres": "sequence", "def": "timing"}
 # What happens when a hero fails the QTE for a boon with a requirement: the blessing fizzles and one
-# of these strikes instead. hurt: fraction of max HP (never below 1). gold: gold lost. curse: a
+# of these strikes instead. hurt: fraction of max HP (never below 1). coins: copper lost. curse: a
 # random curse. steal: a random consumable from the bag. %s = the hero's name.
 const BOON_MISHAPS := [
 	{"text": "The blessing curdles and a feeling of dread dominates your mind. Holy light smites %s!", "hurt": 0.15},
 	{"text": "A loose rock drops from above and bonks %s on the head! You feel a little stupider.", "hurt": 0.10, "int": 0.8},
 	{"text": "The magic sours into a curse on %s!", "curse": true},
-	{"text": "Giggling sprites empty %s's purse and flee!", "gold": 15},
+	{"text": "Giggling sprites empty %s's purse and flee!", "coins": 15},
 	{"text": "A magpie swoops down and makes off with something from %s's bag!", "steal": true},
-	{"text": "The glade erupts in stinging spores. %s staggers out coughing!", "hurt": 0.08, "gold": 5},
+	{"text": "The glade erupts in stinging spores. %s staggers out coughing!", "hurt": 0.08, "coins": 5},
 ]
 
 # Old runes in riddles: each player rolls to read them, with their best INT hero. Roll =
@@ -565,7 +567,7 @@ const PUZZLE_INTROS := {
 	"logic": {"name": "Rune Lock", "art": "rune_door",
 		"desc": "A vault door is covered in runes. A plaque reads: \"Solve me and the vault is yours. Guess wrong and feel my sting.\""},
 }
-const PUZZLE_REWARD_GOLD := 25  # plus a random item, for each of the answering player's heroes
+const PUZZLE_REWARD_COINS := 25  # plus a random item, for each of the answering player's heroes
 const PUZZLE_PENALTY_HP := 0.12
 
 const REST_HEAL := 0.35

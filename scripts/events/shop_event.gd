@@ -1,5 +1,5 @@
 extends "res://scripts/events/event_base.gd"
-## Shop: spend each hero's own gold on equipment, items and cantrips (each piece sold once),
+## Shop: spend each hero's own coins on equipment, items and cantrips (each piece sold once),
 ## or pay to cleanse a curse. Stock is shared by the whole party: first come, first served.
 ## A hero already holding the maximum number of cantrips must forget one to learn another.
 
@@ -31,8 +31,8 @@ func host_build() -> Dictionary:
 func _blocked(h: Dictionary, entry: Dictionary) -> String:
 	if entry.type != "cleanse" and entry.sold_to != "":
 		return "Sold to %s" % entry.sold_to
-	if h.gold < entry.price:
-		return "Not enough gold"
+	if h.coins < entry.price:
+		return "Not enough coins"
 	if entry.type == "item" and not h.bag.has(""):
 		return "Bag full"
 	if entry.type == "equipment" and not h.bag.has("") and h.equipment.get(Data.EQUIPMENT[entry.id].slot, "") != "":
@@ -74,10 +74,10 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 				return false
 			if forget != "":
 				what += " (forgot %s)" % Data.action(forget).name
-	h.gold -= entry.price
+	h.coins -= entry.price
 	if entry.type != "cleanse":
 		entry.sold_to = h.name
-	state.log.append("%s bought %s for %d gold." % [h.name, what, entry.price])
+	state.log.append("%s bought %s for %s." % [h.name, what, Art.money(entry.price)])
 	log_auto(state.log[-1])
 	return true
 
@@ -111,7 +111,7 @@ func _entry_tip(entry: Dictionary, buyer: Dictionary, user: Dictionary) -> Strin
 		"item":
 			return Rules.action_tooltip(entry.id, user)
 		"cantrip":
-			return Rules.action_tooltip(entry.id, user) + "\n\nValue: %d gold" % Data.price(entry.id)
+			return Rules.action_tooltip(entry.id, user) + "\n\nValue: %s" % Art.money(Data.price(entry.id))
 		"equipment":
 			var slot: String = Data.EQUIPMENT[entry.id].slot
 			var cur: String = buyer.equipment.get(slot, "")
@@ -133,7 +133,7 @@ func render() -> void:
 	body.add_child(top)
 	top.add_child(Art.label("Buying for:", 9, Color("b0a8e0")))
 	for h in mine:
-		var b := make_button("%s (%d gold)" % [h.name, h.gold], func():
+		var b := make_button("%s (%s)" % [h.name, Art.words(Art.money(h.coins))], func():
 			_buyer = h.id
 			_replacing = -1
 			clear_body()
@@ -192,7 +192,7 @@ func render() -> void:
 		var name_l := Art.label(_entry_name(entry), 9, Color("f1c40f") if why == "" else Color("8a80c0"))
 		words.add_child(name_l)
 		words.add_child(Art.label(_entry_type(entry), 7, Color("b0a8e0")))
-		words.add_child(Art.rich_label("%d {gold}" % entry.price, 9, Color("f1c40f") if why == "" else Color("8a80c0")))
+		words.add_child(Art.rich_label(Art.money(entry.price), 9, Color("f1c40f") if why == "" else Color("8a80c0")))
 		if why != "":
 			words.add_child(Art.rich_label(why, 7, Color("8a80c0")))
 		for l in words.get_children():
@@ -200,7 +200,7 @@ func render() -> void:
 		cell.add_child(words)
 		grid.add_child(cell)
 	var log_lines: Array = state.log.slice(maxi(0, state.log.size() - 2))
-	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own gold. Click an icon to buy it.", 8, Color("b0a8e0"))
+	add_text("\n".join(log_lines) if not log_lines.is_empty() else "Each hero spends their own coins. Click an icon to buy it.", 8, Color("b0a8e0"))
 
 
 func _buy(i: int) -> void:

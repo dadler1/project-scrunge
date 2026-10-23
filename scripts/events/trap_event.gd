@@ -1,6 +1,6 @@
 extends "res://scripts/events/event_base.gd"
 ## Trap: every hero either reacts (the trap's QTE: damage depends on the result, never below
-## 1 HP; a Perfect turns up a little gold; some traps curse heroes who Miss) or tries to disarm
+## 1 HP; a Perfect turns up a few coins; some traps curse heroes who Miss) or tries to disarm
 ## it. Disarming is the same kind of QTE, easier the higher the trap's stat (e.g. DEX for the
 ## spike pit) and the hero's DEX: Good or Perfect is safe and keeps the loot, a Miss takes the
 ## trap's Miss damage. Nothing is ever locked behind a stat.
@@ -34,8 +34,8 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 				_resolve(h, 0)
 				state.results[h.id].failed_disarm = true
 				return true
-			h.gold += Data.TRAP_PERFECT_GOLD
-			state.results[h.id] = {"quality": q, "damage": 0, "gold": Data.TRAP_PERFECT_GOLD, "curse": "", "disarmed": true}
+			h.coins += Data.TRAP_PERFECT_COINS
+			state.results[h.id] = {"quality": q, "damage": 0, "coins": Data.TRAP_PERFECT_COINS, "curse": "", "disarmed": true}
 			log_auto("%s disarms the trap" % h.name)
 			return true
 	return false
@@ -49,10 +49,10 @@ func host_auto(h: Dictionary) -> void:
 func _resolve(h: Dictionary, q: int) -> void:
 	var t := _trap()
 	var lost := Run.hurt(h, t.damage[q])
-	var r := {"quality": q, "damage": lost, "gold": 0, "curse": ""}
+	var r := {"quality": q, "damage": lost, "coins": 0, "curse": ""}
 	if q == 2:
-		h.gold += Data.TRAP_PERFECT_GOLD
-		r.gold = Data.TRAP_PERFECT_GOLD
+		h.coins += Data.TRAP_PERFECT_COINS
+		r.coins = Data.TRAP_PERFECT_COINS
 	if q == 0 and t.has("curse_on_miss") and not h.curses.has(t.curse_on_miss):
 		Run.add_curse(h.id, t.curse_on_miss)
 		r.curse = t.curse_on_miss
@@ -99,8 +99,8 @@ func render() -> void:
 			elif r.get("failed_disarm", false):
 				txt = "The disarm went wrong! "
 			txt += "Unharmed." if r.damage == 0 else "Took %d damage." % r.damage
-			if r.gold > 0:
-				txt += " Found %d gold!" % r.gold
+			if r.coins > 0:
+				txt += " Found %s!" % Art.money(r.coins)
 			if r.curse != "":
 				txt += " Cursed: %s!" % Data.CURSES[r.curse].name
 			row.add_child(Art.rich_label(txt, 9, [Color("ff6b6b"), Color("7ee081"), Color("f1c40f")][r.quality]))

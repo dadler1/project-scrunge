@@ -2,7 +2,7 @@ extends Panel
 ## The controlled hero's portrait in the bottom-left corner, with their name under it (the only
 ## place the name shows outside the battlefield). It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
-## losing HP shakes it, healing glows, gaining gold or items (loot, shopping) makes it hop.
+## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop.
 ## In combat, combat_ui calls play() as the fight's events play out.
 
 const SIZE := Vector2(48, 48)
@@ -15,7 +15,7 @@ var hero_id := -1
 var _clip: Control       # the portrait window: clips the art so it never spills out
 var _sprite: TextureRect  # the face fills the window; the shoulders below are clipped, and show on a hop
 var _name: Label
-var _last := {}  # hp / gold / items of the shown hero, to spot changes
+var _last := {}  # hp / coins / items of the shown hero, to spot changes
 
 
 func _ready() -> void:
@@ -129,7 +129,7 @@ static func _face(tex: Texture2D) -> Texture2D:
 func _snapshot(h: Dictionary) -> Dictionary:
 	if h.is_empty():
 		return {}
-	return {"hp": h.hp, "gold": h.gold, "items": h.bag.filter(func(i): return i != "").size() + h.cantrips.size()}
+	return {"hp": h.hp, "coins": h.coins, "items": h.bag.filter(func(i): return i != "").size() + h.cantrips.size()}
 
 
 func _on_run_changed() -> void:
@@ -143,6 +143,6 @@ func _on_run_changed() -> void:
 			play("hit")
 		elif now.hp > _last.hp:
 			play("heal")
-		elif now.gold > _last.gold or now.items > _last.items:
+		elif now.coins > _last.coins or now.items > _last.items:
 			play("loot")
 	_last = now
