@@ -743,10 +743,10 @@ func _show_root_menu() -> void:
 	_add_button("Abilities", _show_list.bind("ability"), false, "Your attacks and tricks.", "i_ability", null, "\n".join([
 		"Abilities", "Physical abilities cost {sta}", "Magical abilities cost {mana}", "Some abilities are free"]))
 	# No counts here (and never greyed out): open the list to see what you have left.
-	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight.", "i_cantrip", null, "\n".join([
-		"Cantrips", "Free... usually", "Usable once per Combat"]))
-	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item", null, "\n".join([
-		"Items", "Single use consumables and strange items"]))
+	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight. Your turn goes on.", "i_cantrip", null, "\n".join([
+		"Cantrips", "Free... usually", "Usable once per Combat", "Doesn't end your turn"]))
+	_add_button("Items", _show_list.bind("item"), false, "Free, single use. Your turn goes on.", "i_item", null, "\n".join([
+		"Items", "Single use consumables and strange items", "Doesn't end your turn"]))
 	# Out of everything (no affordable ability, cantrip or item): the only way on is to wait.
 	if not (c.abilities + c.cantrips + c.items).any(func(id): return Rules.can_use(c, id)):
 		_add_button("Wait", _do_wait, false, "Skip your turn.", "i_rest", null, "\n".join([

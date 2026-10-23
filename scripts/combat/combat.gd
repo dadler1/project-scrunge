@@ -348,7 +348,18 @@ func _h_action(p: Dictionary) -> void:
 	state.phase = "resolving"
 	_c_state.rpc(state, events)
 	if await _sleep(TURN_DELAY):
-		_next_turn()
+		# Cantrips and items are free actions: the same hero keeps their turn until they use an
+		# ability (or Revive / Wait).
+		var fight_on := not Rules.team(state, "enemy").is_empty() and not Rules.team(state, "party").is_empty()
+		if Rules.keeps_turn(p) and c.alive and fight_on:
+			state.phase = "player_turn"
+			_c_state.rpc(state, [])
+			_c_turn.rpc(c.uid)
+			if not _owner_connected(c):
+				if await _sleep(0.8):
+					_auto_act(c)
+		else:
+			_next_turn()
 
 
 @rpc("any_peer", "reliable")

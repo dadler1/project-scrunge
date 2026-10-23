@@ -309,6 +309,12 @@ static func can_use(actor: Dictionary, action_id: String) -> bool:
 	return false
 
 
+## Whether a player's action leaves their turn open: cantrips and items are free actions; only an
+## ability, Revive or Wait ends the turn. p: the action payload (see resolve_player_action).
+static func keeps_turn(p: Dictionary) -> bool:
+	return p.get("action", "") == "use" and Data.action(p.get("use", "")).get("kind", "") in ["cantrip", "item"]
+
+
 ## payload: {"uid", "action": use|revive|wait, "use", "target", "quality"}
 static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dictionary, events: Array) -> bool:
 	var q := clampi(int(p.get("quality", 0)), 0, 2)
@@ -808,8 +814,8 @@ static func describe_action(id: String, user: Dictionary) -> String:
 	if a.cost > 0:
 		meta.append("Costs %s." % Data.cost_text(a))
 	match a.kind:
-		"cantrip": meta.append("Once per combat.")
-		"item": meta.append("Single use.")
+		"cantrip": meta.append("Once per combat. Doesn't end your turn.")
+		"item": meta.append("Single use. Doesn't end your turn.")
 	if qte:
 		var kind: String = {"timing": "timing bar", "sequence": "arrow sequence", "mash": "button mash", "direction": "reaction arrow"}.get(a.qte, a.qte)
 		meta.append("QTE: %s%s. A Miss does nothing." % [kind, " (harder)" if a.get("qte_speed", 1.0) > 1.0 else ""])
@@ -851,9 +857,9 @@ static func action_tooltip(id: String, user: Dictionary, type_label := "") -> St
 	var lines: Array = ["%s\t%s" % [a.name, type_label]]
 	match a.kind:
 		"item":
-			lines.append("~%s item, single use" % Data.ITEM_RARITY.get(id, "common").capitalize())
+			lines.append("~%s item, single use, doesn't end your turn" % Data.ITEM_RARITY.get(id, "common").capitalize())
 		"cantrip":
-			lines.append("~Free, once per combat")
+			lines.append("~Free, once per combat, doesn't end your turn")
 	if a.kind == "ability":
 		lines.append("Cost: %s" % (Data.cost_text(a) if a.cost > 0 else "free"))
 	if a.has("power"):

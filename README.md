@@ -33,8 +33,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   Rogue 28 / 12, Mage 10 / 40 (Stamina / Mana); both refill at the start of every fight.
 - **Turn order** by speed. On your turn choose **Abilities** (cost Stamina or Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE) or **Revive**
-  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
-  left, **Wait** skips the turn. Hovering a combat button
+  (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). Cantrips and items don't
+  end the turn: use as many as you like, and the turn ends with an ability, Revive or Wait. With
+  nothing affordable left, **Wait** skips the turn. Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
 - **Combat screen**: your HP and coins top-left and your cantrips top-right, your Mana and Stamina
   as bars (numbers inside) above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
