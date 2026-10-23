@@ -1,6 +1,6 @@
 extends Node
 ## Persistent state for the current run (hero HP, gold, equipped gear, bag, cantrips,
-## evolved skills, boons, curses) and where the party is on the floor (which step, which
+## evolved abilities, boons, curses) and where the party is on the floor (which step, which
 ## doors are on offer). Only the host mutates it; every change is pushed to all peers with
 ## _sync. Players change their bags through request_bag(), which the host validates.
 
@@ -9,9 +9,9 @@ signal changed
 var active := false
 var floor_num := 1
 ## [{"id", "owner", "name", "class", "hp", "gold", "equipment": {slot: id},
-##   "bag": [Data.BAG_SIZE item/gear ids, "" = empty], "cantrips": [], "evolved": {skill: evolved},
+##   "bag": [Data.BAG_SIZE item/gear ids, "" = empty], "cantrips": [], "evolved": {ability: evolved},
 ##   "boons": [], "curses": []}]
-## Skills aren't stored: two come from the class and two from the equipped weapon (skills()).
+## Abilities aren't stored: two come from the class and two from the equipped weapon (abilities()).
 var heroes: Array = []
 ## Rooms entered so far this floor (0 = at the floor entrance).
 var floor_step := 0
@@ -201,21 +201,21 @@ func weapon_type(h: Dictionary) -> String:
 	return Data.EQUIPMENT.get(h.equipment.get("weapon", ""), {}).get("type", "unarmed")
 
 
-## Unevolved skill ids: the class's two plus the weapon's two.
-func base_skills(h: Dictionary) -> Array:
+## Unevolved ability ids: the class's two plus the weapon's two.
+func base_abilities(h: Dictionary) -> Array:
 	var wt: Dictionary = Data.WEAPON_TYPES.get(weapon_type(h), Data.WEAPON_TYPES.unarmed)
-	return Data.CLASSES[h["class"]].skills + wt.skills
+	return Data.CLASSES[h["class"]].abilities + wt.abilities
 
 
-## Basic skills that can still evolve (the boss's reward, the Rest Site's Train).
-func evolvable_skills(h: Dictionary) -> Array:
+## Basic abilities that can still evolve (the boss's reward, the Rest Site's Train).
+func evolvable_abilities(h: Dictionary) -> Array:
 	var evolved: Dictionary = h.get("evolved", {})
-	return base_skills(h).filter(func(s): return Data.ability(s).has("evolves") and not evolved.has(s))
+	return base_abilities(h).filter(func(s): return Data.action(s).has("evolves") and not evolved.has(s))
 
 
-## The skills a hero can use right now, with evolutions applied.
-func skills(h: Dictionary) -> Array:
-	return base_skills(h).map(func(sk): return h.get("evolved", {}).get(sk, sk))
+## The abilities a hero can use right now, with evolutions applied.
+func abilities(h: Dictionary) -> Array:
+	return base_abilities(h).map(func(sk): return h.get("evolved", {}).get(sk, sk))
 
 
 ## Consumable items in the bag (combat's "Items" menu).
@@ -244,7 +244,7 @@ func qte_speed(hero_id: int) -> float:
 	return mult
 
 
-## QTE speed multiplier from DEX, for the hero's own skill, Revive and trap-disarm
+## QTE speed multiplier from DEX, for the hero's own ability, Revive and trap-disarm
 ## QTEs (not defenses): each point above Data.DEX_BASE is DEX_QTE_STEP slower, below is faster.
 func dex_qte_speed(hero_id: int) -> float:
 	var h := hero(hero_id)
@@ -402,11 +402,11 @@ func add_cantrip(hero_id: int, id: String, replace := "") -> bool:
 	return true
 
 
-## Evolve a basic skill. Remembered per skill, so an evolved weapon skill returns whenever a
+## Evolve a basic ability. Remembered per ability, so an evolved weapon ability returns whenever a
 ## weapon of that type is equipped again.
-func evolve_skill(hero_id: int, from: String, to: String) -> bool:
+func evolve_ability(hero_id: int, from: String, to: String) -> bool:
 	var h := hero(hero_id)
-	if h.is_empty() or not base_skills(h).has(from) or not Data.ability(from).get("evolves", []).has(to):
+	if h.is_empty() or not base_abilities(h).has(from) or not Data.action(from).get("evolves", []).has(to):
 		return false
 	h.evolved[from] = to
 	return true

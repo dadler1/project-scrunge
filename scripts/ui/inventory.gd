@@ -1,6 +1,6 @@
 extends Control
 ## Bag / character screen. Shows a hero wearing their gear, their stats, equipment slots and a
-## 12-slot bag, plus their skills, cantrips, boons and curses as icons with tooltips.
+## 12-slot bag, plus their abilities, cantrips, boons and curses as icons with tooltips.
 ## Out of combat you can manage your own heroes' bags:
 ##   drag between bag slots to rearrange, drag gear onto its equipment slot to equip (or back
 ##   into the bag to unequip), drag an item onto another hero's tab to give it to them,
@@ -293,7 +293,7 @@ func _btn(text: String, payload: Dictionary, disabled := false) -> Button:
 func item_name(id: String) -> String:
 	if Data.is_gear(id):
 		return Data.EQUIPMENT[id].name
-	return "%s (%s)" % [Data.ability(id).name, Data.ITEM_RARITY.get(id, "common")]
+	return "%s (%s)" % [Data.action(id).name, Data.ITEM_RARITY.get(id, "common")]
 
 
 ## Organized tooltip (RichTip markup) for a bag or equipment item.
@@ -304,7 +304,7 @@ func item_tooltip(id: String, h: Dictionary) -> String:
 	var user := Run.stats(h)
 	user.max_hp = user.hp
 	user.max_mana = user.mana
-	return Rules.ability_tooltip(id, user) + sells
+	return Rules.action_tooltip(id, user) + sells
 
 
 ## Host-side check mirrors these: what a drag from `data` onto a slot would do.
@@ -321,26 +321,26 @@ func drop_action(data: Dictionary, target_hero: int, kind: String, index: int, s
 	return {}
 
 
-# ---------------------------------------------------------------- right: skills and cantrips
+# ---------------------------------------------------------------- right: abilities and cantrips
 
 func _build_right(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var user := s.duplicate()
 	user.max_hp = s.hp
 	user.max_mana = s.mana
-	var base := Run.base_skills(h)
-	var skills := Run.skills(h)
+	var base := Run.base_abilities(h)
+	var abilities := Run.abilities(h)
 	var wt: String = Run.weapon_type(h)
-	_right.add_child(Art.label("Skills", 9, Color("f1c40f")))
+	_right.add_child(Art.label("Abilities", 9, Color("f1c40f")))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 3)
 	_right.add_child(grid)
-	for i in skills.size():
-		var from: String = ["Class basic", "Class special"][i] if i < 2 else Data.WEAPON_TYPES[wt].name + " skill"
-		var evolved: bool = skills[i] != base[i]
-		grid.add_child(_ability_tile(skills[i], user, "%s%s" % [from, ", evolved" if evolved else ""]))
+	for i in abilities.size():
+		var from: String = ["Class basic", "Class special"][i] if i < 2 else Data.WEAPON_TYPES[wt].name + " ability"
+		var evolved: bool = abilities[i] != base[i]
+		grid.add_child(_action_tile(abilities[i], user, "%s%s" % [from, ", evolved" if evolved else ""]))
 	var passive: Dictionary = Data.CLASSES[h["class"]].get("passive", {})
 	if not passive.is_empty():
 		grid.add_child(_passive_tile(passive))
@@ -352,7 +352,7 @@ func _build_right(h: Dictionary) -> void:
 	_right.add_child(crow)
 	for i in Data.MAX_CANTRIPS:
 		if i < h.cantrips.size():
-			crow.add_child(_ability_tile(h.cantrips[i], user, "Cantrip"))
+			crow.add_child(_action_tile(h.cantrips[i], user, "Cantrip"))
 		else:
 			crow.add_child(Art.label("(empty)", 8, Color("6a6590")))
 	if not h.boons.is_empty() or not h.curses.is_empty():
@@ -372,7 +372,7 @@ func _build_right(h: Dictionary) -> void:
 			flow.add_child(l)
 
 
-## The class passive, laid out like a skill tile (always on, no cost).
+## The class passive, laid out like an ability tile (always on, no cost).
 func _passive_tile(p: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
@@ -399,17 +399,17 @@ func _passive_tile(p: Dictionary) -> Control:
 	return row
 
 
-func _ability_tile(id: String, user: Dictionary, tag: String) -> Control:
-	var a := Data.ability(id)
+func _action_tile(id: String, user: Dictionary, tag: String) -> Control:
+	var a := Data.action(id)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	row.custom_minimum_size = Vector2(102, 24)
 	row.mouse_filter = MOUSE_FILTER_STOP
-	RichTip.attach(row, Rules.ability_tooltip(id, user, tag))
+	RichTip.attach(row, Rules.action_tooltip(id, user, tag))
 	var frame := PanelContainer.new()
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
-	icon.texture = Art.ability_icon(id)
+	icon.texture = Art.action_icon(id)
 	icon.custom_minimum_size = Vector2(16, 16)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.mouse_filter = MOUSE_FILTER_IGNORE

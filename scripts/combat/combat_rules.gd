@@ -272,7 +272,7 @@ static func turn_order(state: Dictionary, rounds := 2) -> Array:
 	return out
 
 
-## Which combatants an ability may target (by uid). Used by both host validation and UI.
+## Which combatants an action may target (by uid). Used by both host validation and UI.
 static func valid_targets(state: Dictionary, actor: Dictionary, target_kind: String) -> Array:
 	var foes := "enemy" if actor.team == "party" else "party"
 	match target_kind:
@@ -288,23 +288,23 @@ static func valid_targets(state: Dictionary, actor: Dictionary, target_kind: Str
 	return []
 
 
-## Skills are played with a QTE; cantrips and items aren't (they always land as a Good result).
+## Abilities are played with a QTE; cantrips and items aren't (they always land as a Good result).
 static func has_qte(a: Dictionary) -> bool:
 	return a.get("qte", "") != ""
 
 
-static func can_use(actor: Dictionary, ability_id: String) -> bool:
-	var a := Data.ability(ability_id)
+static func can_use(actor: Dictionary, action_id: String) -> bool:
+	var a := Data.action(action_id)
 	if a.is_empty() or actor.get(Data.cost_res(a), 0) < a.cost:
 		return false
 	match a.kind:
-		"skill": return actor.skills.has(ability_id)
-		"cantrip": return actor.cantrips.has(ability_id) and not actor.cantrips_used.has(ability_id)
-		"item": return actor.items.has(ability_id)
+		"ability": return actor.abilities.has(action_id)
+		"cantrip": return actor.cantrips.has(action_id) and not actor.cantrips_used.has(action_id)
+		"item": return actor.items.has(action_id)
 	return false
 
 
-## payload: {"uid", "action": ability|revive|wait, "ability", "target", "quality"}
+## payload: {"uid", "action": use|revive|wait, "use", "target", "quality"}
 static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dictionary, events: Array) -> bool:
 	var q := clampi(int(p.get("quality", 0)), 0, 2)
 	var qname: String = Data.QUALITY_NAMES[q]
@@ -327,11 +327,11 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			events.append({"type": "revive", "uid": t.uid})
 			log_event(events, "%s revives %s with 1 {hp}!" % [actor.name, t.name])
 			return true
-		"ability":
-			var id: String = p.get("ability", "")
+		"use":
+			var id: String = p.get("use", "")
 			if not can_use(actor, id):
 				return false
-			var a := Data.ability(id)
+			var a := Data.action(id)
 			if not has_qte(a):
 				q = 1
 			var targets: Array
@@ -627,7 +627,7 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 # ================================================================ rewards
 
 ## Per-hero loot after a win. kind: normal | elite | boss.
-## {"item": id or "", "cantrip": id or "", "gear": [ids], "evolve": {"skill", "options"}}
+## {"item": id or "", "cantrip": id or "", "gear": [ids], "evolve": {"ability", "options"}}
 static func roll_rewards(h: Dictionary, kind: String) -> Dictionary:
 	var d: Dictionary = Data.DROPS[kind]
 	var r := {"item": "", "cantrip": "", "gear": [], "evolve": {}}
@@ -643,10 +643,10 @@ static func roll_rewards(h: Dictionary, kind: String) -> Dictionary:
 		eq_pool.shuffle()
 		r.gear = eq_pool.slice(0, d.gear)
 	if kind == "boss":
-		var evolvable := Run.evolvable_skills(h)
+		var evolvable := Run.evolvable_abilities(h)
 		if not evolvable.is_empty():
-			var skill: String = evolvable.pick_random()
-			r.evolve = {"skill": skill, "options": Data.ability(skill).evolves}
+			var ability: String = evolvable.pick_random()
+			r.evolve = {"ability": ability, "options": Data.action(ability).evolves}
 	return r
 
 
@@ -673,9 +673,9 @@ static func status_tooltip(type: String, st: Dictionary) -> String:
 	return status_text(type, st.get("amount", 0.0), st.get("turns", 1), st)
 
 
-## Full description of an ability with real numbers for this user (stats: atk, matk, max_hp, max_mana).
-static func describe_ability(id: String, user: Dictionary) -> String:
-	var a := Data.ability(id)
+## Full description of an action with real numbers for this user (stats: atk, matk, max_hp, max_mana).
+static func describe_action(id: String, user: Dictionary) -> String:
+	var a := Data.action(id)
 	if a.is_empty():
 		return ""
 	var lines: Array = []
@@ -749,21 +749,21 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String, qte := 
 const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
 
 
-## Tooltip for a skill, cantrip or consumable: cost and what each QTE result does with
+## Tooltip for an ability, cantrip or consumable: cost and what each QTE result does with
 ## this user's numbers (stats: atk, matk, max_hp, max_mana). type_label overrides the header type.
-static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> String:
-	var a := Data.ability(id)
+static func action_tooltip(id: String, user: Dictionary, type_label := "") -> String:
+	var a := Data.action(id)
 	if a.is_empty():
 		return ""
 	if type_label == "":
-		type_label = {"skill": "Skill", "cantrip": "Cantrip", "item": "Consumable"}.get(a.kind, "")
+		type_label = {"ability": "Ability", "cantrip": "Cantrip", "item": "Consumable"}.get(a.kind, "")
 	var lines: Array = ["%s\t%s" % [a.name, type_label]]
 	match a.kind:
 		"item":
 			lines.append("~%s item, single use" % Data.ITEM_RARITY.get(id, "common").capitalize())
 		"cantrip":
 			lines.append("~Free, once per combat")
-	if a.kind == "skill":
+	if a.kind == "ability":
 		lines.append("Cost: %s" % (Data.cost_text(a) if a.cost > 0 else "free"))
 	if a.has("power"):
 		var res := "MRES" if a.stat == "matk" else "PRES"
@@ -780,12 +780,12 @@ static func ability_tooltip(id: String, user: Dictionary, type_label := "") -> S
 	return "\n".join(lines)
 
 
-## What an ability does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
+## What an action does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
 ## short: status names and turns only (e.g. "Stunned, 1 turn"), for the combat menu's hover box.
 static func outcome_text(id: String, user: Dictionary, q: int, short := false) -> String:
 	#if q == 0:
 		#return "Nothing happens."
-	var a := Data.ability(id)
+	var a := Data.action(id)
 	var who: String = {"enemy": "an enemy",
 	"all_enemies": "every enemy",
 	"ally": "an ally", 
@@ -841,8 +841,8 @@ static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool
 
 
 ## A few short [label, text] rows for the combat menu's hover box (the full text is the tooltip).
-static func ability_rows(id: String, user: Dictionary) -> Array:
-	var a := Data.ability(id)
+static func action_rows(id: String, user: Dictionary) -> Array:
+	var a := Data.action(id)
 	var rows: Array = []
 	if has_qte(a):
 		rows.append(["Hit", outcome_text(id, user, 1, true)])
@@ -857,7 +857,7 @@ static func ability_rows(id: String, user: Dictionary) -> Array:
 	return rows
 
 
-## Tooltip for a piece of gear: type, stats, passives and skills (when it has any), value.
+## Tooltip for a piece of gear: type, stats, passives and abilities (when it has any), value.
 static func gear_tooltip(id: String) -> String:
 	var e: Dictionary = Data.EQUIPMENT.get(id, {})
 	if e.is_empty():
@@ -880,9 +880,9 @@ static func gear_tooltip(id: String) -> String:
 			lines.append("%s: %s" % [p.name, p.desc])
 	if e.slot == "weapon":
 		lines.append("")
-		lines.append("#Skills")
-		for s in wt.skills:
-			var sk := Data.ability(s)
+		lines.append("#Abilities")
+		for s in wt.abilities:
+			var sk := Data.action(s)
 			lines.append("%s: %s" % [sk.name, Data.cost_text(sk) if sk.cost > 0 else "free"])
 	lines.append("")
 	lines.append("Value: %d gold" % Data.price(id))

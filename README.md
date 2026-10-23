@@ -5,7 +5,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
 
 ## Current state: floor 1 (doors, events, boss)
 
-- **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 skills: a free class basic, a class
+- **4 classes**: Warrior, Hunter, Mage, Rogue. Each hero has **4 abilities: a free class basic, a class
   special and 2 from the equipped weapon type**, plus a **class passive**:
   - Warrior: Strike (+3 DEF for a turn), Iron Will (20 Stamina, -25% damage taken for 2 turns),
     Combat Rage (+1 Stamina per hit taken).
@@ -16,10 +16,10 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   - Rogue: Apply Poison (coat the weapon: Subtle, Disorienting or Crippling), Poison Blade (+3
     Stamina, 2 stacks of the coat, then it wears off), Opportunist (melee hits add a stack).
   Weapon types: sword, bow, staff, dagger, axe (bare hands as a fallback). The new class abilities
-  have no evolutions yet; weapon skills still evolve.
+  have no evolutions yet; weapon abilities still evolve.
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
-  **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own skill, Revive and
+  **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own ability, Revive and
   trap-disarm QTEs 4% slower per point above 5 (faster below). Spells use **MATK** x the spell's power. **DEF** makes
   the defense minigames easier (wider timing windows). **PRES / MRES** reduce physical / magical damage (half the stat per hit). **SPD** sets the turn order: every
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
@@ -29,9 +29,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
 - **Stamina and Mana**: physical abilities cost Stamina, magical ones Mana, chosen by each
-  ability's fantasy (`res` in `Data.ABILITIES`). Pools: Warrior 30 / 10, Hunter 25 / 15,
+  ability's fantasy (`res` in `Data.ACTIONS`). Pools: Warrior 30 / 10, Hunter 25 / 15,
   Rogue 28 / 12, Mage 10 / 40 (Stamina / Mana); both refill at the start of every fight.
-- **Turn order** by speed. On your turn choose **Skills** (cost Stamina or Mana, QTE), **Cantrips** (free, once
+- **Turn order** by speed. On your turn choose **Abilities** (cost Stamina or Mana, QTE), **Cantrips** (free, once
   per combat, no QTE), **Items** (single use, free, no QTE) or **Revive**
   (co-op only: a fallen ally gets up with 1 HP, once per ally per combat). With nothing affordable
   left, **Wait** skips the turn. Hovering a combat button
@@ -42,7 +42,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   ticks every 10 HP, a pale damage trail that drains after a hit, its numbers inside); statuses
   and passives are icons under it. The combat log uses icons for Mana,
   Stamina, HP and statuses.
-- **QTEs** decide how well skills, Revive, defenses and traps land (Miss / Good / Perfect).
+- **QTEs** decide how well abilities, Revive, defenses and traps land (Miss / Good / Perfect).
   They play 1.5x big in the lower middle of the screen while everything else darkens, except the
   hero playing it and the monsters involved. A Miss does nothing (the cost
   is still spent). Every QTE runs at `Data.QTE_PACE` (1.75x) and no Perfect window is wider than
@@ -71,7 +71,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   by default). Evasive still avoids a hit outright.
 - **Loot** after each win: gold, a chance at an item (common/uncommon/rare) and a smaller
   chance at a cantrip. Elites also offer a choice of 2 pieces of gear. The boss lets each hero
-  **evolve** one random basic skill into one of two stronger versions.
+  **evolve** one random basic ability into one of two stronger versions.
 - **Doors**: between rooms the party picks one of 2-3 doors: Monsters, Elite, Shop, Rest
   Site or **Unknown**. Nothing further ahead is shown, and an Unknown door only turns into a
   trap, curse, boon or riddle when you step through. In co-op every player votes (most votes
@@ -90,14 +90,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   - **Riddle**: every player answers a multiple-choice riddle or logic puzzle. Parts of some
     are written in old runes: each player rolls with their best MATK hero and reads none, some
     or all of the words.
-  - **Rest Site**: each hero heals, cleanses a curse, or **trains**: picks one of their basic skills
+  - **Rest Site**: each hero heals, cleanses a curse, or **trains**: picks one of their basic abilities
     and evolves it now (one of its two evolutions, like the boss's reward).
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
 - **Bag** (button or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of
   combat, drag to rearrange, drag gear onto its slot to equip (or back to unequip), drag an item
   onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
-  only at a merchant, for half the price). Skills and cantrips show as icons with full
+  only at a merchant, for half the price). Abilities and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
 - **Icons in text**: event and combat text show HP, gold, Mana and Stamina as icons, and stats as
   an icon followed by their short name (`Art.rich`); tooltips spell them out.
@@ -132,13 +132,13 @@ Add or replace one by dropping in a PNG with the right name (Godot imports it):
 | Name | What |
 | --- | --- |
 | `<monster>`, `<class>` | monsters and hero bodies (`slime.png`, `warrior.png`); idle frames `cave_bat_flap`, `mire_king_tongue_a` / `_b` |
-| `sk_<skill>`, `c_<cantrip>`, `it_<item>` | ability icons (a skill or cantrip with none falls back to an icon for its effect) |
+| `ab_<ability>`, `c_<cantrip>`, `it_<item>` | ability icons (an ability or cantrip with none falls back to an icon for its effect) |
 | `w_<look>`, `wi_<weapon>`, `g_<gear>` | the weapon a hero holds, weapon icons, other gear icons |
 | `s_<status>`, `p_<passive>`, `t_<intent>` | status, class passive and monster intent icons |
 | `i_<name>`, `icon_<room>` | UI icons, door / room icons |
 
 Sprites are being redrawn at double resolution (the art restyle; `slime.png` is the first): a PNG at
-twice its kind's original size (32x32 instead of 16x16 for monsters, heroes and skill icons, 16x16
+twice its kind's original size (32x32 instead of 16x16 for monsters, heroes and ability icons, 16x16
 instead of 8x8 for small icons, 22x22 for room icons) shows at the same size on screen, with twice the
 detail. Old and new sprites work side by side (`Art.SIZE_1X` lists the original sizes).
 
@@ -162,7 +162,7 @@ their content (`scripts/ui/event_scene.gd`): a cave tiled from the grey `scene_w
 | --- | --- |
 | `scripts/autoload/data.gd` | All classes, abilities, evolutions, cantrips and unlocks, items, monsters, equipment, door rules, boons, curses and event content (tuning lives here) |
 | `scripts/autoload/net.gd` | Host/join/single player, lobby roster, scene sync |
-| `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, skills, items, cantrips, boons, curses, floor step, doors), host-authoritative |
+| `scripts/autoload/run.gd` | Persistent run state (HP, gold, gear, abilities, items, cantrips, boons, curses, floor step, doors), host-authoritative |
 | `scripts/autoload/progress.gd` | Lifetime counters and cantrip unlocks, saved on the host |
 | `scripts/autoload/art.gd` | Sprite loading (PNGs in `assets/sprites/`, recolours, hero compositing), backdrop, UI theme |
 | `scripts/autoload/sfx.gd` | Sound effects from `assets/sounds/`: `Sfx.play("slash")` |

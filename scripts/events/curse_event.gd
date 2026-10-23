@@ -23,7 +23,7 @@ func _gift_text(ev: Dictionary) -> String:
 	if ev.has("gift_gold"):
 		return "+%d gold" % ev.gift_gold
 	if ev.has("gift_item"):
-		return "a free %s" % Data.ability(ev.gift_item).name
+		return "a free %s" % Data.action(ev.gift_item).name
 	return "nothing"
 
 

@@ -73,7 +73,7 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 			if not Run.add_cantrip(h.id, entry.id, forget):
 				return false
 			if forget != "":
-				what += " (forgot %s)" % Data.ability(forget).name
+				what += " (forgot %s)" % Data.action(forget).name
 	h.gold -= entry.price
 	if entry.type != "cleanse":
 		entry.sold_to = h.name
@@ -86,7 +86,7 @@ func _entry_name(entry: Dictionary) -> String:
 	match entry.type:
 		"equipment": return Data.EQUIPMENT[entry.id].name
 		"cleanse": return "Cleanse Curse"
-	return Data.ability(entry.id).name
+	return Data.action(entry.id).name
 
 
 func _entry_type(entry: Dictionary) -> String:
@@ -100,7 +100,7 @@ func _entry_type(entry: Dictionary) -> String:
 func _entry_icon(entry: Dictionary) -> Texture2D:
 	match entry.type:
 		"equipment", "item": return Art.item_icon(entry.id)
-		"cantrip": return Art.ability_icon(entry.id)
+		"cantrip": return Art.action_icon(entry.id)
 	return Art.icon("curse")
 
 
@@ -109,9 +109,9 @@ func _entry_icon(entry: Dictionary) -> Texture2D:
 func _entry_tip(entry: Dictionary, buyer: Dictionary, user: Dictionary) -> String:
 	match entry.type:
 		"item":
-			return Rules.ability_tooltip(entry.id, user)
+			return Rules.action_tooltip(entry.id, user)
 		"cantrip":
-			return Rules.ability_tooltip(entry.id, user) + "\n\nValue: %d gold" % Data.price(entry.id)
+			return Rules.action_tooltip(entry.id, user) + "\n\nValue: %d gold" % Data.price(entry.id)
 		"equipment":
 			var slot: String = Data.EQUIPMENT[entry.id].slot
 			var cur: String = buyer.equipment.get(slot, "")
@@ -147,12 +147,12 @@ func render() -> void:
 	top.add_child(sell)
 	if _replacing >= 0:
 		var entry: Dictionary = state.stock[_replacing]
-		add_text("%s already knows %d cantrips. Forget one to learn %s:" % [buyer.name, Data.MAX_CANTRIPS, Data.ability(entry.id).name], 9, Color("7fd8e8"))
+		add_text("%s already knows %d cantrips. Forget one to learn %s:" % [buyer.name, Data.MAX_CANTRIPS, Data.action(entry.id).name], 9, Color("7fd8e8"))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		body.add_child(row)
 		for old in buyer.cantrips:
-			row.add_child(make_button("Forget %s" % Data.ability(old).name, func():
+			row.add_child(make_button("Forget %s" % Data.action(old).name, func():
 				var i := _replacing
 				_replacing = -1
 				send_choice({"action": "buy", "hero": _buyer, "index": i, "replace": old}), false, Vector2(140, 20)))

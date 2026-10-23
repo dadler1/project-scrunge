@@ -36,7 +36,7 @@ func add(counter: String, amount := 1) -> Array:
 		var u: Dictionary = Data.UNLOCKS[c]
 		if u.counter == counter and counters[counter] >= u.need and not unlocked_cantrips.has(c):
 			unlocked_cantrips.append(c)
-			fresh.append(Data.ability(c).name)
+			fresh.append(Data.action(c).name)
 			unlocked.emit(c)
 	_save()
 	return fresh

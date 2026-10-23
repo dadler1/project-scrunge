@@ -1,9 +1,9 @@
 extends Control
-## Organized tooltips for items, gear, skills and cantrips. Attach to any control with
+## Organized tooltips for items, gear, abilities and cantrips. Attach to any control with
 ## RichTip.attach(control, text). The text uses a small markup that still reads fine as plain text:
 ##   first line      "Name<TAB>Type"  -> name on the left, type on the right
 ##   "~text"         a muted line (subtype, notes)
-##   "#Heading"      a section heading (e.g. "#Skills")
+##   "#Heading"      a section heading (e.g. "#Abilities")
 ##   "Label: text"   the label is tinted (On Miss / On Success / On Perfect get their result colors)
 ##   empty line      a small gap
 

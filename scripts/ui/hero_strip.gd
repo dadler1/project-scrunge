@@ -105,7 +105,7 @@ func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
 	var used: Array = _combatant.get("cantrips_used", [])
 	for id in h.cantrips:
 		var icon := TextureRect.new()
-		icon.texture = Art.ability_icon(id)
+		icon.texture = Art.action_icon(id)
 		icon.custom_minimum_size = Vector2(10, 10)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -116,7 +116,7 @@ func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
 		var user := s.duplicate()
 		user.max_hp = s.hp
 		user.max_mana = s.mana
-		RichTip.attach(icon, Rules.ability_tooltip(id, user) + ("\n~Already used this fight." if used.has(id) else ""))
+		RichTip.attach(icon, Rules.action_tooltip(id, user) + ("\n~Already used this fight." if used.has(id) else ""))
 		row.add_child(icon)
 
 

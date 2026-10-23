@@ -1,7 +1,7 @@
 extends Node
 ## Sprites + UI theme.
 ## Every sprite is a PNG in res://assets/sprites/<id>.png, named by convention: monsters and heroes by
-## id (slime.png, warrior.png), sk_<skill>, c_<cantrip>, it_<item>, w_<weapon look> (held),
+## id (slime.png, warrior.png), ab_<ability>, c_<cantrip>, it_<item>, w_<weapon look> (held),
 ## wi_<weapon> / g_<gear> (icons), s_<status>, p_<passive>, i_<ui icon>, t_<intent>, icon_<room>.
 ## Add or replace one by dropping in a PNG with that name. The PALETTE below is the placeholder
 ## art's colours (heroes' armor recolours the torso by them, portraits find the face by skin).
@@ -53,7 +53,7 @@ const RECOLORS := {
 # Sprites can be drawn at double resolution (2x the pixels, more detail): they show at the same size
 # on screen as the originals. A PNG bigger than its kind's original size (below, by id prefix or id;
 # everything else is 16) counts as a 2x sprite.
-const SIZE_1X := {"sk_": 16, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
+const SIZE_1X := {"ab_": 16, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
 	"icon_": 11, "w_": 10, "pedestal": 28}
 const SIZE_1X_DEFAULT := 16  # heroes, monsters, event objects
 # The restyled art's shades of each palette colour (see shade()): itself, its lit edge, its half-shade.
@@ -278,16 +278,16 @@ func item_icon(id: String) -> Texture2D:
 	return sprite("i_item")
 
 
-## Icon for a skill, cantrip or item. Cantrips and most skills have their own; the rest show their effect.
-func ability_icon(id: String) -> Texture2D:
-	var a: Dictionary = Data.ability(id)
+## Icon for an ability, cantrip or item. Cantrips and most abilities have their own; the rest show their effect.
+func action_icon(id: String) -> Texture2D:
+	var a: Dictionary = Data.action(id)
 	if a.get("kind", "") == "item":
 		return item_icon(id)
 	if a.get("kind", "") == "cantrip" and has_sprite("c_" + id):
 		return sprite("c_" + id)
-	if a.get("kind", "") == "skill" and has_sprite("sk_" + id):
-		return sprite("sk_" + id)
-	return sprite(FX_ICONS.get(a.get("fx", ""), "i_skill"))
+	if a.get("kind", "") == "ability" and has_sprite("ab_" + id):
+		return sprite("ab_" + id)
+	return sprite(FX_ICONS.get(a.get("fx", ""), "i_ability"))
 
 
 ## The dungeon behind combat, the path, menus and event rooms: backdrop_<floor>.png (640x360, one

@@ -69,7 +69,7 @@ func _maybe_reveal() -> void:
 				h.gold += Data.PUZZLE_REWARD_GOLD
 				if not Run.give_item(h, item):
 					h.gold += Data.sell_price(item)
-				state.results.append("%s gains %d gold and a %s." % [h.name, Data.PUZZLE_REWARD_GOLD, Data.ability(item).name])
+				state.results.append("%s gains %d gold and a %s." % [h.name, Data.PUZZLE_REWARD_GOLD, Data.action(item).name])
 			else:
 				state.results.append("%s is stung for %d damage." % [h.name, Run.hurt(h, Data.PUZZLE_PENALTY_HP)])
 	log_auto("answer revealed: " + str(state.results))

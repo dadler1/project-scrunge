@@ -163,7 +163,7 @@ func _ready() -> void:
 	var bag := Button.new()
 	bag.icon = Art.icon("bag")
 	bag.text = "Bag"
-	bag.tooltip_text = "See your gear, skills, cantrips and items (I)"
+	bag.tooltip_text = "See your gear, abilities, cantrips and items (I)"
 	bag.add_theme_font_size_override("font_size", 8)
 	bag.position = Vector2(594, 2)
 	bag.focus_mode = FOCUS_NONE
@@ -485,8 +485,8 @@ func on_end(won: bool) -> void:
 		var hp: Array = state.get("combatants", []).map(func(c): return "%s %d/%d" % [c.name, c.hp, c.max_hp])
 		print("AUTOPLAY_FINAL_HP: ", ", ".join(hp))
 		for h in Run.heroes:
-			print("AUTOPLAY_HERO: %s skills=%s cantrips=%s bag=%s gear=%s boons=%s curses=%s gold=%d" % [
-				h.name, Run.skills(h), h.cantrips, h.bag.filter(func(i): return i != ""), h.equipment, h.boons, h.curses, h.gold])
+			print("AUTOPLAY_HERO: %s abilities=%s cantrips=%s bag=%s gear=%s boons=%s curses=%s gold=%d" % [
+				h.name, Run.abilities(h), h.cantrips, h.bag.filter(func(i): return i != ""), h.equipment, h.boons, h.curses, h.gold])
 		print("AUTOPLAY_RESULT: ", "WIN" if won else "LOSS")
 		await get_tree().create_timer(1.0).timeout
 		get_tree().quit()
@@ -744,15 +744,15 @@ func _show_root_menu() -> void:
 	_clear_menu()
 	_menu_header()
 	var c := _acting
-	_add_button("Skills", _show_list.bind("skill"), false, "Your attacks and tricks.", "i_skill", null, "\n".join([
-		"Skills", "Physical skills cost {sta}", "Magical skills cost {mana}", "Some skills are free"]))
+	_add_button("Abilities", _show_list.bind("ability"), false, "Your attacks and tricks.", "i_ability", null, "\n".join([
+		"Abilities", "Physical abilities cost {sta}", "Magical abilities cost {mana}", "Some abilities are free"]))
 	# No counts here (and never greyed out): open the list to see what you have left.
 	_add_button("Cantrips", _show_list.bind("cantrip"), false, "Free tricks, once per fight.", "i_cantrip", null, "\n".join([
 		"Cantrips", "Free... usually", "Usable once per Combat"]))
 	_add_button("Items", _show_list.bind("item"), false, "Free, single use.", "i_item", null, "\n".join([
 		"Items", "Single use consumables and strange items"]))
-	# Out of everything (no affordable skill, cantrip or item): the only way on is to wait.
-	if not (c.skills + c.cantrips + c.items).any(func(id): return Rules.can_use(c, id)):
+	# Out of everything (no affordable ability, cantrip or item): the only way on is to wait.
+	if not (c.abilities + c.cantrips + c.items).any(func(id): return Rules.can_use(c, id)):
 		_add_button("Wait", _do_wait, false, "Skip your turn.", "i_rest", null, "\n".join([
 			"Wait", "~Nothing else can be used right now.", "Your {sta} and {mana} refill at the start of the next fight."]))
 	# Revive only matters with allies (co-op): a lone hero never sees it.
@@ -768,13 +768,13 @@ func _show_list(kind: String) -> void:
 	_clear_menu()
 	_menu_header()
 	var c := _acting
-	var ids: Array = {"skill": c.skills, "cantrip": c.cantrips, "item": c.items}[kind]
+	var ids: Array = {"ability": c.abilities, "cantrip": c.cantrips, "item": c.items}[kind]
 	var seen := {}
 	for id in ids:
 		if seen.has(id):
 			continue
 		seen[id] = true
-		var a := Data.ability(id)
+		var a := Data.action(id)
 		var label: String = a.name
 		if kind == "item" and ids.count(id) > 1:
 			label += " x%d" % ids.count(id)
@@ -786,8 +786,8 @@ func _show_list(kind: String) -> void:
 			brief = "Already used this fight."
 		elif a.cost > c.get(Data.cost_res(a), 0):
 			brief = "Not enough %s." % ("{sta}" if Data.cost_res(a) == "stamina" else "{mana}")
-		var b := _add_button(label, _choose_ability.bind(id), not Rules.can_use(c, id), brief, "", Art.ability_icon(id),
-			Rules.ability_tooltip(id, c))
+		var b := _add_button(label, _choose_action.bind(id), not Rules.can_use(c, id), brief, "", Art.action_icon(id),
+			Rules.action_tooltip(id, c))
 		# Icon, name on the left, cost badge on the right.
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", BUTTON_FONT - 1)
@@ -796,30 +796,30 @@ func _show_list(kind: String) -> void:
 	_add_back_button(_show_root_menu)
 	_fit_menu()
 	if ids.is_empty():
-		_set_title({"skill": "You have no skills.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind])
+		_set_title({"ability": "You have no abilities.", "cantrip": "You hold no cantrips.", "item": "Your bag has no items."}[kind])
 	_focus_first()
 
 
-func _choose_ability(id: String) -> void:
-	var a := Data.ability(id)
+func _choose_action(id: String) -> void:
+	var a := Data.action(id)
 	if a.has("coat"):
 		_show_coats(id)
 	elif a.target in ["enemy", "ally"]:
-		_show_targets(Rules.valid_targets(state, _acting, a.target), _commit_ability.bind(id), _show_list.bind(a.kind))
+		_show_targets(Rules.valid_targets(state, _acting, a.target), _commit_action.bind(id), _show_list.bind(a.kind))
 	else:
-		_commit_ability(-1, id)
+		_commit_action(-1, id)
 
 
 ## Apply Poison: pick which poison to coat the weapon with.
 func _show_coats(id: String) -> void:
 	_clear_menu()
 	_set_title("Choose a poison")
-	var a := Data.ability(id)
+	var a := Data.action(id)
 	for poison in a.coat:
 		var st: Dictionary = Data.STATUSES[poison]
-		_add_button(st.coat, _commit_ability.bind(-1, id, poison), false, COAT_BRIEFS.get(poison, ""), "s_" + poison, null,
+		_add_button(st.coat, _commit_action.bind(-1, id, poison), false, COAT_BRIEFS.get(poison, ""), "s_" + poison, null,
 			"%s\tPoison\n%s\n~Melee hits add a stack; Poison Blade adds 2." % [st.coat, COAT_BRIEFS.get(poison, "")])
-	_add_back_button(_show_list.bind("skill"))
+	_add_back_button(_show_list.bind("ability"))
 	_fit_menu()
 	_focus_first()
 
@@ -845,14 +845,14 @@ func _on_unit_clicked(uid: int) -> void:
 		_pending_target_pick.call(uid)
 
 
-func _commit_ability(target: int, id: String, variant := "") -> void:
-	var a := Data.ability(id)
+func _commit_action(target: int, id: String, variant := "") -> void:
+	var a := Data.action(id)
 	var actor := _acting
 	_pending_target_pick = Callable()
 	_set_waiting("%s: %s!" % [actor.name, a.name])
 	var v: UnitView = _views.get(actor.uid)
 	if v:
-		v.set_pose(_pose_for(a), Art.ability_icon(id) if a.kind == "item" else null, FX_COLORS.get(a.get("fx", ""), Color.WHITE))
+		v.set_pose(_pose_for(a), Art.action_icon(id) if a.kind == "item" else null, FX_COLORS.get(a.get("fx", ""), Color.WHITE))
 	var q := 1  # cantrips and items have no QTE: a short pose, then they land
 	if Rules.has_qte(a):
 		# The target stays lit over the darkened screen (every foe or ally for spreads).
@@ -864,7 +864,7 @@ func _commit_ability(target: int, id: String, variant := "") -> void:
 		await _wait(0.5)
 	if is_instance_valid(v):
 		v.clear_pose()
-	action_chosen.emit({"uid": actor.uid, "action": "ability", "ability": id, "target": target, "quality": q, "variant": variant})
+	action_chosen.emit({"uid": actor.uid, "action": "use", "use": id, "target": target, "quality": q, "variant": variant})
 
 
 ## How a hero stands while playing an ability's QTE.
@@ -913,16 +913,16 @@ func _autoplay_turn() -> void:
 	if not downed.is_empty() and randf() < 0.7:
 		_commit_revive(downed[0])
 		return
-	var options: Array = (c.skills + c.cantrips + c.items).filter(func(id): return Rules.can_use(c, id))
+	var options: Array = (c.abilities + c.cantrips + c.items).filter(func(id): return Rules.can_use(c, id))
 	if options.is_empty():
 		_do_wait()
 		return
 	var id: String = options.pick_random()
-	var a := Data.ability(id)
+	var a := Data.action(id)
 	var target := -1
 	if a.target in ["enemy", "ally"]:
 		target = Rules.valid_targets(state, c, a.target).pick_random()
-	_commit_ability(target, id, a.coat.pick_random() if a.has("coat") else "")
+	_commit_action(target, id, a.coat.pick_random() if a.has("coat") else "")
 
 
 # ================================================================ defense
@@ -1065,10 +1065,10 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	head.add_child(Art.icon_label("i_gold", "+%d" % r.gold, 9, Color("f1c40f")))
 	if r.item != "":
 		var rarity: String = Data.ITEM_RARITY.get(r.item, "common")
-		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.ability(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])
+		var found := Art.icon_label("i_item", "Found %s (%s)" % [Data.action(r.item).name, rarity], 9, Art.RARITY_COLORS[rarity])
 		found.get_child(0).texture = Art.item_icon(r.item)
 		found.mouse_filter = MOUSE_FILTER_STOP
-		RichTip.attach(found, Rules.ability_tooltip(r.item, Run.stats(h)))
+		RichTip.attach(found, Rules.action_tooltip(r.item, Run.stats(h)))
 		head.add_child(found)
 	else:
 		head.add_child(Art.label("No item dropped.", 8, Color("8a80c0")))
@@ -1080,31 +1080,31 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": Data.EQUIPMENT[id].name,
 			"icon": Art.item_icon(id), "tip": Rules.gear_tooltip(id)}), func(id): choice.gear = id, true, Vector2(80, 46)))
 	if r.cantrip != "":
-		var a := Data.ability(r.cantrip)
+		var a := Data.action(r.cantrip)
 		var full: bool = h.cantrips.size() >= Data.MAX_CANTRIPS
 		var opts: Array = []
 		var stats := Run.stats(h)
 		if full:
 			box.add_child(Art.label("Cantrip found: %s. You hold %d already - forget one to learn it, or skip:" % [a.name, Data.MAX_CANTRIPS], 8, Color("7fd8e8")))
 			for old in h.cantrips:
-				opts.append({"id": old, "text": "Forget %s" % Data.ability(old).name, "icon": Art.ability_icon(old),
-					"tip": Rules.ability_tooltip(old, stats)})
+				opts.append({"id": old, "text": "Forget %s" % Data.action(old).name, "icon": Art.action_icon(old),
+					"tip": Rules.action_tooltip(old, stats)})
 		else:
 			box.add_child(Art.label("Cantrip found: %s" % a.name, 8, Color("7fd8e8")))
-			opts.append({"id": "", "text": "Learn %s" % a.name, "icon": Art.ability_icon(r.cantrip),
-				"tip": Rules.ability_tooltip(r.cantrip, stats)})
+			opts.append({"id": "", "text": "Learn %s" % a.name, "icon": Art.action_icon(r.cantrip),
+				"tip": Rules.action_tooltip(r.cantrip, stats)})
 		var row := _choice_row(opts, func(id):
 			choice.cantrip = "take"
 			choice.replace = id, true, Vector2(80, 46))
-		RichTip.attach(row, Rules.ability_tooltip(r.cantrip, stats))
+		RichTip.attach(row, Rules.action_tooltip(r.cantrip, stats))
 		box.add_child(row)
 	if not r.evolve.is_empty():
-		var from := Data.ability(r.evolve.skill)
+		var from := Data.action(r.evolve.ability)
 		box.add_child(Art.label("Evolve %s into:" % from.name, 9, Color("d08cff")))
 		var user := Run.stats(h)
 		user.max_hp = user.hp
-		box.add_child(_choice_row(r.evolve.options.map(func(id): return {"id": id, "text": Data.ability(id).name,
-			"icon": Art.ability_icon(id), "tip": Rules.ability_tooltip(id, user)}),
+		box.add_child(_choice_row(r.evolve.options.map(func(id): return {"id": id, "text": Data.action(id).name,
+			"icon": Art.action_icon(id), "tip": Rules.action_tooltip(id, user)}),
 			func(id):
 				choice.evolve = id
 				done.disabled = false, false, Vector2(96, 46)))
@@ -1180,7 +1180,7 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 
 # ================================================================ helpers
 
-## The hero's own action QTE (skill, Revive). hero_uid: whose DEX and boons/curses
+## The hero's own action QTE (ability, Revive). hero_uid: whose DEX and boons/curses
 ## (Lucky Star, Jinxed) change the QTE speed.
 ## lit: the units that stay bright over the darkened screen (the hero and their target).
 func _run_qte(kind: String, spd: float, caption: String, hero_uid: int, lit: Array = []) -> int:

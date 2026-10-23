@@ -16,7 +16,7 @@ func host_build() -> Dictionary:
 	for c in Data.UNLOCKS:
 		if not Progress.unlocked_cantrips.has(c):
 			var u: Dictionary = Data.UNLOCKS[c]
-			locked.append("%s - %s (%d/%d)" % [Data.ability(c).name, u.desc, mini(Progress.counters.get(u.counter, 0), u.need), u.need])
+			locked.append("%s - %s (%d/%d)" % [Data.action(c).name, u.desc, mini(Progress.counters.get(u.counter, 0), u.need), u.need])
 	return {"title": "Choose Your Cantrip", "art": "icon_boon", "offers": offers, "picks": {}, "locked": locked,
 		"desc": "Before you descend, each hero picks one cantrip to start with. Cantrips are free and usable once per fight. A hero can hold up to %d; more turn up as loot and in shops." % Data.MAX_CANTRIPS}
 
@@ -50,7 +50,7 @@ func render() -> void:
 	var others: Array = []
 	for h in Run.heroes:
 		if h.owner != Net.my_id():
-			others.append("%s took %s" % [h.name, Data.ability(state.picks[h.id]).name] if state.picks.has(h.id) else "%s: choosing..." % h.name)
+			others.append("%s took %s" % [h.name, Data.action(state.picks[h.id]).name] if state.picks.has(h.id) else "%s: choosing..." % h.name)
 	if not others.is_empty():
 		var l := add_text("    ".join(others), 8, Color("b0a8e0"))
 		l.text = "[center]%s[/center]" % l.text
@@ -74,7 +74,7 @@ func _render_pedestals(h: Dictionary) -> void:
 		p.chosen = picked == id
 		p.dimmed = picked != "" and picked != id
 		p.enabled = picked == ""
-		p.card = Rules.ability_tooltip(id, user)
+		p.card = Rules.action_tooltip(id, user)
 		p.picked.connect(send_choice.bind({"action": "pick", "hero": h.id, "cantrip": id}))
 		row.add_child(p)
 
@@ -108,7 +108,7 @@ class Pedestal extends Control:
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if enabled else CURSOR_ARROW
 		mouse_entered.connect(_set_hovered.bind(true))
 		mouse_exited.connect(_set_hovered.bind(false))
-		var name_l := Art.label(Data.ability(cantrip).name, 9, Color("f1c40f") if chosen else Color("eeeaff"))
+		var name_l := Art.label(Data.action(cantrip).name, 9, Color("f1c40f") if chosen else Color("eeeaff"))
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_l.position = Vector2(0, custom_minimum_size.y - NAME_H)
 		name_l.size = Vector2(custom_minimum_size.x, NAME_H)
@@ -186,7 +186,7 @@ class Pedestal extends Control:
 			draw_circle(Vector2.ZERO, ped.x * 0.45, Color(c, 0.3 * pulse))
 			draw_set_transform(Vector2.ZERO)
 		draw_texture_rect(base, Rect2(ped_pos, ped), false)
-		draw_texture_rect(Art.ability_icon(cantrip), Rect2(icon_pos, icon), false)
+		draw_texture_rect(Art.action_icon(cantrip), Rect2(icon_pos, icon), false)
 
 
 func autoplay() -> void:

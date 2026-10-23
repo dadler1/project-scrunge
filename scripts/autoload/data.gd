@@ -13,13 +13,13 @@ const QTE_PERFECT_MAX := 0.05    # seconds: no Perfect timing window is wider th
 # ---------------------------------------------------------------- stats
 # POW (physical power, hidden from players) and the weapon make up ATK: ATK = weapon damage +
 #   POW x the weapon's speed factor (heavy weapons get more out of POW), plus flat ATK bonuses
-#   (Might). Physical skills deal ATK x power.
-# DEX: makes the hero's own skill, Revive and trap-disarm QTEs slower and easier
+#   (Might). Physical abilities deal ATK x power.
+# DEX: makes the hero's own ability, Revive and trap-disarm QTEs slower and easier
 #   (DEX_QTE_STEP per point away from DEX_BASE; see Run.dex_qte_speed). Defenses use DEF instead.
 # MATK: spells deal MATK x the spell's power.
 # DEF: makes the defense minigames easier (wider timing windows, fewer presses to mash).
 # PRES / MRES: physical / magical resistance. Each hit loses half of it.
-# Stamina: physical skills cost it. Full at the start of every fight.
+# Stamina: physical abilities cost it. Full at the start of every fight.
 # SPD: turn order. Every round, whoever has the highest current SPD and hasn't acted goes next,
 #   so speed changes mid-fight reorder the turns.
 # Mana and stamina are spelled out: their short form on screen is a bauble icon (see Art.rich).
@@ -31,8 +31,8 @@ const STAT_DESCS := {
 	"hp": "Health. At 0 you go down.",
 	"mana": "Mana. Magical abilities cost it. Full at the start of every fight.",
 	"stamina": "Stamina. Physical abilities cost it. Full at the start of every fight.",
-	"dex": "Dexterity. Higher DEX makes your skill, Revive and trap-disarm QTEs slower and easier.",
-	"atk": "Attack. Physical skills deal ATK x their power. Comes from your weapon and your strength.",
+	"dex": "Dexterity. Higher DEX makes your ability, Revive and trap-disarm QTEs slower and easier.",
+	"atk": "Attack. Physical abilities deal ATK x their power. Comes from your weapon and your strength.",
 	"pow": "Physical power (strength). Adds to ATK; heavy weapons get more out of it than light ones.",
 	"matk": "Magic attack (intellect). Spells deal MATK x their power. Also reads old runes.",
 	"def": "Defense. Makes the minigames you play to defend against attacks easier.",
@@ -45,18 +45,18 @@ const STAT_DESCS := {
 const STAT_HINTS := {"atk": "strength", "pow": "strength", "dex": "dexterity", "matk": "intellect", "def": "reflexes",
 	"pres": "toughness", "mres": "willpower", "spd": "quickness"}
 const DEF_WINDOW_BONUS := 0.05  # each point of DEF widens defense timing windows by 5%
-const DEX_BASE := 5         # DEX at which skill QTEs run at the normal pace
+const DEX_BASE := 5         # DEX at which ability QTEs run at the normal pace
 const DEX_QTE_STEP := 0.04  # each point of DEX above (below) DEX_BASE makes them 4% slower (faster)
 
 const WEAPON_SPEEDS := {"light": 0.6, "medium": 0.85, "heavy": 1.2}
-# Each weapon type grants two skills; the class grants the other two.
+# Each weapon type grants two abilities; the class grants the other two.
 const WEAPON_TYPES := {
-	"sword": {"name": "Sword", "skills": ["slash", "cleave"]},
-	"bow": {"name": "Bow", "skills": ["quick_shot", "volley"]},
-	"staff": {"name": "Staff", "skills": ["staff_jab", "arcane_blast"]},
-	"dagger": {"name": "Dagger", "skills": ["stab", "backstab"]},
-	"axe": {"name": "Axe", "skills": ["hack", "whirling_axe"]},
-	"unarmed": {"name": "Bare hands", "skills": ["punch", "kick"]},
+	"sword": {"name": "Sword", "abilities": ["slash", "cleave"]},
+	"bow": {"name": "Bow", "abilities": ["quick_shot", "volley"]},
+	"staff": {"name": "Staff", "abilities": ["staff_jab", "arcane_blast"]},
+	"dagger": {"name": "Dagger", "abilities": ["stab", "backstab"]},
+	"axe": {"name": "Axe", "abilities": ["hack", "whirling_axe"]},
+	"unarmed": {"name": "Bare hands", "abilities": ["punch", "kick"]},
 }
 
 const CLASSES := {
@@ -64,7 +64,7 @@ const CLASSES := {
 		"name": "Warrior",
 		"desc": "Tough front-liner who grows stronger with every blow taken.",
 		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "matk": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
-		"skills": ["strike", "iron_will"], "weapon": "iron_sword",
+		"abilities": ["strike", "iron_will"], "weapon": "iron_sword",
 		"passive": {"id": "combat_rage", "name": "Combat Rage", "desc": "+1 {sta} every time you're hit."},
 		"items": ["health_potion", "health_potion"],
 	},
@@ -72,7 +72,7 @@ const CLASSES := {
 		"name": "Hunter",
 		"desc": "Quick marksman who wounds and bleeds foes.",
 		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "matk": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
-		"skills": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
+		"abilities": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
 		"passive": {"id": "keen_eye", "name": "Keen Eye", "desc": "+5% damage per {spd} you have over the target (max +30%); -10% when slower."},
 		"items": ["health_potion", "throwing_knife"],
 	},
@@ -80,7 +80,7 @@ const CLASSES := {
 		"name": "Mage",
 		"desc": "Fragile caster who rains fire on every foe.",
 		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "matk": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
-		"skills": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
+		"abilities": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
 		"passive": {"id": "arcane_flow", "name": "Arcane Flow", "desc": "Perfect spells refund half their {mana}."},
 		"items": ["health_potion", "bomb"],
 	},
@@ -88,14 +88,14 @@ const CLASSES := {
 		"name": "Rogue",
 		"desc": "Quick striker with a poison for every fight.",
 		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "matk": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
-		"skills": ["poison_blade", "apply_poison"], "weapon": "dagger",
+		"abilities": ["poison_blade", "apply_poison"], "weapon": "dagger",
 		"passive": {"id": "opportunist", "name": "Opportunist", "desc": "Every melee hit adds a stack of your coated poison."},
 		"items": ["health_potion", "bomb"],
 	},
 }
 const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 
-# kind: skill | cantrip | item
+# kind: ability | cantrip | item
 # target: enemy | all_enemies | ally | all_allies | self
 # stat/power: damage per hit = stat x power (hits: number of hits). stat atk = physical damage
 # (reduced by PRES), matk = magical damage (reduced by MRES). flat: fixed damage, ignores resistance.
@@ -106,78 +106,78 @@ const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
 # Blade's stacks of the coated poison (then the coat wears off). melee: counts as melee (Opportunist).
 # effects: applied to targets (min_quality = QTE quality needed, max_quality = best quality it still
 # applies on). self_effects: applied to the user.
-# qte: timing | sequence | mash | direction ; qte_speed scales difficulty (skills only: cantrips and
+# qte: timing | sequence | mash | direction ; qte_speed scales difficulty (abilities only: cantrips and
 # items have no QTE and always land as a Good result). fx: combat animation.
-const ABILITIES := {
-	# --- Class skills: a free basic (restore: Stamina or Mana back on a hit) and a special ---
-	"strike": {"name": "Strike", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
+const ACTIONS := {
+	# --- Class abilities: a free basic (restore: Stamina or Mana back on a hit) and a special ---
+	"strike": {"name": "Strike", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
 		"self_effects": [{"type": "steady", "turns": 1, "amount": 3}], "restore": 6, "desc": "A sure blow that leaves you on guard.", "basic": true},
-	"iron_will": {"name": "Iron Will", "kind": "skill", "cost": 20, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
+	"iron_will": {"name": "Iron Will", "kind": "ability", "cost": 20, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
 		"effects": [{"type": "iron_will", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Steel yourself against every blow."},
-	"aimed_shot": {"name": "Aimed Shot", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
+	"aimed_shot": {"name": "Aimed Shot", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "wound", "turns": 3, "min_quality": 1}], "restore": 3, "desc": "A careful shot that wounds.", "basic": true},
-	"throw_hatchet": {"name": "Throw Hatchet", "kind": "skill", "cost": 9, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.2, "qte": "timing", "fx": "arrow",
+	"throw_hatchet": {"name": "Throw Hatchet", "kind": "ability", "cost": 9, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.2, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "bleed", "turns": 3, "amount": 0.3, "scale": "atk", "floor": true, "min_quality": 1}], "desc": "A spinning hatchet that leaves them bleeding."},
-	"arcane_bolt": {"name": "Arcane Bolt", "kind": "skill", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.0, "qte": "sequence", "fx": "magic",
+	"arcane_bolt": {"name": "Arcane Bolt", "kind": "ability", "cost": 0, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.0, "qte": "sequence", "fx": "magic",
 		"restore": 4, "desc": "A bolt of raw magic that feeds your Mana.", "basic": true},
-	"meteor": {"name": "Meteor", "kind": "skill", "cost": 24, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 1.2, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
+	"meteor": {"name": "Meteor", "kind": "ability", "cost": 24, "res": "mana", "target": "all_enemies", "stat": "matk", "power": 1.2, "qte": "sequence", "qte_speed": 1.2, "fx": "fire",
 		"effects": [{"type": "burn", "turns": 3, "amount": 0.3, "scale": "matk", "floor": true, "min_quality": 1}], "desc": "Call down fire on every foe."},
-	"poison_blade": {"name": "Poison Blade", "kind": "skill", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
+	"poison_blade": {"name": "Poison Blade", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
 		"restore": 3, "use_coat": 2, "desc": "Drive your coating deep: 2 stacks, then the coat wears off.", "basic": true, "melee": true},
-	"apply_poison": {"name": "Apply Poison", "kind": "skill", "cost": 2, "res": "mana", "target": "self", "qte": "", "fx": "poison",
+	"apply_poison": {"name": "Apply Poison", "kind": "ability", "cost": 2, "res": "mana", "target": "self", "qte": "", "fx": "poison",
 		"coat": ["subtle", "disorient", "cripple"], "desc": "Coat your weapon with a poison of your choice."},
 
-	# --- Weapon skills ---
-	"slash": {"name": "Slash", "kind": "skill", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
+	# --- Weapon abilities ---
+	"slash": {"name": "Slash", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
 		"desc": "A solid sword blow.", "evolves": ["mighty_strike", "rending_strike"]},
-	"cleave": {"name": "Cleave", "kind": "skill", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
+	"cleave": {"name": "Cleave", "kind": "ability", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
 		"desc": "Sweep through every enemy.", "evolves": ["whirlwind", "sundering_cleave"]},
-	"quick_shot": {"name": "Quick Shot", "kind": "skill", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
+	"quick_shot": {"name": "Quick Shot", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
 		"desc": "A fast arrow.", "evolves": ["twin_shot", "piercing_shot"]},
-	"volley": {"name": "Volley", "kind": "skill", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.65, "qte": "timing", "fx": "arrow",
+	"volley": {"name": "Volley", "kind": "ability", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.65, "qte": "timing", "fx": "arrow",
 		"desc": "Rain arrows on all enemies.", "evolves": ["arrow_storm", "barbed_volley"]},
-	"staff_jab": {"name": "Staff Jab", "kind": "skill", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
+	"staff_jab": {"name": "Staff Jab", "kind": "ability", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
 		"desc": "A quick whack with the staff."},
-	"arcane_blast": {"name": "Arcane Blast", "kind": "skill", "cost": 10, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.6, "qte": "sequence", "qte_speed": 1.2, "fx": "magic",
+	"arcane_blast": {"name": "Arcane Blast", "kind": "ability", "cost": 10, "res": "mana", "target": "enemy", "stat": "matk", "power": 1.6, "qte": "sequence", "qte_speed": 1.2, "fx": "magic",
 		"desc": "Channel the staff into one big blast."},
-	"stab": {"name": "Stab", "kind": "skill", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
+	"stab": {"name": "Stab", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
 		"desc": "A quick jab.", "evolves": ["flurry", "venom_stab"]},
-	"backstab": {"name": "Backstab", "kind": "skill", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.7, "qte": "timing", "qte_speed": 1.3, "fx": "slash",
+	"backstab": {"name": "Backstab", "kind": "ability", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.7, "qte": "timing", "qte_speed": 1.3, "fx": "slash",
 		"desc": "Big damage. Tighter timing.", "evolves": ["assassins_edge", "shadowstrike"]},
-	"hack": {"name": "Hack", "kind": "skill", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.1, "qte": "timing", "qte_speed": 0.9, "fx": "smash",
+	"hack": {"name": "Hack", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.1, "qte": "timing", "qte_speed": 0.9, "fx": "smash",
 		"desc": "A slow, brutal chop."},
-	"whirling_axe": {"name": "Whirling Axe", "kind": "skill", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.8, "qte": "timing", "fx": "slash",
+	"whirling_axe": {"name": "Whirling Axe", "kind": "ability", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.8, "qte": "timing", "fx": "slash",
 		"desc": "Spin the axe through everything nearby."},
 
-	"punch": {"name": "Punch", "kind": "skill", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
+	"punch": {"name": "Punch", "kind": "ability", "cost": 2, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "smash",
 		"desc": "No weapon? Fists it is."},
-	"kick": {"name": "Kick", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.3, "qte": "timing", "qte_speed": 1.1, "fx": "smash",
+	"kick": {"name": "Kick", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.3, "qte": "timing", "qte_speed": 1.1, "fx": "smash",
 		"desc": "A desperate kick."},
 
-	# --- Evolved skills (the boss lets each hero evolve one basic skill into one of two) ---
-	"mighty_strike": {"name": "Mighty Strike", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.5, "qte": "timing", "fx": "smash",
+	# --- Evolved abilities (the boss lets each hero evolve one basic ability into one of two) ---
+	"mighty_strike": {"name": "Mighty Strike", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.5, "qte": "timing", "fx": "smash",
 		"desc": "Slash, evolved: raw power."},
-	"rending_strike": {"name": "Rending Strike", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.1, "qte": "timing", "fx": "slash",
+	"rending_strike": {"name": "Rending Strike", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.1, "qte": "timing", "fx": "slash",
 		"effects": [{"type": "vuln", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Slash, evolved: opens wounds."},
-	"whirlwind": {"name": "Whirlwind", "kind": "skill", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.95, "qte": "timing", "fx": "slash",
+	"whirlwind": {"name": "Whirlwind", "kind": "ability", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.95, "qte": "timing", "fx": "slash",
 		"desc": "Cleave, evolved: a spinning storm of steel."},
-	"sundering_cleave": {"name": "Sundering Cleave", "kind": "skill", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
+	"sundering_cleave": {"name": "Sundering Cleave", "kind": "ability", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
 		"effects": [{"type": "vuln", "turns": 2, "amount": 0.2, "min_quality": 1}], "desc": "Cleave, evolved: cracks every guard."},
-	"twin_shot": {"name": "Twin Shot", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.65, "hits": 2, "qte": "timing", "fx": "arrow",
+	"twin_shot": {"name": "Twin Shot", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.65, "hits": 2, "qte": "timing", "fx": "arrow",
 		"desc": "Quick Shot, evolved: two arrows at once."},
-	"piercing_shot": {"name": "Piercing Shot", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.15, "qte": "timing", "fx": "arrow",
+	"piercing_shot": {"name": "Piercing Shot", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.15, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "vuln", "turns": 2, "amount": 0.15, "min_quality": 1}], "desc": "Quick Shot, evolved: punches through armor."},
-	"arrow_storm": {"name": "Arrow Storm", "kind": "skill", "cost": 10, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.85, "qte": "timing", "fx": "arrow",
+	"arrow_storm": {"name": "Arrow Storm", "kind": "ability", "cost": 10, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.85, "qte": "timing", "fx": "arrow",
 		"desc": "Volley, evolved: blot out the sky."},
-	"barbed_volley": {"name": "Barbed Volley", "kind": "skill", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.6, "qte": "timing", "fx": "arrow",
+	"barbed_volley": {"name": "Barbed Volley", "kind": "ability", "cost": 9, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.6, "qte": "timing", "fx": "arrow",
 		"effects": [{"type": "poison", "turns": 3, "amount": 0.3, "scale": "atk", "min_quality": 1}], "desc": "Volley, evolved: barbed tips."},
-	"flurry": {"name": "Flurry", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.45, "hits": 3, "qte": "timing", "fx": "slash",
+	"flurry": {"name": "Flurry", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.45, "hits": 3, "qte": "timing", "fx": "slash",
 		"desc": "Stab, evolved: three lightning jabs."},
-	"venom_stab": {"name": "Venom Stab", "kind": "skill", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
+	"venom_stab": {"name": "Venom Stab", "kind": "ability", "cost": 4, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.9, "qte": "timing", "fx": "poison",
 		"effects": [{"type": "poison", "turns": 2, "amount": 0.3, "scale": "atk", "min_quality": 1}], "desc": "Stab, evolved: always poisoned."},
-	"assassins_edge": {"name": "Assassin's Edge", "kind": "skill", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 2.2, "qte": "timing", "qte_speed": 1.4, "fx": "slash",
+	"assassins_edge": {"name": "Assassin's Edge", "kind": "ability", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 2.2, "qte": "timing", "qte_speed": 1.4, "fx": "slash",
 		"desc": "Backstab, evolved: find the gap."},
-	"shadowstrike": {"name": "Shadowstrike", "kind": "skill", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.6, "qte": "timing", "qte_speed": 1.2, "fx": "slash",
+	"shadowstrike": {"name": "Shadowstrike", "kind": "ability", "cost": 8, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.6, "qte": "timing", "qte_speed": 1.2, "fx": "slash",
 		"self_effects": [{"type": "evade", "turns": 99}], "desc": "Backstab, evolved: strike and vanish."},
 
 	# --- Cantrips (free, once per combat, no QTE; heroes hold up to MAX_CANTRIPS) ---
@@ -361,7 +361,7 @@ const MAX_ENEMIES := 4
 const ENEMY_DAMAGE_MULT := 2.0  # every monster hit and monster poison deals this much more
 const MAX_SUMMONS := 3  # per fight; summoned monsters never summon themselves
 
-# Weapons: type (gives two skills), dmg (weapon damage), speed (how much POW adds to ATK).
+# Weapons: type (gives two abilities), dmg (weapon damage), speed (how much POW adds to ATK).
 # look: weapon sprite, or armor colors (see Art.hero_sprite). Trinkets aren't drawn.
 const EQUIPMENT := {
 	"iron_sword": {"name": "Iron Sword", "slot": "weapon", "type": "sword", "dmg": 4, "speed": "medium", "stats": {}, "look": "w_iron_sword"},
@@ -405,7 +405,7 @@ const DOORS := {
 	"combat": {"name": "Monsters", "desc": "A fight with a group of monsters.", "icon": "icon_combat"},
 	"elite": {"name": "Elite", "desc": "A dangerous foe. Gear and better loot.", "icon": "icon_elite"},
 	"shop": {"name": "Shop", "desc": "Spend gold on gear, items, cantrips and cleansing.", "icon": "icon_shop"},
-	"rest": {"name": "Rest Site", "desc": "Heal up, cleanse a curse or train a skill.", "icon": "icon_rest"},
+	"rest": {"name": "Rest Site", "desc": "Heal up, cleanse a curse or train an ability.", "icon": "icon_rest"},
 	"unknown": {"name": "Unknown", "desc": "Could be a blessing, a curse, a trap or a riddle. You'll find out inside.", "icon": "icon_unknown"},
 	"boss": {"name": "Boss", "desc": "The guardian of this floor.", "icon": "icon_boss"},
 }
@@ -571,16 +571,16 @@ const PUZZLE_PENALTY_HP := 0.12
 const REST_HEAL := 0.35
 
 
-func ability(id: String) -> Dictionary:
-	return ABILITIES.get(id, {})
+func action(id: String) -> Dictionary:
+	return ACTIONS.get(id, {})
 
 
-## Which pool an ability's cost comes from, by its fantasy: "stamina" (physical) or "mana" (magical).
+## Which pool an action's cost comes from, by its fantasy: "stamina" (physical) or "mana" (magical).
 func cost_res(a: Dictionary) -> String:
 	return a.get("res", "mana")
 
 
-## An ability's cost as text with its pool's bauble, e.g. "6 {sta}" ("" when free).
+## An action's cost as text with its pool's bauble, e.g. "6 {sta}" ("" when free).
 func cost_text(a: Dictionary) -> String:
 	if a.get("cost", 0) <= 0:
 		return ""
@@ -633,8 +633,8 @@ func equip_desc(id: String) -> String:
 	for k in e.stats:
 		parts.append("%s %s%d" % [STAT_NAMES[k], "+" if e.stats[k] > 0 else "", e.stats[k]])
 	if e.slot == "weapon":
-		var sk: Array = WEAPON_TYPES[e.type].skills.map(func(a): return ABILITIES[a].name)
-		parts.append("Skills: " + ", ".join(sk))
+		var sk: Array = WEAPON_TYPES[e.type].abilities.map(func(a): return ACTIONS[a].name)
+		parts.append("Abilities: " + ", ".join(sk))
 	return ". ".join(parts)
 
 

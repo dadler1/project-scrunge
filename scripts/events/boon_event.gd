@@ -73,7 +73,7 @@ func _mishap(h: Dictionary) -> String:
 		else:
 			var it: String = items.pick_random()
 			h.bag[h.bag.find(it)] = ""
-			parts.append("Lost: %s." % Data.ability(it).name)
+			parts.append("Lost: %s." % Data.action(it).name)
 	return " ".join(parts)
 
 

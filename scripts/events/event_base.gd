@@ -134,7 +134,7 @@ func _build_frame() -> void:
 	var bag := Button.new()
 	bag.icon = Art.icon("bag")
 	bag.text = "Bag"
-	bag.tooltip_text = "See your gear, skills, cantrips and items (I)"
+	bag.tooltip_text = "See your gear, abilities, cantrips and items (I)"
 	bag.add_theme_font_size_override("font_size", 8)
 	bag.position = Vector2(68, 3)
 	bag.size = Vector2(66, 24)

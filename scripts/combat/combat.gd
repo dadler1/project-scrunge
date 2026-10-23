@@ -77,7 +77,7 @@ func _host_setup() -> void:
 			"stamina": s.stamina, "max_stamina": s.stamina,
 			"atk": s.atk, "pow": s.pow, "dex": s.dex, "matk": s.matk, "def": s.def, "pres": s.pres, "mres": s.mres, "spd": s.spd,
 			"alive": h.hp > 0, "revived": false, "status": {},
-			"skills": Run.skills(h), "cantrips": h.cantrips.duplicate(),
+			"abilities": Run.abilities(h), "cantrips": h.cantrips.duplicate(),
 			"items": Run.items(h), "cantrips_used": [],
 			"passive": Data.CLASSES[h["class"]].get("passive", {}).get("id", ""),
 			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
@@ -154,7 +154,7 @@ func _auto_act(c: Dictionary) -> void:
 	var targets := Rules.valid_targets(state, c, "enemy")
 	if targets.is_empty():
 		return
-	_h_action({"uid": c.uid, "action": "ability", "ability": c.skills[0], "target": targets.pick_random(), "quality": 1})
+	_h_action({"uid": c.uid, "action": "use", "use": c.abilities[0], "target": targets.pick_random(), "quality": 1})
 
 
 func _enemy_act(c: Dictionary) -> void:
@@ -292,7 +292,7 @@ func _host_victory() -> void:
 		loot.gold = gold
 		if loot.item != "" and not Run.give_item(h, loot.item):
 			h.gold += Data.sell_price(loot.item)
-			Rules.log_event(events, "%s's bag is full: %s sold for %d gold." % [h.name, Data.ability(loot.item).name, Data.sell_price(loot.item)])
+			Rules.log_event(events, "%s's bag is full: %s sold for %d gold." % [h.name, Data.action(loot.item).name, Data.sell_price(loot.item)])
 		_rewards[h.id] = loot
 	var unlocked: Array = Progress.add("combats_won")
 	unlocked += Progress.add("perfect_defenses", _perfects)
@@ -377,7 +377,7 @@ func _h_reward(p: Dictionary) -> void:
 		var to: String = p.get("evolve", "")
 		if not r.evolve.options.has(to):
 			to = r.evolve.options[0]
-		Run.evolve_skill(hero_id, r.evolve.skill, to)
+		Run.evolve_ability(hero_id, r.evolve.ability, to)
 	_rewards.erase(hero_id)
 	Run.sync()
 	if _rewards.is_empty():
