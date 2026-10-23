@@ -21,16 +21,18 @@ const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
 const EventScene = preload("res://scripts/ui/event_scene.gd")
 const SCENE_TOP := 78.0     # the room's content starts here in the main panel...
-const SCENE_BOTTOM := 254.0  # ...and the scene ends here
+const SCENE_BOTTOM := 240.0  # ...and the scene ends here (the main panel ends above the portrait)
 const SCENE_MIN_H := 48.0    # less room than this: no scene
 const Inventory = preload("res://scripts/ui/inventory.gd")
+const BagButton = preload("res://scripts/ui/bag_button.gd")
+const NextArrow = preload("res://scripts/ui/next_arrow.gd")
 
 var state := {}
 var body: VBoxContainer
 var _art: TextureRect
 var _title: Label
 var _desc: RichTextLabel
-var _continue: Button
+var _continue: NextArrow
 var _ready_label: Label
 var _overlay: Control
 var _strip: HeroStrip
@@ -67,11 +69,11 @@ func _build_frame() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	# The controlled hero's stats on top, the room in the middle, their portrait bottom-left and
-	# Bag + Continue in a slim bar bottom-right.
+	# The controlled hero's stats on top with the Bag top-right, the room in the middle, their
+	# portrait bottom-left and the forward arrow bottom-right.
 	var top := Panel.new()
 	top.position = Vector2(8, 4)
-	top.size = Vector2(624, 24)
+	top.size = Vector2(BagButton.RECT.position.x - 12, 24)
 	add_child(top)
 	_strip = HeroStrip.new()
 	_strip.position = Vector2(8, 5)
@@ -83,7 +85,7 @@ func _build_frame() -> void:
 
 	var main := Panel.new()
 	main.position = Vector2(8, 32)
-	main.size = Vector2(624, 262)  # ends above the corner portrait
+	main.size = Vector2(624, HeroPortrait.CORNER.y - 36)  # ends above the corner portrait
 	add_child(main)
 	var art_frame := Panel.new()
 	art_frame.position = Vector2(8, 8)
@@ -107,7 +109,7 @@ func _build_frame() -> void:
 	# The room's content scrolls if it doesn't fit (e.g. a 4-hero draft).
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(8, 78)
-	scroll.size = Vector2(608, 178)
+	scroll.size = Vector2(608, HeroPortrait.CORNER.y - 120)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	body = VBoxContainer.new()
@@ -122,33 +124,18 @@ func _build_frame() -> void:
 	main.add_child(_scene)
 	body.minimum_size_changed.connect(_place_scene)
 
-	var bottom := Panel.new()
-	bottom.position = Vector2(392, 321)
-	bottom.size = Vector2(240, 36)
-	add_child(bottom)
-	_ready_label = Art.label("", 7, Color("b0a8e0"))
-	_ready_label.position = Vector2(4, 10)
-	_ready_label.size = Vector2(60, 16)
-	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bottom.add_child(_ready_label)
-	var bag := Button.new()
-	bag.icon = Art.icon("bag")
-	bag.text = "Bag"
-	bag.tooltip_text = "See your gear, abilities, cantrips and items (I)"
-	bag.add_theme_font_size_override("font_size", 8)
-	bag.position = Vector2(68, 3)
-	bag.size = Vector2(66, 24)
-	bag.focus_mode = FOCUS_NONE
+	var bag := BagButton.new()
 	bag.pressed.connect(_open_inventory)
-	bottom.add_child(bag)
-	_continue = Button.new()
-	_continue.text = "Continue"
-	_continue.add_theme_font_size_override("font_size", 9)
-	_continue.position = Vector2(138, 3)
-	_continue.size = Vector2(98, 24)
-	_continue.disabled = true
+	add_child(bag)
+	_ready_label = Art.label("", 7, Color("b0a8e0"))
+	_ready_label.position = NextArrow.RECT.position + Vector2(-66, 8)
+	_ready_label.size = Vector2(60, 12)
+	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_ready_label)
+	_continue = NextArrow.new()
+	_continue.set_enabled(false)
 	_continue.pressed.connect(func(): send_choice({"action": "continue"}))
-	bottom.add_child(_continue)
+	add_child(_continue)
 
 	_overlay = Control.new()
 	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -396,8 +383,8 @@ func _e_state(s: Dictionary) -> void:
 	render()
 	var me := Net.my_id()
 	var ready_peers: Dictionary = state.get("ready", {})
-	_continue.disabled = ready_peers.has(me) or not can_continue(me)
-	_continue.text = "Waiting..." if ready_peers.has(me) else "Continue"
+	_continue.set_enabled(not ready_peers.has(me) and can_continue(me))
+	_continue.set_waiting(ready_peers.has(me))
 	if Net.is_online():
 		_ready_label.text = "%d/%d ready" % [ready_peers.size(), state.get("peers", 1)]
 	if not _continue.disabled and not _qte_busy:

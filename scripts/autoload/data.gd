@@ -94,6 +94,10 @@ const CLASSES := {
 	},
 }
 const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
+# Heroes' names, picked at random (players don't type one; see Net._fresh_name).
+const HERO_NAMES := ["Brann", "Wren", "Tamsin", "Odo", "Merrit", "Fenna", "Garrick", "Ysolde", "Pip", "Corvin",
+	"Hollis", "Maeve", "Bram", "Isolde", "Dunstan", "Sable", "Rook", "Tilda", "Ewan", "Briar", "Osric", "Nell",
+	"Lorcan", "Ada", "Fitch", "Rowena", "Gideon", "Juniper", "Thane", "Elsbeth"]
 
 # kind: ability | cantrip | item
 # target: enemy | all_enemies | ally | all_allies | self

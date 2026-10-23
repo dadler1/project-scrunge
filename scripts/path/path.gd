@@ -12,6 +12,7 @@ const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const RoomDots = preload("res://scripts/ui/room_dots.gd")
+const BagButton = preload("res://scripts/ui/bag_button.gd")
 
 const OPEN_DELAY := 0.9
 const PEER_COLORS := [Color("f1c40f"), Color("7fd8e8"), Color("ff7eb6"), Color("8fd14f")]
@@ -61,11 +62,11 @@ func _build() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	# The controlled hero's stats on top, then the floor and the doors; their portrait bottom-left
-	# and the Bag in a slim bar bottom-right.
+	# The controlled hero's stats on top with the Bag top-right, then the floor and the doors;
+	# their portrait bottom-left.
 	var top := Panel.new()
 	top.position = Vector2(8, 4)
-	top.size = Vector2(624, 24)
+	top.size = Vector2(BagButton.RECT.position.x - 12, 24)
 	add_child(top)
 	var mine: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id())
 	var shown: int = mine[0].id if not mine.is_empty() else (Run.heroes[0].id if not Run.heroes.is_empty() else -1)
@@ -101,21 +102,11 @@ func _build() -> void:
 	_doors_row.size = Vector2(640, 196)
 	add_child(_doors_row)
 
-	var bottom := Panel.new()
-	bottom.position = Vector2(558, 321)
-	bottom.size = Vector2(74, 36)
-	add_child(bottom)
-	var bag := Button.new()
-	bag.icon = Art.icon("bag")
-	bag.text = "Bag (I)"
-	bag.add_theme_font_size_override("font_size", 8)
-	bag.position = Vector2(4, 3)
-	bag.size = Vector2(66, 24)
-	bag.focus_mode = FOCUS_NONE
+	var bag := BagButton.new()
 	bag.pressed.connect(_open_inventory)
-	bottom.add_child(bag)
+	add_child(bag)
 	_votes_label = Art.label("", 8, Color("b0a8e0"))
-	_votes_label.position = Vector2(60, 330)
+	_votes_label.position = Vector2(HeroPortrait.CORNER.x + HeroPortrait.SIZE.x + 8, 330)
 	_votes_label.size = Vector2(500, 20)
 	add_child(_votes_label)
 	_refresh()

@@ -19,6 +19,8 @@ const ShiftTip = preload("res://scripts/ui/shift_tip.gd")
 const RhythmQTE = preload("res://scripts/qte/rhythm_qte.gd")
 const PixelBar = preload("res://scripts/ui/pixel_bar.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
+const BagButton = preload("res://scripts/ui/bag_button.gd")
+const NextArrow = preload("res://scripts/ui/next_arrow.gd")
 const QTE_SCRIPTS := {
 	"timing": preload("res://scripts/qte/timing_qte.gd"),
 	"sequence": preload("res://scripts/qte/sequence_qte.gd"),
@@ -36,8 +38,8 @@ const DEFENSE_HINTS := {
 	"sequence": "Counter the spell: type the arrows (arrow keys / WASD)",
 	"timing": "Block it! Press SPACE / click when the marker is in the zone",
 }
-const MENU_X := 56.0  # the action menu (and QTEs) start right of the corner portrait
-const MENU_W := 290.0  # width of the action menu (left of the combat log)
+const MENU_X := 82.0  # the action menu (and QTEs) start right of the corner portrait (HeroPortrait.CORNER + SIZE)
+const MENU_W := 266.0  # width of the action menu (left of the combat log)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
 const BUTTON_H := 26.0  # action and defense buttons
 # What each of the Rogue's poisons does, for the Apply Poison choice.
@@ -160,13 +162,7 @@ func _ready() -> void:
 	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
 	_banner.add_theme_constant_override("outline_size", 3)
 	add_child(_banner)
-	var bag := Button.new()
-	bag.icon = Art.icon("bag")
-	bag.text = "Bag"
-	bag.tooltip_text = "See your gear, abilities, cantrips and items (I)"
-	bag.add_theme_font_size_override("font_size", 8)
-	bag.position = Vector2(594, 2)
-	bag.focus_mode = FOCUS_NONE
+	var bag := BagButton.new()
 	bag.pressed.connect(_open_inventory)
 	add_child(bag)
 
@@ -177,7 +173,7 @@ func _ready() -> void:
 	# The menu starts right of the corner portrait.
 	var menu := VBoxContainer.new()
 	menu.position = Vector2(MENU_X, 5)
-	menu.size = Vector2(290, 88)
+	menu.size = Vector2(MENU_W, 88)
 	menu.add_theme_constant_override("separation", 3)
 	panel.add_child(menu)
 	_resource_strip = HeroStrip.new()
@@ -188,11 +184,11 @@ func _ready() -> void:
 	menu.add_child(_resource_strip)
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # never spill into the log
-	_menu_title.custom_minimum_size = Vector2(290, 0)
+	_menu_title.custom_minimum_size = Vector2(MENU_W, 0)
 	_menu_title.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	menu.add_child(_menu_title)
 	_menu_timer = Art.bar(Color("f1c40f"), 4)
-	_menu_timer.custom_minimum_size = Vector2(290, 4)
+	_menu_timer.custom_minimum_size = Vector2(MENU_W, 4)
 	_menu_timer.visible = false
 	menu.add_child(_menu_timer)
 	_menu_grid = GridContainer.new()
@@ -204,7 +200,7 @@ func _ready() -> void:
 
 	_log = RichTextLabel.new()
 	_log.position = Vector2(354, 6)
-	_log.size = Vector2(280, 86)
+	_log.size = Vector2(NextArrow.RECT.position.x - 360, 86)  # clear of the forward arrow's corner
 	_log.bbcode_enabled = true
 	_log.scroll_following = true
 	_log.add_theme_font_size_override("normal_font_size", 8)
@@ -1075,8 +1071,10 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	if r.items.is_empty():
 		head.add_child(Art.label("No item dropped.", 8, Color("8a80c0")))
 	box.add_child(head)
-	var done := Button.new()
-	var needs := []  # choices that must be made before Done
+	# The forward arrow collects the loot; it sits in the screen's corner, not in this block.
+	var done := NextArrow.new()
+	_overlay_layer.add_child(done)
+	var needs := []  # choices that must be made before moving on
 	if not r.gear.is_empty():
 		box.add_child(Art.label("Gear drop - pick one (or skip):", 8, Color("b0a8e0")))
 		box.add_child(_choice_row(r.gear.map(func(id): return {"id": id, "text": Data.EQUIPMENT[id].name,
@@ -1109,23 +1107,21 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 			"icon": Art.action_icon(id), "tip": Rules.action_tooltip(id, user)}),
 			func(id):
 				choice.evolve = id
-				done.disabled = false, false, Vector2(96, 46)))
+				done.set_enabled(true), false, Vector2(96, 46)))
 		needs.append("evolve")
-	done.text = "Done"
-	done.disabled = not needs.is_empty()
+	done.set_enabled(needs.is_empty())
 	done.pressed.connect(func():
-		done.disabled = true
-		done.text = "Collected" if not Net.is_online() else "Waiting for others..."
+		done.set_enabled(false)
+		done.set_waiting(Net.is_online())
 		for c in box.get_children():
 			_disable_all(c)
 		reward_chosen.emit(choice))
-	box.add_child(done)
 	if Net.autoplay:
 		_auto_reward.call_deferred(h, r, choice, done)
 	return box
 
 
-func _auto_reward(h: Dictionary, r: Dictionary, choice: Dictionary, done: Button) -> void:
+func _auto_reward(h: Dictionary, r: Dictionary, choice: Dictionary, done: BaseButton) -> void:
 	await get_tree().create_timer(float(Net.args.get("auto_delay", 0.4))).timeout
 	if not is_instance_valid(done):
 		return

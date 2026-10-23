@@ -1,20 +1,18 @@
 extends Panel
-## The controlled hero's portrait in the bottom-left corner, with their name under it (the only
-## place the name shows outside the battlefield). It reacts to what happens to them:
+## The controlled hero's portrait in the bottom-left corner of every screen of a run (no name: the
+## hero's name only shows in text). It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
 ## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop.
 ## In combat, combat_ui calls play() as the fight's events play out.
 
-const SIZE := Vector2(48, 48)
-const CORNER := Vector2(4, 295)  # the same bottom-left spot on every screen (the name sits below)
-const NAME_W := 56.0  # the name is centered under the portrait; longer names are cut with "..."
+const SIZE := Vector2(72, 72)
+const CORNER := Vector2(4, 284)  # the same bottom-left spot on every screen, 4 px from both edges
 const FACE_ROWS := 7  # in original (16x16) pixels; the face is above the hands
 
 var track_run := true
 var hero_id := -1
 var _clip: Control       # the portrait window: clips the art so it never spills out
 var _sprite: TextureRect  # the face fills the window; the shoulders below are clipped, and show on a hop
-var _name: Label
 var _last := {}  # hp / coins / items of the shown hero, to spot changes
 
 
@@ -37,15 +35,6 @@ func _ready() -> void:
 	_sprite.flip_h = true
 	_sprite.mouse_filter = MOUSE_FILTER_IGNORE
 	_clip.add_child(_sprite)
-	_name = Art.label("", 9, Color("f1c40f"))
-	_name.position = Vector2((SIZE.x - NAME_W) / 2.0, SIZE.y - 1)
-	_name.size = Vector2(NAME_W, 12)
-	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_name.clip_text = true
-	_name.add_theme_color_override("font_outline_color", Color.BLACK)
-	_name.add_theme_constant_override("outline_size", 2)
-	add_child(_name)
 	Run.changed.connect(_on_run_changed)
 	_refresh()
 
@@ -92,7 +81,6 @@ func _refresh() -> void:
 	# Width fills the window; the extra rows under the face hang below it, clipped.
 	var w: float = _clip.size.x
 	_sprite.size = Vector2(w, w * tex.get_height() / float(tex.get_width()))
-	_name.text = h.name
 
 
 ## The hero's head: a square around the skin pixels of the face (the top rows only, so the

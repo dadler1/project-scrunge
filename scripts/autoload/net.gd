@@ -82,7 +82,8 @@ func connected_peers() -> Array:
 
 # ---------------------------------------------------------------- session setup
 
-func start_single(player_name: String) -> void:
+## player_name: "" for a generated name (--name=<n> in tests).
+func start_single(player_name := "") -> void:
 	_reset()
 	mode = Mode.SINGLE
 	local_name = player_name
@@ -92,7 +93,7 @@ func start_single(player_name: String) -> void:
 	roster_changed.emit()
 
 
-func host(player_name: String, port := DEFAULT_PORT) -> Error:
+func host(player_name := "", port := DEFAULT_PORT) -> Error:
 	_reset()
 	var peer := ENetMultiplayerPeer.new()
 	if args.has("bind"):
@@ -204,8 +205,20 @@ func _add_hero(owner: int, hero_name: String) -> void:
 			break
 	if heroes.is_empty() and Data.CLASSES.has(args.get("class", "")):
 		cls = args["class"]  # debug: --class=rogue picks the first hero's class
+	if hero_name == "":
+		hero_name = _fresh_name()
+	if players.has(owner):
+		players[owner].name = hero_name  # a player goes by their hero's name
 	heroes.append({"id": _next_hero_id, "owner": owner, "name": hero_name, "class": cls})
 	_next_hero_id += 1
+
+
+## A hero name nobody in the party has yet, from Data.HERO_NAMES (players don't type names; a
+## character customization screen will replace this later).
+func _fresh_name() -> String:
+	var taken := heroes.map(func(h): return h.name)
+	var free: Array = Data.HERO_NAMES.filter(func(n): return not taken.has(n))
+	return free.pick_random() if not free.is_empty() else Data.HERO_NAMES.pick_random()
 
 
 

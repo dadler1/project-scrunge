@@ -1,6 +1,5 @@
 extends Control
 
-var _name_edit: LineEdit
 var _ip_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
@@ -54,12 +53,6 @@ func _ready() -> void:
 		heroes_row.add_child(tr)
 	box.add_child(heroes_row)
 
-	box.add_child(Art.label("Your name"))
-	_name_edit = LineEdit.new()
-	_name_edit.text = Net.args.get("name", "Player")
-	_name_edit.max_length = 12
-	box.add_child(_name_edit)
-
 	var single := Button.new()
 	single.text = "Single Player"
 	single.pressed.connect(_on_single)
@@ -112,9 +105,9 @@ func _ready() -> void:
 		_on_join.call_deferred()
 
 
+## Heroes get generated names (Net._fresh_name); --name=<n> sets one for tests.
 func _player_name() -> String:
-	var n := _name_edit.text.strip_edges()
-	return n if n != "" else "Player"
+	return Net.args.get("name", "")
 
 
 func _port() -> int:

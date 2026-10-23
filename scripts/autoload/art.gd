@@ -55,7 +55,7 @@ const RECOLORS := {
 # Sprites can be drawn at double resolution (2x the pixels, more detail): they show at the same size
 # on screen as the originals. A PNG bigger than its kind's original size (below, by id prefix or id;
 # everything else is 16) counts as a 2x sprite.
-const SIZE_1X := {"ab_": 16, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
+const SIZE_1X := {"ab_": 16, "hud_": 24, "i_": 8, "s_": 8, "it_": 8, "c_": 8, "g_": 8, "p_": 8, "t_": 8, "a_": 8, "wi_": 8,
 	"icon_": 11, "w_": 10, "pedestal": 28}
 const SIZE_1X_DEFAULT := 16  # heroes, monsters, event objects
 # The restyled art's shades of each palette colour (see shade()): itself, its lit edge, its half-shade.
@@ -431,7 +431,7 @@ const TOKEN_KEYWORDS := {"{hp}": "hp", "{mana}": "mana", "{sta}": "stamina", "{a
 	"{dex}": "dex", "{def}": "def", "{pres}": "def", "{mres}": "def", "{spd}": "spd"}
 # Words coloured by kind (whole words, any case). Status names are added from Data.STATUSES.
 const KEYWORD_WORDS := {
-	"hp": ["HP", "health"], "mana": ["Mana"], "stamina": ["Stamina"], "atk": ["ATK", "attack power"],
+	"hp": ["HP"], "mana": ["Mana"], "stamina": ["Stamina"], "atk": ["ATK", "attack power"],
 	"int": ["INT", "Intellect"], "dex": ["DEX", "Dexterity"], "def": ["DEF", "PRES", "MRES", "Defense"], "spd": ["SPD", "Speed"],
 	"enemy": ["enemy", "enemies", "an enemy", "foe", "foes", "monster", "monsters"],
 	"ally": ["you", "your", "yours", "yourself", "ally", "allies", "an ally", "party", "the party"],
