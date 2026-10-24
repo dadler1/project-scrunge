@@ -55,7 +55,7 @@ func say(text: String, style := "goo", hold := 3.5, width := 150.0) -> void:
 	add_theme_color_override("default_color", _style.color)
 	add_theme_color_override("font_outline_color", _style.outline)
 	add_theme_constant_override("outline_size", 3)
-	self.text = "[goo]%s[/goo]" % text.replace("[", "[lb]")
+	self.text = text.replace("[", "[lb]")  # no [goo] wiggle for now (too much); _Goo stays installed for later
 	visible_characters = 0
 	_shown = 0.0
 	_left = hold if hold > 0.0 else -1.0
