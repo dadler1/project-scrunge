@@ -413,7 +413,7 @@ func _refresh_turn_bar() -> void:
 	var w := 0.0
 	for t in Rules.turn_order(state, 2):
 		var now: bool = t.uid == state.get("active", -1) and t.round == state.round
-		var need := (29.0 if now else 24.0) + (17.0 if t.round != last_round else 0.0) + (1.0 if w > 0.0 else 0.0)
+		var need := (TurnSlot.NOW_SIZE.x if now else TurnSlot.SIZE.x) + (17.0 if t.round != last_round else 0.0) + (1.0 if w > 0.0 else 0.0)
 		if shown >= 12 or w + need > max_w:
 			break
 		w += need
@@ -434,12 +434,17 @@ func _refresh_turn_bar() -> void:
 
 
 ## [b]TurnSlot[/b]: One portrait in the turn order bar (gold frame = acting now, red = enemy, blue =
-## hero).
+## hero). The portrait keeps its proportions: the box is a little wider than tall, so the sprite is
+## shown full width with its empty top or bottom rows cropped, never squeezed.
 ##
 ## [b]Relationships:[/b] extends Control; made by the turn order bar for each upcoming turn.[br]
-## [b]Functions:[/b] setup, _draw.
+## [b]Functions:[/b] setup, _crop, _draw.
 class TurnSlot extends Control:
+	const SIZE := Vector2(30, 25)
+	const NOW_SIZE := Vector2(34, 29)
+
 	var _tex: Texture2D
+	var _src := Rect2()  # the part of the sprite shown, in the sprite's own (shown) pixels
 	var _now := false
 	var _enemy := false
 
@@ -454,8 +459,26 @@ class TurnSlot extends Control:
 		_tex = tex
 		_now = now
 		_enemy = c.team == "enemy"
-		custom_minimum_size = Vector2(29, 29) if now else Vector2(24, 25)
+		custom_minimum_size = NOW_SIZE if now else SIZE
 		mouse_filter = MOUSE_FILTER_STOP
+		_src = _crop(tex, custom_minimum_size - Vector2(4, 4))
+
+	## [b]_crop[/b](tex: Texture2D, box: Vector2) -> Rect2[br]
+	## The part of a sprite that fills a box of this shape without squeezing it: its full width, and
+	## as many rows as the box's shape allows, centred on its drawn pixels.[br]
+	## [b]Inputs:[/b][br]
+	## - [param tex] (Texture2D): the sprite[br]
+	## - [param box] (Vector2): the box it's drawn in[br]
+	## [b]Outputs:[/b] Rect2: the part to draw, in the sprite's shown pixels
+	static func _crop(tex: Texture2D, box: Vector2) -> Rect2:
+		var full := Vector2(tex.get_width(), tex.get_height())
+		var h := minf(full.y, full.x * box.y / box.x)
+		var mid := full.y / 2.0
+		var img := Art.image(tex)
+		if img != null:
+			var used := img.get_used_rect()
+			mid = (used.position.y + used.size.y / 2.0) * full.y / img.get_height()
+		return Rect2(0, clampf(mid - h / 2.0, 0.0, full.y - h), full.x, h)
 
 	## [b]_draw[/b]() -> void[br]
 	## Draws the portrait and its frame: gold for now, red for monsters, blue for heroes.[br]
@@ -464,7 +487,7 @@ class TurnSlot extends Control:
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color("120f22"))
-		draw_texture_rect(_tex, r.grow(-2), false)
+		draw_texture_rect_region(_tex, r.grow(-2), _src)
 		var col := Color("f1c40f") if _now else (Color("c0392b") if _enemy else Color("3d7cf0"))
 		# Borders are drawn inside the slot so neighbours never overlap.
 		var w := 3.0 if _now else 2.0
@@ -1764,6 +1787,8 @@ class UnitView extends Control:
 
 	const _R = preload("res://scripts/combat/combat_rules.gd")
 	const INTENT_SIZE := 16.0
+	const STATUS_SIZE := 16.0  # status and passive icons under the HP bar
+	const INTENT_GAP := 8.0  # between the top of the sprite and the bottom of its intent icon
 
 	var ui  # combat_ui (untyped: reads its `state`)
 	var uid := -1
@@ -1854,26 +1879,29 @@ class UnitView extends Control:
 		_down_label.size = Vector2(84, 10)
 		_down_label.visible = false
 		add_child(_down_label)
-		# Statuses and passives: icons under the bars, clear of the intent above the head.
+		# Statuses and passives: icons under the HP bar, starting at its left edge.
 		_status_row = HBoxContainer.new()
-		_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_status_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 		_status_row.add_theme_constant_override("separation", 1)
 		_body = _body_rect(tex)
 		_head_y = _body.position.y
-		_status_row.position = Vector2(0, y + 1.0)
-		_status_row.size = Vector2(84, 9)
+		# Squash and stretch around the feet (the art's lowest pixels), not the empty rows below them.
+		_sprite.pivot_offset = Vector2(px / 2.0, _body.end.y)
+		_status_row.position = Vector2(_hp_bar.position.x, y + 1.0)
+		_status_row.size = Vector2(84 - _hp_bar.position.x, STATUS_SIZE)
 		add_child(_status_row)
 		if c.team == "enemy":
 			# The intent sits above the statuses with its icon centered over the monster's head
 			# (the damage number to its right).
 			_intent_box = HBoxContainer.new()
 			_intent_box.add_theme_constant_override("separation", 2)
-			_intent_box.position = Vector2(42 - INTENT_SIZE / 2.0, _head_y - 3 - INTENT_SIZE)
+			_intent_box.position = Vector2(42 - INTENT_SIZE / 2.0, _head_y - INTENT_GAP - INTENT_SIZE)
 			_intent_box.size = Vector2(84 - (42 - INTENT_SIZE / 2.0), INTENT_SIZE)
 			_intent_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 			add_child(_intent_box)
 			_intent_icon = TextureRect.new()
 			_intent_icon.custom_minimum_size = Vector2(INTENT_SIZE, INTENT_SIZE)
+			_intent_icon.size_flags_vertical = SIZE_SHRINK_CENTER  # stays square beside a taller number
 			_intent_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_intent_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_intent_icon.mouse_filter = MOUSE_FILTER_STOP
@@ -1884,6 +1912,7 @@ class UnitView extends Control:
 			_intent_box.add_child(_intent_icon)
 			_intent_value = _outlined("", 10, Color("ffb070"))
 			_intent_value.mouse_filter = MOUSE_FILTER_IGNORE
+			_intent_value.size_flags_vertical = SIZE_SHRINK_CENTER
 			_intent_box.add_child(_intent_value)
 		shown_hp = c.hp
 
@@ -1927,6 +1956,7 @@ class UnitView extends Control:
 	## [b]Outputs:[/b] none.
 	func _set_intent_glow(on: bool) -> void:
 		_intent_glow = on
+		_intent_icon.pivot_offset = _intent_icon.size / 2.0  # grows around its own centre
 		var tw := _intent_icon.create_tween().set_parallel()
 		tw.tween_property(_intent_icon, "scale", Vector2.ONE * (1.2 if on else 1.0), 0.1)
 		tw.tween_property(_intent_icon, "self_modulate", Color(1.7, 1.6, 1.2) if on else Color.WHITE, 0.1)
@@ -2012,7 +2042,9 @@ class UnitView extends Control:
 		for pas in passives:
 			var p_icon := TextureRect.new()
 			p_icon.texture = Art.sprite("p_" + pas.id if pas.has("id") and Art.has_sprite("p_" + pas.id) else "s_passive")
-			p_icon.custom_minimum_size = Vector2(8, 8)
+			p_icon.custom_minimum_size = Vector2(STATUS_SIZE, STATUS_SIZE)
+			p_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			p_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			p_icon.tooltip_text = "Passive - %s: %s" % [pas.name, Art.words(pas.desc)]
 			p_icon.mouse_filter = MOUSE_FILTER_STOP
 			_status_row.add_child(p_icon)
@@ -2026,7 +2058,9 @@ class UnitView extends Control:
 			hb.mouse_filter = MOUSE_FILTER_STOP
 			var icon := TextureRect.new()
 			icon.texture = Art.sprite("s_" + k)
-			icon.custom_minimum_size = Vector2(8, 8)
+			icon.custom_minimum_size = Vector2(STATUS_SIZE, STATUS_SIZE)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.mouse_filter = MOUSE_FILTER_IGNORE
 			hb.add_child(icon)
 			var n := ""
@@ -2037,7 +2071,8 @@ class UnitView extends Control:
 			elif st.turns < 90 and k != "evade":
 				n = str(st.turns)
 			if n != "":
-				var l := _outlined(n, 6, Color.WHITE)
+				var l := _outlined(n, 8, Color.WHITE)
+				l.size_flags_vertical = SIZE_SHRINK_END  # the count sits at the icon's bottom corner
 				hb.add_child(l)
 			_status_row.add_child(hb)
 		if _intent_box:
@@ -2127,12 +2162,14 @@ class UnitView extends Control:
 
 	# ---- animations
 	## [b]feet_y[/b]() -> float[br]
-	## y of the unit's feet within the view (where it stands on the floor; flyers hover above
-	## it).[br]
+	## y of the unit's feet within the view: the sprite's lowest drawn pixels (not the empty rows some
+	## art has below them), where it stands on the floor and its shadow falls; flyers hover above
+	## it.[br]
 	## [b]Inputs:[/b] none.[br]
 	## [b]Outputs:[/b] float: the y position
 	func feet_y() -> float:
-		return _px + (FLY_HEIGHT if flying else 0.0)
+		var bottom := _body.end.y if _body.size.y > 0.0 else float(_px)
+		return bottom + (FLY_HEIGHT if flying else 0.0)
 
 	## [b]lunge[/b](dx: float, heavy: bool) -> void[br]
 	## Lunges stay level along the floor; flyers swoop down to strike and fly back up.[br]
@@ -2314,7 +2351,7 @@ class UnitView extends Control:
 			draw_set_transform(Vector2(42, feet_y() - 1), 0.0, Vector2(1.0, 0.3))
 			draw_circle(Vector2.ZERO, _px * (0.26 if flying else 0.36), Color(0, 0, 0, 0.3 if flying else 0.4))
 			draw_set_transform(Vector2.ZERO)
-		var feet := Vector2(42, _px - 2)
+		var feet := Vector2(42, feet_y() - 2)
 		match pose:
 			"cast":
 				# Rotating magic circle under the feet with orbiting sparks.
@@ -2339,7 +2376,7 @@ class UnitView extends Control:
 				draw_arc(Vector2(42, _px * 0.5), _px * 0.62, 0, TAU, 32, Color("e0c0ff"), 1.0)
 		if _intent_glow and _intent_box.visible:
 			# A soft pulsing halo behind the hovered intent icon.
-			var c := _intent_box.position + Vector2(INTENT_SIZE, INTENT_SIZE) / 2.0
+			var c := _intent_box.position + _intent_icon.position + _intent_icon.size / 2.0  # on the icon itself
 			var pulse := 0.5 + 0.5 * sin(_t * 8.0)
 			draw_circle(c, INTENT_SIZE * 0.95, Color(1, 0.85, 0.4, 0.18 + 0.1 * pulse))
 			draw_circle(c, INTENT_SIZE * 0.65, Color(1, 0.9, 0.55, 0.3 + 0.1 * pulse))
