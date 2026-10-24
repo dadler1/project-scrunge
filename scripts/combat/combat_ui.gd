@@ -93,6 +93,7 @@ const GUARD_COLORS := {"PERFECT!": Color("f1c40f"), "CAUGHT!": Color("ff6b6b")}
 var combat: Node
 var state := {}
 var _views := {}
+var _speech := {}  # combatant uid -> their speech line on screen (one at a time each)
 var _field: Control
 var _units_layer: Control
 var _fx: FxLayer
@@ -657,9 +658,12 @@ func _play_event(e: Dictionary) -> void:
 			if v:
 				v.die()
 		"say":
-			# A talking monster's line, beside it (see Rules.monster_say).
+			# A talking monster's line, beside it (see Rules.monster_say); a new line replaces its last.
 			if v:
+				if is_instance_valid(_speech.get(e.uid)):
+					_speech[e.uid].queue_free()
 				var s := SpeechText.new()
+				_speech[e.uid] = s
 				s.z_index = 3
 				_units_layer.add_child(s)
 				s.say(e.text, e.get("voice", "goo"), 2.2, 120.0)
