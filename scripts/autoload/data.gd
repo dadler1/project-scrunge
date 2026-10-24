@@ -272,7 +272,7 @@ const LOOT_BASE := [
 	{"chance": 0.04, "cantrip": "random"},
 	{"chance": 0.01, "pick": ["lucky_charm", "focus_ring", "warding_charm"]},  # a rare find
 ]
-const BAG_SIZE := 12      # bag slots per hero (gear and items; cantrips live separately)
+const BAG_SIZE := 8       # bag slots per hero (gear and items; cantrips live separately)
 const COINS := ["gold", "silver", "copper"]  # biggest first; money is kept as a copper total
 const COIN_VALUES := {"gold": 100, "silver": 10, "copper": 1}
 const SELL_RATIO := 0.5   # merchants buy at half the base price

@@ -115,7 +115,7 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     and evolves it now (one of its two evolutions, like the boss's reward).
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
-- **Bag** (the bag top-right, or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of
+- **Bag** (the bag top-right, or I): every hero's look, stats, equipment slots and an 8-slot bag. Out of
   combat, drag to rearrange, drag gear onto its slot to equip (or back to unequip), drag an item
   onto another hero's tab to give it, or click a slot for Equip / Unequip / Give. Abilities and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.

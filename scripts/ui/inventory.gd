@@ -1,6 +1,6 @@
 extends Control
 ## [b]inventory.gd[/b]: Bag / character screen. Shows a hero wearing their gear, their stats,
-## equipment slots and a 12-slot bag, plus their abilities, cantrips, boons and curses as icons with
+## equipment slots and an 8-slot bag, plus their abilities, cantrips, boons and curses as icons with
 ## tooltips. Out of combat you can manage your own heroes' bags: drag between bag slots to
 ## rearrange, drag gear onto its equipment slot to equip (or back into the bag to unequip), drag an
 ## item onto another hero's tab to give it to them, or click a slot and use the buttons (Equip,
@@ -247,7 +247,7 @@ func _icon(tex: Texture2D) -> TextureRect:
 # ---------------------------------------------------------------- middle: gear and bag
 
 ## [b]_build_mid[/b](h: Dictionary) -> void[br]
-## The middle column: the equipment slots, the 12 bag slots and the details of the selected one.[br]
+## The middle column: the equipment slots, the 8 bag slots and the details of the selected one.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
