@@ -90,8 +90,16 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   trap, curse, boon or riddle when you step through. In co-op every player votes (most votes
   wins, a tie goes to the host's pick). 7 rooms, then the boss.
 - **Rooms**:
-  - **Shop**: each hero spends their own coins on 1 piece of gear, 1 cantrip, 2 consumables or a
-    curse cleansing. Hover an offer for its details.
+  - **Shop**: a bartering stall seen over the merchant's counter (the hooded merchant's blanket,
+    the goblin's minecart, the ratfolk's crates). He brings out 4 offers one at a time, then
+    cleansing if anyone is cursed, then a special offer if he likes you enough. Click your bag
+    items and coin stacks to put them on the table (click again to take them back) and Offer: at
+    his hidden price or more he sells; under it he says how much more he wants (Pay). Items trade
+    at 60% of their price, double for what he secretly loves this visit, next to nothing for what
+    he hates; hover an item to see his reaction. Haggle for a discount at the risk of annoying him
+    (every price goes up). His mood (loved goods, generous deals, big bundles; hated goods, insults,
+    failed haggles) decides the special offer. In co-op everyone shares the table and whoever makes
+    the offer gets the item; Pass needs everyone. There is no selling.
   - **Trap**: every hero either reacts (the trap's QTE decides the damage) or tries to disarm
     it: the same QTE, easier with more of the trap's stat (DEX for spike pit and blade, ATK for
     the cave-in, Intellect for hex runes) and with DEX. Good/Perfect disarms it and keeps the loot;
@@ -107,10 +115,9 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     and evolves it now (one of its two evolutions, like the boss's reward).
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
-- **Bag** (button or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of
+- **Bag** (the bag top-right, or I): every hero's look, stats, equipment slots and a 12-slot bag. Out of
   combat, drag to rearrange, drag gear onto its slot to equip (or back to unequip), drag an item
-  onto another hero's tab to give it, or click a slot for Equip / Unequip / Give / Sell (Sell
-  only at a merchant, for half the price). Abilities and cantrips show as icons with full
+  onto another hero's tab to give it, or click a slot for Equip / Unequip / Give. Abilities and cantrips show as icons with full
   tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
 - **Icons in text**: event and combat text show HP, coins, Mana and Stamina as icons, and stats as
   an icon followed by their short name (`Art.rich`); tooltips spell them out.

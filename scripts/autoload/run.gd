@@ -305,7 +305,7 @@ func add_gear(hero_id: int, eq_id: String) -> String:
 	if give_item(h, eq_id):
 		return "in the bag"
 	h.coins += Data.sell_price(eq_id)
-	return "bag full, sold for %dg" % Data.sell_price(eq_id)
+	return "bag full, sold for %s" % Art.money(Data.sell_price(eq_id))
 
 
 ## After a fight: keep only the consumables that weren't used.
@@ -328,7 +328,7 @@ func bag_locked() -> bool:
 
 
 ## Any peer: ask the host to change a bag.
-## p: {"action": "swap"|"equip"|"unequip"|"give"|"sell", "hero", "from", "to", "slot", "to_hero"}
+## p: {"action": "swap"|"equip"|"unequip"|"give", "hero", "from", "to", "slot", "to_hero"}
 func request_bag(p: Dictionary) -> void:
 	if Net.is_host():
 		_h_bag(p)
@@ -380,11 +380,6 @@ func _h_bag(p: Dictionary) -> void:
 				return
 			if give_item(other, h.bag[from]):
 				h.bag[from] = ""
-		"sell":
-			if room != "shop" or not valid_from or h.bag[from] == "":
-				return
-			h.coins += Data.sell_price(h.bag[from])
-			h.bag[from] = ""
 		_:
 			return
 	sync()

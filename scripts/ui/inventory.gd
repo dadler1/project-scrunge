@@ -4,7 +4,7 @@ extends Control
 ## Out of combat you can manage your own heroes' bags:
 ##   drag between bag slots to rearrange, drag gear onto its equipment slot to equip (or back
 ##   into the bag to unequip), drag an item onto another hero's tab to give it to them,
-##   or click a slot and use the buttons (Equip, Unequip, Give, and Sell at a merchant).
+##   or click a slot and use the buttons (Equip, Unequip, Give).
 ## Every change is a request to the host (Run.request_bag), which validates and syncs it.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
@@ -249,8 +249,6 @@ func _show_details(h: Dictionary) -> void:
 	var id := _selected_id(h)
 	if id == "":
 		var hint := "Click a slot for details. Drag to rearrange, equip, unequip, or onto a hero's tab to give."
-		if Run.room == "shop":
-			hint += " The merchant buys at %d%% of the price." % int(Data.SELL_RATIO * 100)
 		var l := Art.label(hint, 7, Color("8a80c0"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.custom_minimum_size = Vector2(224, 0)
@@ -270,8 +268,6 @@ func _show_details(h: Dictionary) -> void:
 		for other in Run.heroes:
 			if other.id != h.id:
 				row.add_child(_btn("Give to %s" % other.name, {"action": "give", "hero": h.id, "from": i, "to_hero": other.id}))
-		if Run.room == "shop":
-			row.add_child(_btn("Sell for %dg" % Data.sell_price(id), {"action": "sell", "hero": h.id, "from": i}))
 	else:
 		row.add_child(_btn("Unequip", {"action": "unequip", "hero": h.id, "slot": _selected.slot}, not h.bag.has("")))
 
@@ -282,7 +278,7 @@ func _btn(text: String, payload: Dictionary, disabled := false) -> Button:
 	b.disabled = disabled
 	b.add_theme_font_size_override("font_size", 8)
 	b.pressed.connect(func():
-		if payload.action in ["sell", "give"]:
+		if payload.action == "give":
 			_selected = {}
 		Run.request_bag(payload))
 	return b
@@ -296,7 +292,7 @@ func item_name(id: String) -> String:
 
 ## Organized tooltip (RichTip markup) for a bag or equipment item.
 func item_tooltip(id: String, h: Dictionary) -> String:
-	var sells := "\n~A merchant buys it for %s." % Art.money(Data.sell_price(id))
+	var sells := "\n~Worth about %s in trade." % Art.money(Data.trade_value(id))
 	if Data.is_gear(id):
 		return Rules.gear_tooltip(id) + sells
 	var user := Run.stats(h)

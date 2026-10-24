@@ -535,16 +535,60 @@ const PRICES := {
 	"oak_staff": 46, "dagger": 30, "bone_knife": 42, "leather_vest": 40, "chainmail": 52, "mage_robe": 44,
 	"lucky_charm": 38, "mana_amulet": 40, "giants_belt": 50, "focus_ring": 40, "warding_charm": 40,
 }
-const SHOP_STOCK := {"equipment": 1, "item": 2, "cantrip": 1}  # plus the Cleanse Curse service
+# Shops are bartering stalls (see shop_event.gd). The merchant brings out SHOP_OFFERS offers one at
+# a time (gear, consumables or cantrips), then cleansing if anyone is cursed, then a special offer
+# if his mood reached SHOP_SPECIAL_MOOD. Players put items and coins on the table: coins count at
+# face value, items at TRADE_VALUE of their price (x2 for a category he loves, x0.2 for one he
+# hates: TASTE_MULT). His price is hidden; below it he counters with how much more he wants.
+const SHOP_OFFERS := 4
 const SHOP_CLEANSE_PRICE := 35
+const SHOP_SPECIAL_MOOD := 3       # mood the special offer needs (moods start at 0)
+const SHOP_SPECIAL_DISCOUNT := 0.7  # the special offer's price, of its usual
+const SHOP_INSULT := 0.5           # offers under this share of his price: he's insulted (mood -1)
+const SHOP_GENEROUS := 1.2         # deals at this share of his price or more: mood +1
+const SHOP_BUNDLE := 3             # deals with this many things, or things from 2+ players: mood +1
+const SHOP_PRICE_SPREAD := 0.1     # his prices vary by up to this much either way
+const TRADE_VALUE := 0.6
+const TASTE_MULT := {"love": 2.0, "hate": 0.2}
+# Haggling: a push works at chance (minus per_push for each earlier push on this offer) and takes
+# discount off its price; a failed one annoys him: every price +annoyed for the rest of the visit.
+const HAGGLE := {"chance": 0.6, "per_push": 0.15, "discount": 0.15, "annoyed": 0.10}
+# What a merchant can secretly love or hate (one of each per visit): gear by its slot, or a list.
+const TRADE_CATEGORIES := {
+	"weapons": {"name": "weapons", "slot": "weapon"},
+	"armor": {"name": "armor", "slot": "armor"},
+	"trinkets": {"name": "trinkets", "slot": "trinket"},
+	"potions": {"name": "potions", "items": ["health_potion", "elixir", "smelling_salts"]},
+	"throwables": {"name": "throwables", "items": ["throwing_knife", "bomb"]},
+	"fire": {"name": "fire things", "items": ["bomb", "war_axe"]},
+	"shiny": {"name": "shiny things", "items": ["lucky_charm", "mana_amulet", "warding_charm", "focus_ring", "mage_robe", "oak_staff"]},
+}
+# The merchants. stand: how their stall is drawn (blanket, minecart, crates). love / hate: how they
+# react when you hover an item they love or hate over the counter (see shop_event.gd's _react).
 const SHOP_INTROS := [
-	{"name": "Wandering Merchant", "art": "merchant",
+	{"name": "Wandering Merchant", "art": "merchant", "stand": "blanket", "love": "sparkle", "hate": "eyeroll",
 		"desc": "A hooded merchant has spread a blanket of wares across the tunnel floor.",
-		"say": "Coin only. Each piece sold once.", "voice": "goo"},
-	{"name": "Goblin Bazaar", "art": "goblin",
+		"say": "Coin and goods only. Each piece shown once.", "voice": "goo"},
+	{"name": "Goblin Bazaar", "art": "goblin", "stand": "minecart", "love": "hop", "hate": "tongue",
 		"desc": "A surprisingly honest goblin runs a stall out of an old minecart.",
 		"say": "Cheap! Mostly not stolen!", "voice": "goo"},
+	{"name": "Ratfolk Peddler", "art": "ratfolk", "stand": "crates", "love": "squeak", "hate": "tail",
+		"desc": "A twitchy ratfolk has stacked crates into a stall and keeps sniffing at your pockets.",
+		"say": "Squeak! Trades! Good trades!", "voice": "goo"},
 ]
+# What merchants say (a random line of the kind; %s = an amount of money).
+const SHOP_LINES := {
+	"offer": ["How about this?", "Fresh stock! Barely used.", "This one's special. Probably."],
+	"counter": ["Add %s and it's yours.", "%s more and we have a deal."],
+	"insult": ["You insult me!", "Ha! No."],
+	"deal": ["Pleasure doing business!", "Sold!", "A fine trade."],
+	"haggle_ok": ["Fine, fine... a little cheaper.", "You drive a hard bargain."],
+	"haggle_bad": ["Greedy! Prices just went up.", "Now you've annoyed me."],
+	"pass": ["Suit yourself.", "Your loss."],
+	"cleanse": ["Cursed? I can lift that. For a price."],
+	"special": ["You've been good to me... I saved this one for you.", "A special deal, just for you."],
+	"done": ["That's all I've got. Come again!", "Sold out! Well, for you."],
+}
 
 # art: the event picture (default icon_trap). qte: the QTE each hero plays. damage: fraction of max HP lost per quality [Miss, Good, Perfect].
 # disarm: heroes with this stat can disarm the trap safely instead of playing the QTE.
@@ -698,6 +742,18 @@ func price(id: String) -> int:
 
 
 ## What a merchant pays for an item or piece of gear.
+## What an item counts for on a merchant's table, before his tastes (see TRADE_VALUE).
+func trade_value(id: String) -> int:
+	return maxi(1, int(round(price(id) * TRADE_VALUE)))
+
+
+## The trade categories (TRADE_CATEGORIES keys) an item or piece of gear belongs to.
+func trade_categories(id: String) -> Array:
+	var slot: String = EQUIPMENT.get(id, {}).get("slot", "")
+	return TRADE_CATEGORIES.keys().filter(func(k):
+		return TRADE_CATEGORIES[k].get("slot", "-") == slot or TRADE_CATEGORIES[k].get("items", []).has(id))
+
+
 func sell_price(id: String) -> int:
 	return maxi(1, int(price(id) * SELL_RATIO))
 

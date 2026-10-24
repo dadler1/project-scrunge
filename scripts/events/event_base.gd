@@ -41,6 +41,9 @@ var _overlay: Control
 var _strip: HeroStrip
 var _portrait: HeroPortrait
 var _scene: Control
+var _main: Panel          # the room's panel (a full stage replaces its usual contents)
+var _header: Array = []   # the art frame, title, description and content scroll
+var _stage: Control       # see full_stage()
 var _qte_busy := false
 var _auto_done := {}  # autoplay: keys already acted on
 
@@ -90,6 +93,7 @@ func _build_frame() -> void:
 	main.position = Vector2(8, 32)
 	main.size = Vector2(624, HeroPortrait.CORNER.y - 36)  # ends above the corner portrait
 	add_child(main)
+	_main = main
 	var art_frame := Panel.new()
 	art_frame.position = Vector2(8, 8)
 	art_frame.size = Vector2(64, 64)
@@ -119,6 +123,7 @@ func _build_frame() -> void:
 	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 4)
 	scroll.add_child(body)
+	_header = [art_frame, _title, _desc, scroll]
 	# Guardrail: whenever a room re-renders, rows of buttons get one width and font (none cut).
 	body.child_entered_tree.connect(func(_n): _queue_fit())
 	# A scene of the event fills whatever the room's content leaves empty below it.
@@ -145,6 +150,21 @@ func _build_frame() -> void:
 	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_overlay)
 	_desc.text = Art.rich("Waiting for all players...") if Net.is_online() else ""
+
+
+## For rooms with their own look (the shop's counter): hides the room panel's usual art, title,
+## description, content and scene, and returns an empty Control filling the panel to build in.
+func full_stage() -> Control:
+	if _stage == null:
+		for n in _header:
+			n.visible = false
+		_scene.visible = false
+		_stage = Control.new()
+		_stage.position = Vector2.ZERO
+		_stage.size = _main.size
+		_stage.clip_contents = true
+		_main.add_child(_stage)
+	return _stage
 
 
 ## The speaker's line (state "say") beside them in the room's scene, in their voice; when there's
@@ -244,6 +264,8 @@ func _fit_body() -> void:
 ## The event's scene sits right under the room's content and fills the panel down to its bottom
 ## (hidden when the content leaves too little room, or the room has no scene, like the shop).
 func _place_scene() -> void:
+	if _stage != null:
+		return
 	var id: String = state.get("art", "")
 	var top := SCENE_TOP + body.get_combined_minimum_size().y + 6.0
 	_scene.visible = EventScene.has_scene(id) and SCENE_BOTTOM - top >= SCENE_MIN_H
