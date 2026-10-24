@@ -32,7 +32,6 @@ const RARITY_COLORS := {"common": Color("d0c8f0"), "uncommon": Color("7ee081"), 
 
 # Weapon each class holds when nothing is equipped, where its hand is (pixel in the 16x16
 # body), and each weapon sprite's grip pixel. Armor recolors the torso rows of the body.
-const CLASS_WEAPON := {"warrior": "w_iron_sword", "hunter": "w_short_bow", "mage": "w_apprentice_staff", "rogue": "w_dagger"}
 const CLASS_HAND := {"warrior": Vector2i(12, 8), "hunter": Vector2i(12, 8), "mage": Vector2i(13, 9), "rogue": Vector2i(13, 9)}
 const WEAPON_GRIPS := {
 	"w_iron_sword": Vector2i(1, 7), "w_rusty_sword": Vector2i(1, 7), "w_apprentice_staff": Vector2i(1, 4),
@@ -326,7 +325,8 @@ func _missing() -> Texture2D:
 
 ## [b]hero_sprite[/b](cls: String, gear: Dictionary) -> Texture2D[br]
 ## A hero wearing their gear: weapon in hand, armor recoloring the torso (trinkets don't show). gear
-## = {"weapon": equipment id or "", "armor": equipment id or ""}. Built from the class's PNG: armor
+## = {"weapon": equipment id or "", "armor": equipment id or ""}; no gear (the class's own look in
+## menus) is bare hands and plain clothes. Built from the class's PNG: armor
 ## swaps the torso's palette colours (CLASS_TORSO) for the armor's, and the weapon's PNG is drawn
 ## with its grip (WEAPON_GRIPS) on the hand (CLASS_HAND).[br]
 ## [b]Inputs:[/b][br]
@@ -337,7 +337,7 @@ func _missing() -> Texture2D:
 func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 	var weapon_id: String = gear.get("weapon", "")
 	var armor_id: String = gear.get("armor", "")
-	var key := "hero_%s_%s_%s" % [cls, weapon_id if gear.has("weapon") else "default", armor_id]
+	var key := "hero_%s_%s_%s" % [cls, weapon_id, armor_id]
 	if _cache.has(key):
 		return _cache[key]
 	if not has_sprite(cls):
@@ -350,8 +350,8 @@ func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 			swap[ch] = armor.light
 		for ch in torso.dark:
 			swap[ch] = armor.dark
-	# No gear given at all (menus): show the class's starting weapon. An empty slot: bare hands.
-	var w_sprite: String = CLASS_WEAPON.get(cls, "") if not gear.has("weapon") else Data.EQUIPMENT.get(weapon_id, {}).get("look", "")
+	# Only gear actually worn shows: no weapon, bare hands.
+	var w_sprite: String = Data.EQUIPMENT.get(weapon_id, {}).get("look", "")
 	var has_weapon := w_sprite != "" and has_sprite(w_sprite)
 	# Hand, grip and torso rows are in original (1x) pixels: built at the higher of the body's and the
 	# weapon's resolution, a 1x part is scaled up to match.
