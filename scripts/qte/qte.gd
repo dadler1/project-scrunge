@@ -1,12 +1,13 @@
 extends Control
 ## [b]qte.gd[/b]: Base class for quick-time events. Subclasses implement _begin(), _qte_input() and
-## _draw_qte(). Emits finished(quality) with 0 = Miss, 1 = Good, 2 = Perfect.
+## _draw_qte(). Emits finished(quality) with 0 = Miss, 1 = Good, 2 = Perfect, or (defenses with
+## `parry` on) 3 = Parry: the sharpest sliver of a Perfect (Data.PARRY_SHARE), shown in PARRY_COLOR.
 ##
 ## [b]Relationships:[/b] extends Control; base class of timing_qte.gd, sequence_qte.gd, mash_qte.gd,
 ## direction_qte.gd and rhythm_qte.gd; staged by combat_ui.gd and event_base.gd, which wait for its
 ## finished signal; plays Sfx sounds.[br]
 ## [b]Functions:[/b] stage, setup, _ready, _autoplay, _process, _input, _finish, _draw, is_confirm,
-## dir_of, draw_arrow, _begin, _tick, _qte_input, _draw_qte.
+## dir_of, draw_arrow, parry_share, _begin, _tick, _qte_input, _draw_qte.
 
 signal finished(quality: int)
 
@@ -17,6 +18,11 @@ const COL_BG := Color("120f22")
 const COL_GOOD := Color("2e7d32")
 const COL_PERFECT := Color("f1c40f")
 const COL_TEXT := Color("eeeaff")
+const PARRY := 3
+const PARRY_COLOR := Color("8fe3ff")
+const RESULT_TEXT := ["MISS", "GOOD", "PERFECT!", "PARRY!"]
+const RESULT_SOUND := ["qte_miss", "qte_good", "qte_perfect", "parry"]
+const RESULT_COLOR := [Color("ff6b6b"), Color("7ee081"), COL_PERFECT, PARRY_COLOR]
 const STAGE_SCALE := 1.5  # QTEs are shown this much bigger, over a darkened screen (see stage())
 const STAGE_DIM := Color(0, 0, 0, 0.6)
 
@@ -24,6 +30,7 @@ var speed := 1.0
 var caption := ""
 var hint := ""
 var hint_override := ""  # replaces the QTE's own instructions (defenses word them their own way)
+var parry := false  # a defense: the sharpest sliver of its Perfect is a Parry (3)
 var done := false
 var elapsed := 0.0
 var _result_text := ""
@@ -85,13 +92,16 @@ func _ready() -> void:
 
 ## [b]_autoplay[/b]() -> void[br]
 ## Autoplay tests: after a short wait, finishes with a random result (30% Perfect, 50% Good, 20%
-## Miss).[br]
+## Miss; a defense parries 10% of the time instead of some Perfects).[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _autoplay() -> void:
 	await get_tree().create_timer(float(Net.args.get("auto_delay", randf_range(0.3, 0.8)))).timeout
 	if not done:
 		var roll := randf()
+		if parry and roll < 0.1:
+			_finish(PARRY)
+			return
 		_finish(2 if roll < 0.3 else (1 if roll < 0.8 else 0))
 
 
@@ -125,17 +135,18 @@ func _input(event: InputEvent) -> void:
 
 
 ## [b]_finish[/b](quality: int) -> void[br]
-## Ends the QTE with a result: shows MISS / GOOD / PERFECT! with its sound, then emits finished.[br]
+## Ends the QTE with a result: shows MISS / GOOD / PERFECT! / PARRY! with its sound, then emits
+## finished.[br]
 ## [b]Inputs:[/b][br]
-## - [param quality] (int): the result: 0 Miss, 1 Good, 2 Perfect[br]
+## - [param quality] (int): the result: 0 Miss, 1 Good, 2 Perfect, 3 Parry[br]
 ## [b]Outputs:[/b] none.
 func _finish(quality: int) -> void:
 	if done:
 		return
 	done = true
-	_result_text = ["MISS", "GOOD", "PERFECT!"][quality]
-	Sfx.play(["qte_miss", "qte_good", "qte_perfect"][quality])
-	_result_color = [Color("ff6b6b"), Color("7ee081"), COL_PERFECT][quality]
+	_result_text = RESULT_TEXT[quality]
+	Sfx.play(RESULT_SOUND[quality])
+	_result_color = RESULT_COLOR[quality]
 	queue_redraw()
 	await get_tree().create_timer(0.55).timeout
 	finished.emit(quality)
@@ -205,6 +216,15 @@ func draw_arrow(center: Vector2, dir: String, radius: float, color: Color) -> vo
 	for a in [0.0, 2.5, -2.5]:
 		pts.append(center + Vector2.from_angle(angle + a) * radius)
 	draw_colored_polygon(pts, color)
+
+
+## [b]parry_share[/b](kind: String) -> float[br]
+## How much of the Perfect counts as a Parry for this kind of minigame (0 when parrying is off).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): timing, rhythm, mash, direction or sequence[br]
+## [b]Outputs:[/b] float: the share (Data.PARRY_SHARE), or 0
+func parry_share(kind: String) -> float:
+	return Data.PARRY_SHARE.get(kind, 0.0) if parry else 0.0
 
 
 # ----- overridables

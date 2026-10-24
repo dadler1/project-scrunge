@@ -54,7 +54,8 @@ func _tick(delta: float) -> void:
 
 
 ## [b]_qte_input[/b](event: InputEvent) -> bool[br]
-## A click: Perfect in the zone's centre, Good in the zone, Miss outside it.[br]
+## A click: Parry in the very middle (defenses), Perfect in the zone's centre, Good in the zone,
+## Miss outside it.[br]
 ## [b]Inputs:[/b][br]
 ## - [param event] (InputEvent): the input event[br]
 ## [b]Outputs:[/b] bool: true when it was a click
@@ -62,12 +63,15 @@ func _qte_input(event: InputEvent) -> bool:
 	if not is_confirm(event):
 		return false
 	var d := absf(_t - _zone)
-	_finish(2 if d <= _perfect else (1 if d <= _good else 0))
+	if d <= _perfect * parry_share("timing"):
+		_finish(PARRY)
+	else:
+		_finish(2 if d <= _perfect else (1 if d <= _good else 0))
 	return true
 
 
 ## [b]_draw_qte[/b]() -> void[br]
-## Draws the bar, the zone with its Perfect centre and the marker.[br]
+## Draws the bar, the zone with its Perfect centre (and the parry sliver) and the marker.[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
@@ -75,6 +79,10 @@ func _draw_qte() -> void:
 	draw_rect(r, COL_BG)
 	draw_rect(Rect2(r.position.x + (_zone - _good) * r.size.x, r.position.y, _good * 2 * r.size.x, r.size.y), COL_GOOD)
 	draw_rect(Rect2(r.position.x + (_zone - _perfect) * r.size.x, r.position.y, _perfect * 2 * r.size.x, r.size.y), COL_PERFECT)
+	if parry:
+		# The parry sliver: a bright band in the middle of the Perfect zone (at least a pixel wide).
+		var w := maxf(1.0, _perfect * parry_share("timing") * 2 * r.size.x)
+		draw_rect(Rect2(r.position.x + _zone * r.size.x - w / 2.0, r.position.y - 2, w, r.size.y + 4), PARRY_COLOR)
 	draw_rect(r, Color("8a80c0"), false, 1.0)
 	var x := r.position.x + _t * r.size.x
 	draw_rect(Rect2(x - 1.5, r.position.y - 5, 3, r.size.y + 10), Color.WHITE)

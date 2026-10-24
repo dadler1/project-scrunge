@@ -341,8 +341,13 @@ const STATUSES := {
 # Every incoming hit is defended with a minigame (picked by the attack's style), graded per hit:
 # Miss (caught off guard), Hit, or Perfect. A hit deals its damage after PRES / MRES times the
 # grade's multiplier. An attack's side effects land on the grades in its "effect_on" (default all).
-const DEFENSE_GRADES := ["Miss", "Hit", "Perfect"]
-const DEFENSE_MULT := [1.5, 1.0, 0.5]
+const DEFENSE_GRADES := ["Miss", "Hit", "Perfect", "Parry"]
+const DEFENSE_MULT := [1.5, 1.0, 0.5, 0.0]
+# Parry: the sharpest sliver of a defense's Perfect (this share of it, per kind of minigame) negates
+# the hit and opens a counter-attack: the same minigame again, dealing this share of the parried
+# damage back to the attacker on a Miss / Good / Perfect.
+const PARRY_SHARE := {"timing": 0.1, "rhythm": 0.1, "mash": 0.3, "direction": 0.1, "sequence": 0.1}
+const COUNTER_MULT := [0.0, 0.5, 1.0]
 const DEFENSE_WINDOW := [0.14, 0.06]  # seconds either side of a beat for a Hit / a Perfect
 const DEFENSE_FORCE_WINDOW := {"light": 0.8, "normal": 1.0, "heavy": 1.25}  # heavy blows are easier to read
 const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense starts on its own

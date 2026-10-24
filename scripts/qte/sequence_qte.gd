@@ -34,8 +34,8 @@ func _tick(_delta: float) -> void:
 
 
 ## [b]_qte_input[/b](event: InputEvent) -> bool[br]
-## An arrow key: the right one moves on (all done within half the time: Perfect, otherwise Good), a
-## wrong one is a Miss.[br]
+## An arrow key: the right one moves on (all done within half the time: Perfect, otherwise Good;
+## within the first sliver of it, a Parry for defenses), a wrong one is a Miss.[br]
 ## [b]Inputs:[/b][br]
 ## - [param event] (InputEvent): the input event[br]
 ## [b]Outputs:[/b] bool: true when it was an arrow key
@@ -48,7 +48,10 @@ func _qte_input(event: InputEvent) -> bool:
 		return true
 	_index += 1
 	if _index >= _seq.size():
-		_finish(2 if elapsed <= _limit * 0.5 else 1)
+		if elapsed <= _limit * parry_share("sequence"):
+			_finish(PARRY)
+		else:
+			_finish(2 if elapsed <= _limit * 0.5 else 1)
 	return true
 
 
@@ -69,3 +72,6 @@ func _draw_qte() -> void:
 	var half_mark := bar.position.x + bar.size.x * 0.5
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, 4)), COL_PERFECT if frac > 0.5 else COL_GOOD)
 	draw_line(Vector2(half_mark, bar.position.y - 2), Vector2(half_mark, bar.end.y + 2), Color.WHITE)
+	if parry:
+		var px := bar.position.x + bar.size.x * (1.0 - parry_share("sequence"))
+		draw_line(Vector2(px, bar.position.y - 3), Vector2(px, bar.end.y + 3), PARRY_COLOR, 2.0)

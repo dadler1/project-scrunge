@@ -3,13 +3,14 @@ extends "res://scripts/qte/qte.gd"
 ## the strike line and lands on the attack's beat; press CLICK as each one lands. Heavy attacks are
 ## big notes with a wider window, light ones small with a tighter one, and the hero's DEF widens
 ## every window. Pressing off-beat fumbles the next note. `results` holds each hit's grade (0 Miss,
-## 1 Hit, 2 Perfect). Emits beat(i) when a note reaches the line and judged(i, q) as it is graded,
-## so the battlefield can animate the attacker and the hero in time with the minigame.
+## 1 Hit, 2 Perfect, 3 Parry: the tightest sliver of the Perfect window, when `parry` is on). Emits
+## beat(i) when a note reaches the line and judged(i, q) as it is graded, so the battlefield can
+## animate the attacker and the hero in time with the minigame.
 ##
 ## [b]Relationships:[/b] extends res://scripts/qte/qte.gd; a QTE (extends qte.gd) for every defense;
 ## built by combat_ui.gd, which listens to beat and judged to animate the attacker and the hero.[br]
-## [b]Functions:[/b] configure, _begin, _autoplay, _overall, _tick, _judge, _qte_input, _finish,
-## _px_per_sec, _draw_qte.
+## [b]Functions:[/b] configure, _begin, _autoplay, _auto_grade, _overall, _tick, _judge, _qte_input,
+## _finish, _px_per_sec, _draw_qte.
 
 signal beat(index: int)
 signal judged(index: int, quality: int)
@@ -74,13 +75,23 @@ func _autoplay() -> void:
 			if done or not is_inside_tree():
 				return
 			if _judged == i:
-				var roll := randf()
-				_judge(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
+				_judge(_auto_grade())
 		return
 	await get_tree().create_timer(delay).timeout
 	while not done and _judged < _times.size():
-		var roll := randf()
-		_judge(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
+		_judge(_auto_grade())
+
+
+## [b]_auto_grade[/b]() -> int[br]
+## Autoplay tests: a random grade for one note (25% Perfect, 50% Hit, 25% Miss; some Perfects are
+## Parries when parrying is on).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] int: the grade
+func _auto_grade() -> int:
+	var roll := randf()
+	if parry and roll < 0.08:
+		return PARRY
+	return 2 if roll < 0.25 else (1 if roll < 0.75 else 0)
 
 
 ## [b]_overall[/b]() -> int[br]
@@ -92,7 +103,7 @@ func _overall() -> int:
 		return 0
 	var total := 0
 	for r in results:
-		total += r
+		total += mini(r, 2)  # a Parry counts as a Perfect here
 	return int(round(float(total) / results.size()))
 
 
@@ -119,11 +130,11 @@ func _tick(_delta: float) -> void:
 ## [b]_judge[/b](q: int) -> void[br]
 ## Grades the next note and tells the battlefield (judged).[br]
 ## [b]Inputs:[/b][br]
-## - [param q] (int): the grade: 0 Miss, 1 Hit, 2 Perfect[br]
+## - [param q] (int): the grade: 0 Miss, 1 Hit, 2 Perfect, 3 Parry[br]
 ## [b]Outputs:[/b] none.
 func _judge(q: int) -> void:
 	results.append(q)
-	Sfx.play(["qte_miss", "qte_good", "qte_perfect"][q])  # instant feedback on every note
+	Sfx.play(RESULT_SOUND[q])  # instant feedback on every note
 	_marks.append({"q": q, "t": elapsed})
 	judged.emit(_judged, q)
 	_judged += 1
@@ -141,7 +152,10 @@ func _qte_input(event: InputEvent) -> bool:
 	var dt := absf(elapsed - t)
 	if not is_confirm(event):
 		return false
-	_judge(2 if dt <= _perfect else (1 if dt <= _good else 0))
+	if dt <= _perfect * parry_share("rhythm"):
+		_judge(PARRY)
+	else:
+		_judge(2 if dt <= _perfect else (1 if dt <= _good else 0))
 	return true
 
 
@@ -156,8 +170,13 @@ func _finish(quality: int) -> void:
 		return
 	done = true
 	var landed := results.filter(func(r): return r > 0).size()
-	_result_text = "%d/%d %s" % [landed, results.size(), "PERFECT!" if results.all(func(r): return r == 2) else "on beat"]
-	_result_color = [Color("ff6b6b"), Color("7ee081"), COL_PERFECT][quality]
+	var parries := results.filter(func(r): return r == PARRY).size()
+	_result_text = "%d/%d %s" % [landed, results.size(), "PERFECT!" if results.all(func(r): return r >= 2) else "on beat"]
+	_result_color = RESULT_COLOR[quality]
+	if parries > 0:
+		_result_text = "PARRY! " + _result_text if parries == results.size() else _result_text + " (%d parried)" % parries
+		_result_color = PARRY_COLOR
+		Sfx.play("parry")
 	queue_redraw()
 	await get_tree().create_timer(0.55).timeout
 	finished.emit(quality)
@@ -187,6 +206,9 @@ func _draw_qte() -> void:
 	var perf_w := _perfect * _px_per_sec()
 	draw_rect(Rect2(strike_x - good_w, lane.position.y, good_w * 2, lane.size.y), Color(COL_GOOD, 0.45))
 	draw_rect(Rect2(strike_x - perf_w, lane.position.y, perf_w * 2, lane.size.y), Color(COL_PERFECT, 0.45))
+	if parry:
+		var parry_w := maxf(1.5, perf_w * parry_share("rhythm"))  # never hidden under the strike line
+		draw_rect(Rect2(strike_x - parry_w, lane.position.y, parry_w * 2, lane.size.y), PARRY_COLOR)
 	draw_line(Vector2(strike_x, lane.position.y - 3), Vector2(strike_x, lane.end.y + 3), Color.WHITE, 1.0)
 	for i in _times.size():
 		if i < _judged:
@@ -201,7 +223,7 @@ func _draw_qte() -> void:
 	for m in _marks:
 		var age: float = elapsed - m.t
 		if age < 0.5:
-			var c: Color = [Color("ff6b6b"), Color("7ee081"), COL_PERFECT][m.q]
+			var c: Color = RESULT_COLOR[m.q]
 			c.a = 1.0 - age / 0.5
 			draw_arc(Vector2(strike_x, cy), 8.0 + age * 20.0, 0, TAU, 16, c, 2.0)
 	var font := get_theme_default_font()

@@ -61,6 +61,11 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   hero playing it and the monsters involved. A Miss does nothing (the cost
   is still spent). Every QTE runs at `Data.QTE_PACE` (1.75x) and no Perfect window is wider than
   `Data.QTE_PERFECT_MAX` (50 ms).
+- **Parry**: in a defense, the sharpest sliver of the Perfect (`Data.PARRY_SHARE`: the middle 10%
+  of the block zone or of each rhythm beat's window, filling the mash meter in the first 30% of
+  the time, sidestepping or finishing a counter-spell in the first 10%) is a Parry, marked in pale
+  blue. A parried hit deals no damage and opens a counter-attack: the same minigame again, sending
+  back 100% (Perfect), 50% (Good) or none (Miss) of what the parried hits would have dealt.
 - **Monster intents**: an icon above each monster shows what it will do next (attack,
   multi-hit, area attack, debuff, buff, defend, summon) with its damage after your resistance.
   Hover it for a compact card: name, type, target, damage type and one line of what it does.

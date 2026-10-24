@@ -28,7 +28,8 @@ var ui: CombatUI
 # ---- host only
 var _started := false
 var _intent := {}          # current enemy attack waiting for defenses
-var _defenses := {}        # target uid -> [defense grade per hit] (0 Miss, 1 Hit, 2 Perfect)
+var _defenses := {}        # target uid -> [defense grade per hit] (0 Miss, 1 Hit, 2 Perfect, 3 Parry)
+var _counters := {}        # target uid -> their counter-attack's result after a parry (0 Miss, 1 Good, 2 Perfect)
 var _intent_serial := 0
 var _rewards := {}         # hero id -> loot; erased as players confirm
 var _next_enemy_uid := 100
@@ -248,6 +249,7 @@ func _enemy_act(c: Dictionary) -> void:
 	_intent = {"serial": _intent_serial, "attacker": c.uid, "action": action, "targets": targets,
 		"beats": Rules.action_beats(action), "force": Rules.action_force(action)}
 	_defenses = {}
+	_counters = {}
 	state.phase = "enemy_intent"
 	var say: Array = []
 	Rules.monster_say(c, action.id, say)  # a taunt as it winds up
@@ -324,7 +326,8 @@ func _maybe_resolve_intent() -> void:
 	events.append({"type": "act", "uid": attacker.uid, "targets": intent.targets, "fx": intent.action.get("fx", "slash"),
 		"hits": intent.beats.size(), "heavy": intent.force == "heavy"})
 	for uid in intent.targets:
-		var perfects := Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, _defenses[uid], events)
+		var perfects := Rules.resolve_enemy_attack(attacker, Rules.find(state, uid), intent.action, _defenses[uid], events,
+			_counters.get(uid, 0))
 		_perfects += perfects
 		# For loot that needs every defended beat to be a Perfect.
 		state.def_beats = state.get("def_beats", 0) + intent.beats.size()
@@ -463,9 +466,10 @@ func _h_action(p: Dictionary) -> void:
 
 
 ## [b]_h_defense[/b](p: Dictionary) -> void[br]
-## Host: a hero's defense grades for the attack coming at them.[br]
+## Host: a hero's defense grades for the attack coming at them (3 = parried), and their
+## counter-attack's result when they parried.[br]
 ## [b]Inputs:[/b][br]
-## - [param p] (Dictionary): {"serial", "uid", "grades"}[br]
+## - [param p] (Dictionary): {"serial", "uid", "grades", "counter"}[br]
 ## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_defense(p: Dictionary) -> void:
@@ -477,8 +481,9 @@ func _h_defense(p: Dictionary) -> void:
 		return
 	var grades: Array = []
 	for r in p.get("grades", []).slice(0, _intent.beats.size()):
-		grades.append(clampi(int(r), 0, 2))
+		grades.append(clampi(int(r), 0, 3))  # 3: parried
 	_defenses[uid] = grades
+	_counters[uid] = clampi(int(p.get("counter", 0)), 0, 2) if grades.has(3) else 0
 	_maybe_resolve_intent()
 
 

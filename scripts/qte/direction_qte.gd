@@ -13,6 +13,7 @@ var _wait := 0.0
 var _shown_at := -1.0
 var _dir := ""
 var _worst := 2
+var _parried := true  # every arrow so far answered inside the parry sliver
 
 
 ## [b]_begin[/b]() -> void[br]
@@ -49,7 +50,8 @@ func _tick(_delta: float) -> void:
 
 ## [b]_qte_input[/b](event: InputEvent) -> bool[br]
 ## An arrow key: before the arrow or the wrong way is a Miss; the right way is Perfect if quick,
-## Good if slower (the worst round counts).[br]
+## Good if slower (the worst round counts), and a Parry (defenses) if every arrow was answered within
+## the first sliver of the Perfect window.[br]
 ## [b]Inputs:[/b][br]
 ## - [param event] (InputEvent): the input event[br]
 ## [b]Outputs:[/b] bool: true when it was an arrow key
@@ -61,10 +63,12 @@ func _qte_input(event: InputEvent) -> bool:
 		_finish(0)
 		return true
 	var reaction := elapsed - _shown_at
-	_worst = mini(_worst, 2 if reaction <= 0.38 / speed / Data.QTE_PACE else 1)
+	var perfect_window := 0.38 / speed / Data.QTE_PACE
+	_worst = mini(_worst, 2 if reaction <= perfect_window else 1)
+	_parried = _parried and reaction <= perfect_window * parry_share("direction")
 	_round += 1
 	if _round >= count:
-		_finish(_worst)
+		_finish(PARRY if _parried and _worst == 2 and parry else _worst)
 	else:
 		_next_round()
 	return true
@@ -79,5 +83,7 @@ func _draw_qte() -> void:
 	draw_rect(Rect2(c - Vector2(18, 18), Vector2(36, 36)), COL_BG)
 	if _shown_at >= 0.0:
 		draw_arrow(c, _dir, 15, COL_PERFECT)
+		if parry and elapsed - _shown_at <= 0.38 / speed / Data.QTE_PACE * parry_share("direction"):
+			draw_rect(Rect2(c - Vector2(19, 19), Vector2(38, 38)), PARRY_COLOR, false, 2.0)  # parry now!
 	else:
 		draw_string(get_theme_default_font(), c + Vector2(-20, 4), "...", HORIZONTAL_ALIGNMENT_CENTER, 40, 14, COL_TEXT)

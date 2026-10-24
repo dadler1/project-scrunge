@@ -99,8 +99,8 @@ const CAST_SOUNDS := {"magic": "magic", "fire": "fire", "frost": "frost", "heal"
 	"shield": "buff", "debuff": "debuff", "poison": "poison", "smoke": "dodge", "summon": "summon"}
 const STRIKE_SOUNDS := {"slash": "slash", "smash": "smash", "arrow": "arrow", "magic": "magic", "fire": "fire",
 	"frost": "frost", "poison": "poison"}
-const GUARD_SOUNDS := {"EVADE": "dodge", "PERFECT!": "parry", "CAUGHT!": "hit_heavy"}
-const GUARD_COLORS := {"PERFECT!": Color("f1c40f"), "CAUGHT!": Color("ff6b6b")}
+const GUARD_SOUNDS := {"EVADE": "dodge", "PERFECT!": "parry", "PARRY!": "parry", "CAUGHT!": "hit_heavy"}
+const GUARD_COLORS := {"PERFECT!": Color("f1c40f"), "PARRY!": Color("8fe3ff"), "CAUGHT!": Color("ff6b6b")}
 
 var combat: Node
 var state := {}
@@ -1318,8 +1318,9 @@ func _process_defense_queue() -> void:
 
 
 ## [b]_defend[/b](intent: Dictionary, uid: int) -> void[br]
-## Plays one hero's defense: the Defend! prompt, then the rhythm minigame (the attacker and the hero
-## move on its beats), then sends the grades.[br]
+## Plays one hero's defense: the Defend! prompt, then the attack's minigame (the attacker and the
+## hero move on its beats). Any parried hit opens a counter-attack: the same minigame again (see
+## _counter). Then the grades and the counter's result go to the host.[br]
 ## [b]Inputs:[/b][br]
 ## - [param intent] (Dictionary): a monster's attack ({"serial", "attacker", "action", "targets",
 ##   "beats", "force"})[br]
@@ -1348,6 +1349,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	if kind == "rhythm":
 		# One note per hit: the attacker swings on every beat and the hero reacts to every grade.
 		var q: Control = RhythmQTE.new()
+		q.parry = true
 		q.configure(intent.beats, force, Rules.stat(target, "def"))
 		q.setup(action.get("speed", 1.0) * Run.qte_speed(uid), caption)
 		q.beat.connect(func(_i):
@@ -1355,13 +1357,14 @@ func _defend(intent: Dictionary, uid: int) -> void:
 				foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy"))
 		q.judged.connect(func(_i, grade):
 			if is_instance_valid(hero_v):
-				hero_v.react(grade))
+				hero_v.react(mini(grade, 2)))
 		_stage_qte(q, [uid, attacker.uid])
 		await q.finished
 		grades = q.results
 		q.queue_free()
 	else:
 		var q: Control = QTE_SCRIPTS[kind].new()
+		q.parry = true
 		q.hint_override = DEFENSE_HINTS[kind]
 		if kind == "direction":
 			q.rounds = 1
@@ -1373,16 +1376,61 @@ func _defend(intent: Dictionary, uid: int) -> void:
 		if is_instance_valid(foe_v):
 			foe_v.lunge(foe_v.face_dir() * (30.0 if force == "heavy" else 18.0), force == "heavy")
 		if is_instance_valid(hero_v):
-			hero_v.react(grade)
+			hero_v.react(mini(grade, 2))
 		for i in intent.beats.size():
 			grades.append(grade)
 	if not is_inside_tree():
 		return
+	# Parried: strike back with the same minigame (once, for every hit parried).
+	var counter := 0
+	if grades.has(QTE.PARRY):
+		counter = await _counter(kind, target, attacker, action, force)
+		if not is_inside_tree():
+			return
 	if is_instance_valid(hero_v):
 		hero_v.clear_pose()
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
-	defense_chosen.emit({"serial": intent.serial, "uid": uid, "grades": grades})
+	defense_chosen.emit({"serial": intent.serial, "uid": uid, "grades": grades, "counter": counter})
 	_set_waiting("Bracing...")
+
+
+## [b]_counter[/b](kind: String, target: Dictionary, attacker: Dictionary, action: Dictionary, force:
+## String) -> int[br]
+## A parry's counter-attack: the defense's own minigame again (a single beat for the rhythm), the hero
+## lunging at the attacker as it lands. Its grade decides how much of the parried damage goes back
+## (Data.COUNTER_MULT).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): the defense's minigame (rhythm, timing, mash, direction, sequence)[br]
+## - [param target] (Dictionary): the hero who parried[br]
+## - [param attacker] (Dictionary): the monster they parried[br]
+## - [param action] (Dictionary): the monster's attack[br]
+## - [param force] (String): the attack's force (light, normal, heavy)[br]
+## [b]Outputs:[/b] int: the counter's result: 0 Miss, 1 Good, 2 Perfect
+func _counter(kind: String, target: Dictionary, attacker: Dictionary, action: Dictionary, force: String) -> int:
+	_set_title("PARRY! %s counter-attacks %s!" % [target.name, attacker.name])
+	_menu_title.add_theme_color_override("font_color", QTE.PARRY_COLOR)
+	await _wait(0.5)
+	if not is_inside_tree():
+		return 0
+	var caption := "%s - counter-attack!" % target.name
+	var q: Control
+	if kind == "rhythm":
+		q = RhythmQTE.new()
+		q.configure([0.6], force, Rules.stat(target, "def"))
+		q.setup(action.get("speed", 1.0) * Run.qte_speed(target.uid), caption)
+	else:
+		q = QTE_SCRIPTS[kind].new()
+		if kind == "direction":
+			q.rounds = 1
+		q.setup(Rules.defense_speed(action, Rules.stat(target, "def")) * Run.qte_speed(target.uid), caption)
+	q.hint_override = "Strike back! The better you do, the more of the blow goes back."
+	_stage_qte(q, [target.uid, attacker.uid])
+	var grade: int = mini(await q.finished, 2)
+	q.queue_free()
+	var hero_v: UnitView = _views.get(target.uid)
+	if grade > 0 and is_instance_valid(hero_v):
+		hero_v.lunge(hero_v.face_dir() * 24.0)
+	return grade
 
 
 ## [b]_defend_prompt[/b](target: Dictionary) -> void[br]

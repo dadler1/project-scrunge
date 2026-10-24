@@ -33,7 +33,8 @@ func _tick(_delta: float) -> void:
 
 
 ## [b]_qte_input[/b](event: InputEvent) -> bool[br]
-## A left click adds to the meter (filling it is Perfect at once); nothing else counts.[br]
+## A left click adds to the meter (filling it is Perfect at once, a Parry if it's quick enough);
+## nothing else counts.[br]
 ## [b]Inputs:[/b][br]
 ## - [param event] (InputEvent): the input event[br]
 ## [b]Outputs:[/b] bool: true when it was a left click
@@ -42,7 +43,8 @@ func _qte_input(event: InputEvent) -> bool:
 		return false
 	_presses += 1
 	if _presses >= _target:
-		_finish(2)
+		# Filled within the first part of the time (Data.PARRY_SHARE) it's a Parry.
+		_finish(PARRY if elapsed <= DURATION / Data.QTE_PACE * parry_share("mash") else 2)
 	return true
 
 
@@ -60,3 +62,10 @@ func _draw_qte() -> void:
 	draw_rect(r, Color("8a80c0"), false, 1.0)
 	var t := clampf(1.0 - elapsed / (DURATION / Data.QTE_PACE), 0.0, 1.0)
 	draw_rect(Rect2(AREA.position.x, AREA.end.y - 4, AREA.size.x * t, 3), Color("b0a8e0"))
+	if parry:
+		# The time left while a full meter still parries, lit on the timer.
+		var share := parry_share("mash")
+		if t > 1.0 - share:
+			draw_rect(Rect2(AREA.position.x + AREA.size.x * (1.0 - share), AREA.end.y - 5, AREA.size.x * (t - (1.0 - share)), 5), PARRY_COLOR)
+		var px := AREA.position.x + AREA.size.x * (1.0 - share)
+		draw_line(Vector2(px, AREA.end.y - 7), Vector2(px, AREA.end.y + 1), PARRY_COLOR)

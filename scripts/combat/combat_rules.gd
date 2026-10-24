@@ -896,19 +896,22 @@ static func defense_speed(action: Dictionary, def_stat: float) -> float:
 ## [b]resolve_enemy_attack[/b](attacker: Dictionary, target: Dictionary, action: Dictionary, grades:
 ## Array, events: Array) -> int[br]
 ## Resolve one monster attack against one hero, hit by hit, after their defense minigame. grades:
-## the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect; a hit with none counts as a Hit). Each
-## hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; the attack's effects land
-## if any hit that dealt damage had a grade in the action's effect_on. Returns the number of Perfect
-## hits.[br]
+## the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect, 3 Parry; a hit with none counts as a
+## Hit). Each hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; a parried hit
+## deals none, and what it would have dealt (as a Hit) goes back to the attacker by the counter's
+## result (Data.COUNTER_MULT). The attack's effects land if any hit that dealt damage had a grade in
+## the action's effect_on. Returns the number of Perfect (or parried) hits.[br]
 ## [b]Inputs:[/b][br]
 ## - [param attacker] (Dictionary): the monster attacking[br]
 ## - [param target] (Dictionary): the hero defending[br]
 ## - [param action] (Dictionary): the monster action[br]
 ## - [param grades] (Array): the defense grade of each hit[br]
 ## - [param events] (Array): the event list to append to (the UI plays it back)[br]
-## [b]Outputs:[/b] int: the number of Perfect hits
+## - [param counter] (int) (optional, default 0): the counter-attack's result after a parry (0 Miss,
+##   1 Good, 2 Perfect)[br]
+## [b]Outputs:[/b] int: the number of Perfect or parried hits
 static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, action: Dictionary,
-		grades: Array, events: Array) -> int:
+		grades: Array, events: Array, counter := 0) -> int:
 	if not target.alive:
 		return 0
 	var hits: int = action.get("hits", 1)
@@ -917,6 +920,7 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	var perfects := 0
 	var names: Array = []
 	var took := 0
+	var parried := 0  # what the parried hits would have dealt
 	var effect_lands := false
 	for i in hits:
 		if not target.alive:
@@ -927,11 +931,16 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 			"heavy": action_force(action) == "heavy"})
 		if try_evade(target, events):
 			continue
-		var q: int = clampi(int(grades[i]) if i < grades.size() else 1, 0, 2)
+		var q: int = clampi(int(grades[i]) if i < grades.size() else 1, 0, 3)
 		names.append(Data.DEFENSE_GRADES[q])
-		if q == 2:
+		if q >= 2:
 			perfects += 1
 		var base := calc_damage(attacker, target, key, action.get("power", 1.0), 1.0)
+		if q == 3:
+			# Parried: no damage at all; the blow is turned back by the counter-attack below.
+			events.append({"type": "guard", "uid": target.uid, "text": "PARRY!"})
+			parried += base
+			continue
 		var dmg := maxi(1, int(round(base * Data.DEFENSE_MULT[q])))
 		if q != 1:  # a popup over the hero for the grades that change the damage
 			events.append({"type": "guard", "uid": target.uid, "text": "CAUGHT!" if q == 0 else "PERFECT!"})
@@ -950,6 +959,16 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 	if took > 0 and effect_lands:
 		for eff in action.get("effects", []):
 			add_status(target, eff, attacker, 1, events)
+	if parried > 0 and attacker.alive and target.alive:
+		var back := int(round(parried * Data.COUNTER_MULT[clampi(counter, 0, 2)]))
+		if back > 0:
+			events.append({"type": "strike", "uid": target.uid, "targets": [attacker.uid], "fx": "slash", "hit": 0})
+			log_event(events, "%s counter-attacks %s for %d {hp}%s" % [target.name, attacker.name, back,
+				" (Perfect)!" if counter == 2 else "."])
+			apply_damage(attacker, back, events, {"by": target.uid, "class": target.kind, "action": "counter", "dtype": "physical",
+				"fx": "slash", "quality": counter})
+		else:
+			log_event(events, "%s's counter-attack misses." % target.name)
 	return perfects
 
 
