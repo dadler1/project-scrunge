@@ -1,11 +1,18 @@
 extends Control
-## Bag / character screen. Shows a hero wearing their gear, their stats, equipment slots and a
-## 12-slot bag, plus their abilities, cantrips, boons and curses as icons with tooltips.
-## Out of combat you can manage your own heroes' bags:
-##   drag between bag slots to rearrange, drag gear onto its equipment slot to equip (or back
-##   into the bag to unequip), drag an item onto another hero's tab to give it to them,
-##   or click a slot and use the buttons (Equip, Unequip, Give).
-## Every change is a request to the host (Run.request_bag), which validates and syncs it.
+## [b]inventory.gd[/b]: Bag / character screen. Shows a hero wearing their gear, their stats,
+## equipment slots and a 12-slot bag, plus their abilities, cantrips, boons and curses as icons with
+## tooltips. Out of combat you can manage your own heroes' bags: drag between bag slots to
+## rearrange, drag gear onto its equipment slot to equip (or back into the bag to unequip), drag an
+## item onto another hero's tab to give it to them, or click a slot and use the buttons (Equip,
+## Unequip, Give). Every change is a request to the host (Run.request_bag), which validates and
+## syncs it.
+##
+## [b]Relationships:[/b] extends Control; opened by event_base.gd, path.gd and combat_ui.gd (the Bag
+## button or I); changes go through Run.request_bag; uses Rules tooltips and RichTip; holds the
+## inner classes Slot and HeroTab.[br]
+## [b]Functions:[/b] _ready, _unhandled_input, editable, _refresh, _build_left, _stat_row, _icon,
+## _build_mid, select, _selected_id, _show_details, _btn, item_name, item_tooltip, drop_action,
+## _build_right, _passive_tile, _action_tile.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -24,6 +31,11 @@ var _right: VBoxContainer
 var _details: VBoxContainer
 
 
+## [b]_ready[/b]() -> void[br]
+## Dims the screen and builds the Bag's three columns and hero tabs; refreshes when the run
+## changes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
@@ -70,16 +82,31 @@ func _ready() -> void:
 	close.grab_focus.call_deferred()
 
 
+## [b]_unhandled_input[/b](event: InputEvent) -> void[br]
+## Esc or I closes the Bag.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I):
 		get_viewport().set_input_as_handled()
 		queue_free()
 
 
+## [b]editable[/b](h: Dictionary) -> bool[br]
+## Whether this player may change this hero's bag right now (their own hero, not mid-fight or
+## mid-QTE).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] bool: true if it can be changed
 func editable(h: Dictionary) -> bool:
 	return not h.is_empty() and h.owner == Net.my_id() and not Run.bag_locked()
 
 
+## [b]_refresh[/b]() -> void[br]
+## Rebuilds the tabs and the three columns for the shown hero (your heroes first).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _refresh() -> void:
 	if not is_inside_tree():
 		return
@@ -111,6 +138,11 @@ func _refresh() -> void:
 
 # ---------------------------------------------------------------- left: look and stats
 
+## [b]_build_left[/b](h: Dictionary) -> void[br]
+## The left column: the hero's look, HP bar, coins and the stat table (base value and bonuses).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _build_left(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var base: Dictionary = Data.CLASSES[h["class"]].stats
@@ -165,7 +197,17 @@ You: " + formula if k == "atk" else "")
 	_left.add_child(table)
 
 
-## One row of the stat table: icon, name, value right-aligned, then any bonus (+2) or penalty.
+## [b]_stat_row[/b](icon: Texture2D, stat_name: String, value: int, diff: int, tip: String, shaded:
+## bool) -> Control[br]
+## One row of the stat table: icon, name, value right-aligned, then any bonus (+2) or penalty.[br]
+## [b]Inputs:[/b][br]
+## - [param icon] (Texture2D): the stat's icon[br]
+## - [param stat_name] (String): its name[br]
+## - [param value] (int): its current value[br]
+## - [param diff] (int): its bonus (+) or penalty (-) against the class's base[br]
+## - [param tip] (String): the tooltip[br]
+## - [param shaded] (bool): whether the row gets a faint band[br]
+## [b]Outputs:[/b] Control: the row
 func _stat_row(icon: Texture2D, stat_name: String, value: int, diff: int, tip: String, shaded: bool) -> Control:
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", Art.box(Color(1, 1, 1, 0.05) if shaded else Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 2))
@@ -188,6 +230,11 @@ func _stat_row(icon: Texture2D, stat_name: String, value: int, diff: int, tip: S
 	return row
 
 
+## [b]_icon[/b](tex: Texture2D) -> TextureRect[br]
+## A small icon (8x8, ignores the mouse).[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the icon[br]
+## [b]Outputs:[/b] TextureRect: the TextureRect
 func _icon(tex: Texture2D) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = tex
@@ -199,6 +246,11 @@ func _icon(tex: Texture2D) -> TextureRect:
 
 # ---------------------------------------------------------------- middle: gear and bag
 
+## [b]_build_mid[/b](h: Dictionary) -> void[br]
+## The middle column: the equipment slots, the 12 bag slots and the details of the selected one.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _build_mid(h: Dictionary) -> void:
 	var can := editable(h)
 	_mid.add_child(Art.label("Equipment", 9, Color("f1c40f")))
@@ -230,11 +282,23 @@ func _build_mid(h: Dictionary) -> void:
 	_show_details(h)
 
 
+## [b]select[/b](kind: String, index: int, slot: String) -> void[br]
+## Selects a slot (its details show under the bag).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): "bag" or "equip"[br]
+## - [param index] (int): the bag slot[br]
+## - [param slot] (String): the equipment slot[br]
+## [b]Outputs:[/b] none.
 func select(kind: String, index: int, slot: String) -> void:
 	_selected = {"kind": kind, "index": index, "slot": slot}
 	_refresh()
 
 
+## [b]_selected_id[/b](h: Dictionary) -> String[br]
+## What's in the selected slot.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] String: the item or gear id, or ""
 func _selected_id(h: Dictionary) -> String:
 	match _selected.get("kind", ""):
 		"bag":
@@ -245,6 +309,12 @@ func _selected_id(h: Dictionary) -> String:
 	return ""
 
 
+## [b]_show_details[/b](h: Dictionary) -> void[br]
+## Shows the selected item's card and its buttons (Equip, Unequip, Give), or a hint when nothing is
+## selected.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _show_details(h: Dictionary) -> void:
 	var id := _selected_id(h)
 	if id == "":
@@ -272,6 +342,13 @@ func _show_details(h: Dictionary) -> void:
 		row.add_child(_btn("Unequip", {"action": "unequip", "hero": h.id, "slot": _selected.slot}, not h.bag.has("")))
 
 
+## [b]_btn[/b](text: String, payload: Dictionary, disabled: bool) -> Button[br]
+## A small button that sends a bag change to Run.request_bag.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): its label[br]
+## - [param payload] (Dictionary): the change (see Run.request_bag)[br]
+## - [param disabled] (bool) (optional, default false): whether it's greyed out[br]
+## [b]Outputs:[/b] Button: the button
 func _btn(text: String, payload: Dictionary, disabled := false) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -284,13 +361,23 @@ func _btn(text: String, payload: Dictionary, disabled := false) -> Button:
 	return b
 
 
+## [b]item_name[/b](id: String) -> String[br]
+## An item's name for the Bag.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] String: the gear's name, or the item's name with its rarity
 func item_name(id: String) -> String:
 	if Data.is_gear(id):
 		return Data.EQUIPMENT[id].name
 	return "%s (%s)" % [Data.action(id).name, Data.ITEM_RARITY.get(id, "common")]
 
 
-## Organized tooltip (RichTip markup) for a bag or equipment item.
+## [b]item_tooltip[/b](id: String, h: Dictionary) -> String[br]
+## Organized tooltip (RichTip markup) for a bag or equipment item.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## - [param h] (Dictionary): the hero (for the numbers)[br]
+## [b]Outputs:[/b] String: the card, ending with what it's worth in trade
 func item_tooltip(id: String, h: Dictionary) -> String:
 	var sells := "\n~Worth about %s in trade." % Art.money(Data.trade_value(id))
 	if Data.is_gear(id):
@@ -301,7 +388,16 @@ func item_tooltip(id: String, h: Dictionary) -> String:
 	return Rules.action_tooltip(id, user) + sells
 
 
-## Host-side check mirrors these: what a drag from `data` onto a slot would do.
+## [b]drop_action[/b](data: Dictionary, target_hero: int, kind: String, index: int, slot: String) ->
+## Dictionary[br]
+## Host-side check mirrors these: what a drag from `data` onto a slot would do.[br]
+## [b]Inputs:[/b][br]
+## - [param data] (Dictionary): the dragged slot[br]
+## - [param target_hero] (int): the hero whose slot it's dropped on[br]
+## - [param kind] (String): that slot's kind[br]
+## - [param index] (int): its bag index[br]
+## - [param slot] (String): its equipment slot[br]
+## [b]Outputs:[/b] Dictionary: the Run.request_bag payload, or {} when the drop isn't allowed
 func drop_action(data: Dictionary, target_hero: int, kind: String, index: int, slot: String) -> Dictionary:
 	var src := Run.hero(data.hero)
 	if not editable(src) or data.hero != target_hero:
@@ -317,6 +413,12 @@ func drop_action(data: Dictionary, target_hero: int, kind: String, index: int, s
 
 # ---------------------------------------------------------------- right: abilities and cantrips
 
+## [b]_build_right[/b](h: Dictionary) -> void[br]
+## The right column: the hero's four abilities (evolved ones marked), class passive, cantrips, boons
+## and curses as tiles.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _build_right(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var user := s.duplicate()
@@ -366,7 +468,11 @@ func _build_right(h: Dictionary) -> void:
 			flow.add_child(l)
 
 
-## The class passive, laid out like an ability tile (always on, no cost).
+## [b]_passive_tile[/b](p: Dictionary) -> Control[br]
+## The class passive, laid out like an ability tile (always on, no cost).[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the class passive ({"id", "name", "desc"})[br]
+## [b]Outputs:[/b] Control: the tile
 func _passive_tile(p: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
@@ -393,6 +499,13 @@ func _passive_tile(p: Dictionary) -> Control:
 	return row
 
 
+## [b]_action_tile[/b](id: String, user: Dictionary, tag: String) -> Control[br]
+## An ability or cantrip as a small tile: icon, name, its tag and cost; the full card on hover.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## - [param user] (Dictionary): the hero's stats[br]
+## - [param tag] (String): where it comes from (Class basic, Sword ability, Cantrip...)[br]
+## [b]Outputs:[/b] Control: the tile
 func _action_tile(id: String, user: Dictionary, tag: String) -> Control:
 	var a := Data.action(id)
 	var row := HBoxContainer.new()
@@ -423,7 +536,12 @@ func _action_tile(id: String, user: Dictionary, tag: String) -> Control:
 
 # ---------------------------------------------------------------- drag and drop widgets
 
-## One bag or equipment slot.
+## [b]Slot[/b]: One bag or equipment slot.
+##
+## [b]Relationships:[/b] extends Control; made by the Bag for every bag and equipment slot; asks the
+## Bag (drop_action, editable) what drags do.[br]
+## [b]Functions:[/b] setup, _make_custom_tooltip, _selected, _draw, _gui_input, _get_drag_data,
+## _can_drop_data, _drop_data.
 class Slot extends Control:
 	var inv  # the inventory screen (untyped: calls its helpers)
 	var hero_id := -1
@@ -433,6 +551,18 @@ class Slot extends Control:
 	var id := ""
 	var can_edit := false
 
+	## [b]setup[/b](owner_inv: Variant, h: int, k: String, i: int, s: String, item: String, edit:
+	## bool) -> void[br]
+	## Sets which slot this is and what's in it.[br]
+	## [b]Inputs:[/b][br]
+	## - [param owner_inv] (Variant): the Bag screen[br]
+	## - [param h] (int): the hero's id[br]
+	## - [param k] (String): "bag" or "equip"[br]
+	## - [param i] (int): the bag index[br]
+	## - [param s] (String): the equipment slot[br]
+	## - [param item] (String): what's in it ("" for empty)[br]
+	## - [param edit] (bool): whether it can be changed[br]
+	## [b]Outputs:[/b] none.
 	func setup(owner_inv, h: int, k: String, i: int, s: String, item: String, edit: bool) -> void:
 		inv = owner_inv
 		hero_id = h
@@ -448,13 +578,26 @@ class Slot extends Control:
 		elif kind == "equip":
 			tooltip_text = "Empty %s slot" % slot
 
+	## [b]_make_custom_tooltip[/b](for_text: String) -> Object[br]
+	## Godot's hook for this slot's tooltip: the item's organized card.[br]
+	## [b]Inputs:[/b][br]
+	## - [param for_text] (String): the tooltip text (RichTip markup)[br]
+	## [b]Outputs:[/b] Object: the tooltip's content, or null for an empty slot
 	func _make_custom_tooltip(for_text: String) -> Object:
 		return RichTip.build(for_text) if id != "" else null
 
+	## [b]_selected[/b]() -> bool[br]
+	## Whether this slot is the one selected in the Bag.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] bool: true if it is
 	func _selected() -> bool:
 		var sel: Dictionary = inv._selected
 		return sel.get("kind", "") == kind and sel.get("index", -1) == index and sel.get("slot", "") == slot
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the slot's frame (gold when selected) and its item's icon.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color("120f22"))
@@ -469,6 +612,11 @@ class Slot extends Control:
 			var ghost: String = {"weapon": "i_atk", "armor": "i_def", "trinket": "i_boon"}.get(slot, "")
 			draw_texture_rect(Art.sprite(ghost), Rect2(Vector2(11, 11), Vector2(8, 8)), false, Color(1, 1, 1, 0.25))
 
+	## [b]_gui_input[/b](event: InputEvent) -> void[br]
+	## A click selects the slot; a double-click equips or unequips at once.[br]
+	## [b]Inputs:[/b][br]
+	## - [param event] (InputEvent): the input event[br]
+	## [b]Outputs:[/b] none.
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.double_click and can_edit and id != "":
@@ -480,6 +628,11 @@ class Slot extends Control:
 			else:
 				inv.select(kind, index, slot)
 
+	## [b]_get_drag_data[/b](_at: Vector2) -> Variant[br]
+	## Starts dragging the slot's item, with its icon under the mouse.[br]
+	## [b]Inputs:[/b][br]
+	## - [param _at] (Vector2): where the mouse is (unused)[br]
+	## [b]Outputs:[/b] Variant: the drag data, or null when it can't be dragged
 	func _get_drag_data(_at: Vector2) -> Variant:
 		if not can_edit or id == "":
 			return null
@@ -490,23 +643,55 @@ class Slot extends Control:
 		set_drag_preview(prev)
 		return {"scrunge_item": true, "hero": hero_id, "kind": kind, "index": index, "slot": slot, "id": id}
 
+	## [b]_can_drop_data[/b](_at: Vector2, data: Variant) -> bool[br]
+	## Whether a dragged item may drop here (see drop_action).[br]
+	## [b]Inputs:[/b][br]
+	## - [param _at] (Vector2): where the mouse is (unused)[br]
+	## - [param data] (Variant): what's being dragged ({"scrunge_item", "hero", "kind", "index",
+	##   "slot", "id"})[br]
+	## [b]Outputs:[/b] bool: true if it can
 	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
 		return data is Dictionary and data.get("scrunge_item", false) and not inv.drop_action(data, hero_id, kind, index, slot).is_empty()
 
+	## [b]_drop_data[/b](_at: Vector2, data: Variant) -> void[br]
+	## Drops the dragged item here (a swap, equip or unequip through Run.request_bag).[br]
+	## [b]Inputs:[/b][br]
+	## - [param _at] (Vector2): where the mouse is (unused)[br]
+	## - [param data] (Variant): what's being dragged ({"scrunge_item", "hero", "kind", "index",
+	##   "slot", "id"})[br]
+	## [b]Outputs:[/b] none.
 	func _drop_data(_at: Vector2, data: Variant) -> void:
 		var act: Dictionary = inv.drop_action(data, hero_id, kind, index, slot)
 		if not act.is_empty():
 			Run.request_bag(act)
 
 
-## A hero tab that also accepts dropped items (= give to that hero).
+## [b]HeroTab[/b]: A hero tab that also accepts dropped items (= give to that hero).
+##
+## [b]Relationships:[/b] extends Button; the Bag's hero tabs; dropping a bag item on another hero's
+## tab gives it to them.[br]
+## [b]Functions:[/b] _can_drop_data, _drop_data.
 class HeroTab extends Button:
 	var inv  # the inventory screen
 	var hero_id := -1
 
+	## [b]_can_drop_data[/b](_at: Vector2, data: Variant) -> bool[br]
+	## Whether a dragged bag item can be given to this tab's hero.[br]
+	## [b]Inputs:[/b][br]
+	## - [param _at] (Vector2): where the mouse is (unused)[br]
+	## - [param data] (Variant): what's being dragged ({"scrunge_item", "hero", "kind", "index",
+	##   "slot", "id"})[br]
+	## [b]Outputs:[/b] bool: true if it can
 	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
 		return data is Dictionary and data.get("scrunge_item", false) and data.kind == "bag" and data.hero != hero_id \
 			and inv.editable(Run.hero(data.hero))
 
+	## [b]_drop_data[/b](_at: Vector2, data: Variant) -> void[br]
+	## Gives the dragged bag item to this tab's hero.[br]
+	## [b]Inputs:[/b][br]
+	## - [param _at] (Vector2): where the mouse is (unused)[br]
+	## - [param data] (Variant): what's being dragged ({"scrunge_item", "hero", "kind", "index",
+	##   "slot", "id"})[br]
+	## [b]Outputs:[/b] none.
 	func _drop_data(_at: Vector2, data: Variant) -> void:
 		Run.request_bag({"action": "give", "hero": data.hero, "from": data.index, "to_hero": hero_id})

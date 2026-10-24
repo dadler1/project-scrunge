@@ -1,9 +1,16 @@
 extends Control
-## Party Setup (single player) / Co-op Lobby. A row of class icons on top: clicking one picks it for
-## your hero and outlines it in your colour (other players' picks show in theirs). The big panel
-## below shows your hero's class: resources (HP, Mana, Stamina), stats, its two class abilities and
-## passive, and the starting items you take, worth up to Data.KIT_BUDGET points (see
+## [b]lobby.gd[/b]: Party Setup (single player) / Co-op Lobby. A row of class icons on top: clicking
+## one picks it for your hero and outlines it in your colour (other players' picks show in theirs).
+## The big panel below shows your hero's class: resources (HP, Mana, Stamina), stats, its two class
+## abilities and passive, and the starting items you take, worth up to Data.KIT_BUDGET points (see
 ## Data.kit_problem). The back arrow (bottom-left) leaves; the host's forward arrow starts the run.
+##
+## [b]Relationships:[/b] extends Control; the lobby scene, opened by main_menu.gd; reads and changes
+## Net's roster (request_class, request_kit, start_run); reads Progress (unlocked items) and Data
+## (classes, kit points); uses NextArrow and RichTip; holds the inner classes _ClassIcon and
+## _Pips.[br]
+## [b]Functions:[/b] _ready, _autostart, _mine, _refresh, _build_party, _worn, _build_panel,
+## _build_items, _item_tile, _toggle_item, _pick_class, _stat_label, _tile.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -28,6 +35,12 @@ var _waiting: Label
 var _note: Label  # why the last item click didn't go through
 
 
+## [b]_ready[/b]() -> void[br]
+## Builds the screen: backdrop, title and connection info, the class icons, the class panel, the
+## back arrow, the party row and the start arrow; then follows the roster and, with --autostart,
+## starts the run.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var bg := TextureRect.new()
@@ -100,6 +113,10 @@ func _ready() -> void:
 		_autostart()
 
 
+## [b]_autostart[/b]() -> void[br]
+## Tests: waits until --players heroes have joined, then starts the run.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _autostart() -> void:
 	var want := int(Net.args.get("players", "1"))
 	while is_inside_tree() and Net.heroes.size() < want:
@@ -109,7 +126,10 @@ func _autostart() -> void:
 		Net.start_run()
 
 
-## My hero in the roster (empty until the host has added it).
+## [b]_mine[/b]() -> Dictionary[br]
+## My hero in the roster (empty until the host has added it).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: my hero's roster entry, or {} before the host added it
 func _mine() -> Dictionary:
 	for h in Net.heroes:
 		if h.owner == Net.my_id():
@@ -117,6 +137,11 @@ func _mine() -> Dictionary:
 	return {}
 
 
+## [b]_refresh[/b]() -> void[br]
+## Redraws everything from the roster: connection info, who picked which class, the start arrow
+## (host) or "waiting" line, the party row and my hero's panel.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _refresh() -> void:
 	match Net.mode:
 		Net.Mode.HOST:
@@ -140,7 +165,10 @@ func _refresh() -> void:
 	_build_panel(mine)
 
 
-## Co-op: everyone's hero along the bottom, named in their player's colour.
+## [b]_build_party[/b]() -> void[br]
+## Co-op: everyone's hero along the bottom, named in their player's colour.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build_party() -> void:
 	for c in _party.get_children():
 		c.queue_free()
@@ -160,7 +188,11 @@ func _build_party() -> void:
 		_party.add_child(row)
 
 
-## The gear a kit puts on the hero (the first piece for each slot), for their sprite.
+## [b]_worn[/b](kit: Array) -> Dictionary[br]
+## The gear a kit puts on the hero (the first piece for each slot), for their sprite.[br]
+## [b]Inputs:[/b][br]
+## - [param kit] (Array): the starting item ids[br]
+## [b]Outputs:[/b] Dictionary: {slot: gear id} for the gear that gets worn
 static func _worn(kit: Array) -> Dictionary:
 	var gear := {}
 	for id in kit:
@@ -170,6 +202,12 @@ static func _worn(kit: Array) -> Dictionary:
 	return gear
 
 
+## [b]_build_panel[/b](h: Dictionary) -> void[br]
+## Fills the class panel for my hero: name and blurb, the resource strip, the hero wearing the kit,
+## stats, abilities and passive, then the item picker.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero's roster entry[br]
+## [b]Outputs:[/b] none.
 func _build_panel(h: Dictionary) -> void:
 	for c in _panel.get_children():
 		c.queue_free()
@@ -243,8 +281,13 @@ func _build_panel(h: Dictionary) -> void:
 	_build_items(h, kit)
 
 
-## Item selection panel: every starting item as a tile with its cost in pips; click to take it
-## or put it back. Locked ones are dark, with their unlock goal on hover.
+## [b]_build_items[/b](h: Dictionary, kit: Array) -> void[br]
+## Item selection panel: every starting item as a tile with its cost in pips; click to take it or
+## put it back. Locked ones are dark, with their unlock goal on hover.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero's roster entry[br]
+## - [param kit] (Array): the starting item ids taken[br]
+## [b]Outputs:[/b] none.
 func _build_items(h: Dictionary, kit: Array) -> void:
 	var box := VBoxContainer.new()
 	box.position = Vector2(366, 56)
@@ -275,6 +318,15 @@ func _build_items(h: Dictionary, kit: Array) -> void:
 	box.add_child(_note)
 
 
+## [b]_item_tile[/b](h: Dictionary, kit: Array, id: String, unlocked: bool) -> Control[br]
+## One starting item: its icon and cost pips, pressed when taken; locked ones are dark with their
+## unlock goal as the tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero's roster entry[br]
+## - [param kit] (Array): the items taken[br]
+## - [param id] (String): this item[br]
+## - [param unlocked] (bool): whether this player has unlocked it[br]
+## [b]Outputs:[/b] Control: the tile button
 func _item_tile(h: Dictionary, kit: Array, id: String, unlocked: bool) -> Control:
 	var b := Button.new()
 	b.toggle_mode = true
@@ -307,6 +359,12 @@ func _item_tile(h: Dictionary, kit: Array, id: String, unlocked: bool) -> Contro
 	return b
 
 
+## [b]_toggle_item[/b](id: String) -> void[br]
+## Takes an item or puts it back, if the kit stays allowed (otherwise says why), and tells the
+## host.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the item clicked[br]
+## [b]Outputs:[/b] none.
 func _toggle_item(id: String) -> void:
 	var h := _mine()
 	if h.is_empty():
@@ -326,13 +384,25 @@ func _toggle_item(id: String) -> void:
 	_refresh()
 
 
+## [b]_pick_class[/b](cls: String) -> void[br]
+## Asks the host to make this my hero's class.[br]
+## [b]Inputs:[/b][br]
+## - [param cls] (String): the class clicked[br]
+## [b]Outputs:[/b] none.
 func _pick_class(cls: String) -> void:
 	var h := _mine()
 	if not h.is_empty():
 		Net.request_class(h.id, cls)
 
 
-## A stat as icon, name and value, with any bonus from the starting gear in green.
+## [b]_stat_label[/b](k: String, value: int, bonus: int, label: String) -> Control[br]
+## A stat as icon, name and value, with any bonus from the starting gear in green.[br]
+## [b]Inputs:[/b][br]
+## - [param k] (String): the stat key[br]
+## - [param value] (int): the class's base value[br]
+## - [param bonus] (int): what the starting gear adds[br]
+## - [param label] (String): the stat's name as shown[br]
+## [b]Outputs:[/b] Control: the row
 func _stat_label(k: String, value: int, bonus: int, label: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
@@ -354,7 +424,14 @@ func _stat_label(k: String, value: int, bonus: int, label: String) -> Control:
 	return row
 
 
-## An ability or passive: icon, name, a small tag under it; the full card on hover.
+## [b]_tile[/b](tex: Texture2D, title: String, tag: String, tip: String) -> Control[br]
+## An ability or passive: icon, name, a small tag under it; the full card on hover.[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the icon[br]
+## - [param title] (String): the name[br]
+## - [param tag] (String): the small line under it (Basic ability, Passive...)[br]
+## - [param tip] (String): the full card (RichTip markup)[br]
+## [b]Outputs:[/b] Control: the tile
 func _tile(tex: Texture2D, title: String, tag: String, tip: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
@@ -378,8 +455,12 @@ func _tile(tex: Texture2D, title: String, tag: String, tip: String) -> Control:
 	return row
 
 
-## A class to pick: its hero in a frame, outlined in the colour of every player who picked it
-## (thicker for you), its name under it. Hover lights it up.
+## [b]_ClassIcon[/b]: A class to pick: its hero in a frame, outlined in the colour of every player
+## who picked it (thicker for you), its name under it. Hover lights it up.
+##
+## [b]Relationships:[/b] extends Control; built by the lobby for each class; its picked signal calls
+## _pick_class.[br]
+## [b]Functions:[/b] _ready, _gui_input, _draw.
 class _ClassIcon extends Control:
 	signal picked(cls: String)
 	var cls := ""
@@ -387,6 +468,10 @@ class _ClassIcon extends Control:
 	var mine := false
 	var _hover := false
 
+	## [b]_ready[/b]() -> void[br]
+	## Sizes the icon, sets the class's tooltip and lights up on hover.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		custom_minimum_size = ICON + Vector2(0, 10)
 		mouse_filter = MOUSE_FILTER_STOP
@@ -395,11 +480,21 @@ class _ClassIcon extends Control:
 		mouse_entered.connect(func(): _hover = true; queue_redraw())
 		mouse_exited.connect(func(): _hover = false; queue_redraw())
 
+	## [b]_gui_input[/b](event: InputEvent) -> void[br]
+	## A left click picks this class.[br]
+	## [b]Inputs:[/b][br]
+	## - [param event] (InputEvent): the input event[br]
+	## [b]Outputs:[/b] none.
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			picked.emit(cls)
 			accept_event()
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the frame, the class's hero, an outline per player who picked it (thicker for you) and
+	## the class name.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, ICON)
 		draw_rect(r, Color("2a2440") if _hover else Color("1d1830"))
@@ -414,17 +509,30 @@ class _ClassIcon extends Control:
 			ICON.x, 8, Net.peer_color(Net.my_id()) if mine else Color("b0a8e0"))
 
 
-## A row of point pips: filled ones in gold (red-orange for a powerful item), the rest dark.
+## [b]_Pips[/b]: A row of point pips: filled ones in gold (red-orange for a powerful item), the rest
+## dark.
+##
+## [b]Relationships:[/b] extends Control; used by the lobby for the point budget and each item's
+## cost.[br]
+## [b]Functions:[/b] _ready, _draw.
 class _Pips extends Control:
 	var total := 1
 	var filled := 0
 	var powerful := false
 	var big := false
 
+	## [b]_ready[/b]() -> void[br]
+	## Sizes the big budget row to fit its pips.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		if big:
 			custom_minimum_size = Vector2(total * 7, 6)
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the pips, filled ones first.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var step := 7.0 if big else 4.0
 		var dot := Vector2(5, 5) if big else Vector2(3, 3)

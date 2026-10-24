@@ -1,6 +1,12 @@
 extends Node
-## Static game definitions: classes, abilities, items, monsters, equipment, rooms, events.
-## Everything is plain Dictionaries so it can be sent over the network as-is.
+## [b]data.gd[/b]: Static game definitions: classes, abilities, items, monsters, equipment, rooms,
+## events. Everything is plain Dictionaries so it can be sent over the network as-is.
+##
+## [b]Relationships:[/b] extends Node; autoload; read by every other script (all tuning lives
+## here).[br]
+## [b]Functions:[/b] action, cost_res, cost_text, status_name, class_def, door, modifier, price,
+## trade_value, trade_categories, sell_price, is_gear, item_name, kit_points, kit_problem,
+## equip_desc, stat_label, req_text, monster_action.
 
 const MAX_PARTY := 4
 
@@ -699,23 +705,42 @@ const PUZZLE_PENALTY_HP := 0.12
 const REST_HEAL := 0.35
 
 
+## [b]action[/b](id: String) -> Dictionary[br]
+## An action by id: an ability, cantrip or item.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## [b]Outputs:[/b] Dictionary: its Data.ACTIONS entry, or {} for no such action
 func action(id: String) -> Dictionary:
 	return ACTIONS.get(id, {})
 
 
-## Which pool an action's cost comes from, by its fantasy: "stamina" (physical) or "mana" (magical).
+## [b]cost_res[/b](a: Dictionary) -> String[br]
+## Which pool an action's cost comes from, by its fantasy: "stamina" (physical) or "mana"
+## (magical).[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): the action[br]
+## [b]Outputs:[/b] String: "stamina" or "mana"
 func cost_res(a: Dictionary) -> String:
 	return a.get("res", "mana")
 
 
-## An action's cost as text with its pool's bauble, e.g. "6 {sta}" ("" when free).
+## [b]cost_text[/b](a: Dictionary) -> String[br]
+## An action's cost as text with its pool's bauble, e.g. "6 {sta}" ("" when free).[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): the action[br]
+## [b]Outputs:[/b] String: the cost text, or "" when free
 func cost_text(a: Dictionary) -> String:
 	if a.get("cost", 0) <= 0:
 		return ""
 	return "%d %s" % [a.cost, "{sta}" if cost_res(a) == "stamina" else "{mana}"]
 
 
-## A status's display name, with its tier for tiered statuses (e.g. "Fortified II").
+## [b]status_name[/b](type: String, amount: float) -> String[br]
+## A status's display name, with its tier for tiered statuses (e.g. "Fortified II").[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the status id[br]
+## - [param amount] (float) (optional, default 0.0): its amount (decides the tier)[br]
+## [b]Outputs:[/b] String: the name
 func status_name(type: String, amount := 0.0) -> String:
 	var s: Dictionary = STATUSES.get(type, {})
 	var label: String = s.get("name", type)
@@ -724,50 +749,95 @@ func status_name(type: String, amount := 0.0) -> String:
 	return label
 
 
+## [b]class_def[/b](id: String) -> Dictionary[br]
+## A class by id.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the class id[br]
+## [b]Outputs:[/b] Dictionary: its Data.CLASSES entry, or {}
 func class_def(id: String) -> Dictionary:
 	return CLASSES.get(id, {})
 
 
+## [b]door[/b](kind: String) -> Dictionary[br]
+## A door kind's definition.[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): the door kind (combat, elite, shop...)[br]
+## [b]Outputs:[/b] Dictionary: its Data.DOORS entry (the Unknown door's for an unknown kind)
 func door(kind: String) -> Dictionary:
 	return DOORS.get(kind, DOORS.unknown)
 
 
-## A boon or curse definition.
+## [b]modifier[/b](id: String) -> Dictionary[br]
+## A boon or curse definition.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the boon or curse id[br]
+## [b]Outputs:[/b] Dictionary: its Data.BOONS or Data.CURSES entry, or {}
 func modifier(id: String) -> Dictionary:
 	return BOONS.get(id, CURSES.get(id, {}))
 
 
+## [b]price[/b](id: String) -> int[br]
+## What something costs at a shop, before his tastes and moods.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item, gear or cantrip id[br]
+## [b]Outputs:[/b] int: the price in copper (30 for anything without one)
 func price(id: String) -> int:
 	return PRICES.get(id, 30)
 
 
-## What a merchant pays for an item or piece of gear.
-## What an item counts for on a merchant's table, before his tastes (see TRADE_VALUE).
+## [b]trade_value[/b](id: String) -> int[br]
+## What an item counts for on a merchant's table, before his tastes (see TRADE_VALUE).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] int: the value in copper (at least 1)
 func trade_value(id: String) -> int:
 	return maxi(1, int(round(price(id) * TRADE_VALUE)))
 
 
-## The trade categories (TRADE_CATEGORIES keys) an item or piece of gear belongs to.
+## [b]trade_categories[/b](id: String) -> Array[br]
+## The trade categories (TRADE_CATEGORIES keys) an item or piece of gear belongs to.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] Array: the category keys
 func trade_categories(id: String) -> Array:
 	var slot: String = EQUIPMENT.get(id, {}).get("slot", "")
 	return TRADE_CATEGORIES.keys().filter(func(k):
 		return TRADE_CATEGORIES[k].get("slot", "-") == slot or TRADE_CATEGORIES[k].get("items", []).has(id))
 
 
+## [b]sell_price[/b](id: String) -> int[br]
+## What an item is worth when it can't be kept (a full bag sells it on the spot): half its
+## price.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] int: the value in copper (at least 1)
 func sell_price(id: String) -> int:
 	return maxi(1, int(price(id) * SELL_RATIO))
 
 
+## [b]is_gear[/b](id: String) -> bool[br]
+## Whether an id is a piece of gear (not a consumable).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] bool: true for gear
 func is_gear(id: String) -> bool:
 	return EQUIPMENT.has(id)
 
 
-## A consumable's or a piece of gear's name.
+## [b]item_name[/b](id: String) -> String[br]
+## A consumable's or a piece of gear's name.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] String: its name
 func item_name(id: String) -> String:
 	return EQUIPMENT[id].name if EQUIPMENT.has(id) else ACTIONS.get(id, {}).get("name", id)
 
 
-## Points a starting kit costs (see KIT_BUDGET).
+## [b]kit_points[/b](kit: Array) -> int[br]
+## Points a starting kit costs (see KIT_BUDGET).[br]
+## [b]Inputs:[/b][br]
+## - [param kit] (Array): the starting item ids[br]
+## [b]Outputs:[/b] int: the points
 func kit_points(kit: Array) -> int:
 	var total := 0
 	for id in kit:
@@ -775,8 +845,13 @@ func kit_points(kit: Array) -> int:
 	return total
 
 
-## Why a starting kit isn't allowed, or "" when it is: a locked or unknown item, a second copy,
-## more than one powerful item, or over budget. unlocked: what the player has unlocked.
+## [b]kit_problem[/b](kit: Array, unlocked: Array) -> String[br]
+## Why a starting kit isn't allowed, or "" when it is: a locked or unknown item, a second copy, more
+## than one powerful item, or over budget. unlocked: what the player has unlocked.[br]
+## [b]Inputs:[/b][br]
+## - [param kit] (Array): the starting item ids[br]
+## - [param unlocked] (Array): the ids the player may pick[br]
+## [b]Outputs:[/b] String: the reason, or ""
 func kit_problem(kit: Array, unlocked: Array) -> String:
 	var powerful := 0
 	for i in kit.size():
@@ -794,7 +869,12 @@ func kit_problem(kit: Array, unlocked: Array) -> String:
 	return ""
 
 
-## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of strength). SPD -1".
+## [b]equip_desc[/b](id: String) -> String[br]
+## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of strength). SPD
+## -1".[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the gear id[br]
+## [b]Outputs:[/b] String: the description, or "" for no such gear
 func equip_desc(id: String) -> String:
 	var e: Dictionary = EQUIPMENT.get(id, {})
 	if e.is_empty():
@@ -810,15 +890,31 @@ func equip_desc(id: String) -> String:
 	return ". ".join(parts)
 
 
-## A stat's name in text: Mana and stamina as {mana} / {sta} (baubles on screen, words in tooltips).
+## [b]stat_label[/b](k: String) -> String[br]
+## A stat's name in text: Mana and stamina as {mana} / {sta} (baubles on screen, words in
+## tooltips).[br]
+## [b]Inputs:[/b][br]
+## - [param k] (String): the stat key[br]
+## [b]Outputs:[/b] String: the label text
 func stat_label(k: String) -> String:
 	return {"mana": "{mana}", "stamina": "{sta}"}.get(k, STAT_NAMES[k])
 
 
+## [b]req_text[/b](req: Dictionary) -> String[br]
+## A stat check as text, e.g. "DEX 8".[br]
+## [b]Inputs:[/b][br]
+## - [param req] (Dictionary): the check[br]
+## [b]Outputs:[/b] String: the text
 func req_text(req: Dictionary) -> String:
 	return "%s %d" % [STAT_NAMES[req.stat], req.min]
 
 
+## [b]monster_action[/b](monster_id: String, action_id: String) -> Dictionary[br]
+## A monster's action by id.[br]
+## [b]Inputs:[/b][br]
+## - [param monster_id] (String): the monster (a Data.MONSTERS key)[br]
+## - [param action_id] (String): the action's id[br]
+## [b]Outputs:[/b] Dictionary: the action, or the monster's first one when there's no such id
 func monster_action(monster_id: String, action_id: String) -> Dictionary:
 	for a in MONSTERS[monster_id].actions:
 		if a.id == action_id:

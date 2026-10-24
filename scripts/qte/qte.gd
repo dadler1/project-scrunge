@@ -1,6 +1,12 @@
 extends Control
-## Base class for quick-time events. Subclasses implement _begin(), _qte_input() and _draw_qte().
-## Emits finished(quality) with 0 = Miss, 1 = Good, 2 = Perfect.
+## [b]qte.gd[/b]: Base class for quick-time events. Subclasses implement _begin(), _qte_input() and
+## _draw_qte(). Emits finished(quality) with 0 = Miss, 1 = Good, 2 = Perfect.
+##
+## [b]Relationships:[/b] extends Control; base class of timing_qte.gd, sequence_qte.gd, mash_qte.gd,
+## direction_qte.gd and rhythm_qte.gd; staged by combat_ui.gd and event_base.gd, which wait for its
+## finished signal; plays Sfx sounds.[br]
+## [b]Functions:[/b] stage, setup, _ready, _autoplay, _process, _input, _finish, _draw, is_confirm,
+## dir_of, draw_arrow, _begin, _tick, _qte_input, _draw_qte.
 
 signal finished(quality: int)
 
@@ -25,10 +31,15 @@ var _result_color := Color.WHITE
 var _result_icon: Texture2D = null  # drawn after the result text (e.g. the stamina bauble)
 
 
+## [b]stage[/b](q: Control, layer: Control) -> void[br]
 ## Puts a QTE on `layer` (a full-screen Control): STAGE_SCALE bigger, centered horizontally in the
 ## lower half of the screen, over a dark backdrop that also keeps clicks off the screen behind it.
 ## The backdrop goes away with the QTE. Things that should stay lit (the hero playing it, the
-## monster attacking) are raised over the backdrop by the caller (combat_ui).
+## monster attacking) are raised over the backdrop by the caller (combat_ui).[br]
+## [b]Inputs:[/b][br]
+## - [param q] (Control): the QTE to show[br]
+## - [param layer] (Control): the full-screen Control to show it on[br]
+## [b]Outputs:[/b] none.
 static func stage(q: Control, layer: Control) -> void:
 	var dim := ColorRect.new()
 	dim.color = STAGE_DIM
@@ -43,12 +54,23 @@ static func stage(q: Control, layer: Control) -> void:
 	q.tree_exiting.connect(dim.queue_free)
 
 
+## [b]setup[/b](qte_speed: float, qte_caption: String) -> Control[br]
+## Sets the QTE's speed and caption before it's added to the scene.[br]
+## [b]Inputs:[/b][br]
+## - [param qte_speed] (float): how much faster (or slower) than normal it runs[br]
+## - [param qte_caption] (String): the text shown above it (what's being played for)[br]
+## [b]Outputs:[/b] Control: the QTE itself, for chaining
 func setup(qte_speed: float, qte_caption: String) -> Control:
 	speed = qte_speed
 	caption = qte_caption
 	return self
 
 
+## [b]_ready[/b]() -> void[br]
+## Sizes the QTE, takes focus, starts the mechanic (_begin) and, in autoplay tests, plays it
+## automatically.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	custom_minimum_size = SIZE
 	size = SIZE
@@ -61,6 +83,11 @@ func _ready() -> void:
 		_autoplay()
 
 
+## [b]_autoplay[/b]() -> void[br]
+## Autoplay tests: after a short wait, finishes with a random result (30% Perfect, 50% Good, 20%
+## Miss).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _autoplay() -> void:
 	await get_tree().create_timer(float(Net.args.get("auto_delay", randf_range(0.3, 0.8)))).timeout
 	if not done:
@@ -68,6 +95,11 @@ func _autoplay() -> void:
 		_finish(2 if roll < 0.3 else (1 if roll < 0.8 else 0))
 
 
+## [b]_process[/b](delta: float) -> void[br]
+## Counts time and lets the mechanic update (_tick) until it's done.[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _process(delta: float) -> void:
 	if done:
 		return
@@ -76,6 +108,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## [b]_input[/b](event: InputEvent) -> void[br]
+## Passes key presses and clicks to the mechanic (_qte_input), and swallows the ones it uses.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _input(event: InputEvent) -> void:
 	if done or not is_visible_in_tree():
 		return
@@ -87,6 +124,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## [b]_finish[/b](quality: int) -> void[br]
+## Ends the QTE with a result: shows MISS / GOOD / PERFECT! with its sound, then emits finished.[br]
+## [b]Inputs:[/b][br]
+## - [param quality] (int): the result: 0 Miss, 1 Good, 2 Perfect[br]
+## [b]Outputs:[/b] none.
 func _finish(quality: int) -> void:
 	if done:
 		return
@@ -99,6 +141,10 @@ func _finish(quality: int) -> void:
 	finished.emit(quality)
 
 
+## [b]_draw[/b]() -> void[br]
+## Draws the QTE's frame, caption and hint, the mechanic (_draw_qte) and, once done, the result.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("1b1830"))
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("f1c40f"), false, 2.0)
@@ -116,6 +162,11 @@ func _draw() -> void:
 
 # ----- helpers for subclasses
 
+## [b]is_confirm[/b](event: InputEvent) -> bool[br]
+## Whether an input is the QTE's "press" (a left click).[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] bool: true for a left click
 func is_confirm(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		return event.button_index == MOUSE_BUTTON_LEFT
@@ -124,6 +175,11 @@ func is_confirm(event: InputEvent) -> bool:
 	return false
 
 
+## [b]dir_of[/b](event: InputEvent) -> String[br]
+## Which direction an input is (arrow keys or WASD).[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] String: "up", "right", "down", "left", or "" for anything else
 func dir_of(event: InputEvent) -> String:
 	if not event is InputEventKey:
 		return ""
@@ -135,6 +191,14 @@ func dir_of(event: InputEvent) -> String:
 	return ""
 
 
+## [b]draw_arrow[/b](center: Vector2, dir: String, radius: float, color: Color) -> void[br]
+## Draws a filled triangle arrow pointing a direction.[br]
+## [b]Inputs:[/b][br]
+## - [param center] (Vector2): where it's drawn[br]
+## - [param dir] (String): up, right, down or left[br]
+## - [param radius] (float): its size[br]
+## - [param color] (Color): its colour[br]
+## [b]Outputs:[/b] none.
 func draw_arrow(center: Vector2, dir: String, radius: float, color: Color) -> void:
 	var angle: float = {"up": -PI / 2, "right": 0.0, "down": PI / 2, "left": PI}[dir]
 	var pts := PackedVector2Array()
@@ -145,17 +209,35 @@ func draw_arrow(center: Vector2, dir: String, radius: float, color: Color) -> vo
 
 # ----- overridables
 
+## [b]_begin[/b]() -> void[br]
+## Override: sets the mechanic up when the QTE starts.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _begin() -> void:
 	pass
 
 
+## [b]_tick[/b](_delta: float) -> void[br]
+## Override: updates the mechanic each frame.[br]
+## [b]Inputs:[/b][br]
+## - [param _delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _tick(_delta: float) -> void:
 	pass
 
 
+## [b]_qte_input[/b](_event: InputEvent) -> bool[br]
+## Override: handles a key press or click.[br]
+## [b]Inputs:[/b][br]
+## - [param _event] (InputEvent): the input event (unused here)[br]
+## [b]Outputs:[/b] bool: true if the mechanic used the input
 func _qte_input(_event: InputEvent) -> bool:
 	return false
 
 
+## [b]_draw_qte[/b]() -> void[br]
+## Override: draws the mechanic in AREA.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
 	pass

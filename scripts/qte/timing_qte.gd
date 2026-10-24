@@ -1,5 +1,9 @@
 extends "res://scripts/qte/qte.gd"
-## A marker sweeps across a bar; press when it is inside the zone.
+## [b]timing_qte.gd[/b]: A marker sweeps across a bar; press when it is inside the zone.
+##
+## [b]Relationships:[/b] extends res://scripts/qte/qte.gd; a QTE (extends qte.gd) for attack
+## abilities, traps and stat checks.[br]
+## [b]Functions:[/b] _begin, _tick, _qte_input, _draw_qte.
 
 const TRAVEL := 0.85  # bar widths per second at speed 1 (before Data.QTE_PACE)
 
@@ -13,6 +17,11 @@ var _passes := 0
 static var _last_zone := -1.0
 
 
+## [b]_begin[/b]() -> void[br]
+## Sizes the Good zone and its Perfect centre from the speed (Perfect capped by
+## Data.QTE_PERFECT_MAX) and places the zone anywhere on the bar, away from the last bar's.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _begin() -> void:
 	hint = "CLICK when the marker is in the zone"
 	_good = 0.12 / speed
@@ -29,6 +38,11 @@ func _begin() -> void:
 	_t = 0.0
 
 
+## [b]_tick[/b](delta: float) -> void[br]
+## Sweeps the marker back and forth along the bar; four passes without a click is a Miss.[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _tick(delta: float) -> void:
 	_t += _dir * delta * TRAVEL * Data.QTE_PACE * speed
 	if _t >= 1.0 or _t <= 0.0:
@@ -39,6 +53,11 @@ func _tick(delta: float) -> void:
 			_finish(0)
 
 
+## [b]_qte_input[/b](event: InputEvent) -> bool[br]
+## A click: Perfect in the zone's centre, Good in the zone, Miss outside it.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] bool: true when it was a click
 func _qte_input(event: InputEvent) -> bool:
 	if not is_confirm(event):
 		return false
@@ -47,6 +66,10 @@ func _qte_input(event: InputEvent) -> bool:
 	return true
 
 
+## [b]_draw_qte[/b]() -> void[br]
+## Draws the bar, the zone with its Perfect centre and the marker.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
 	var r := Rect2(AREA.position.x, AREA.position.y + 12, AREA.size.x, 16)
 	draw_rect(r, COL_BG)

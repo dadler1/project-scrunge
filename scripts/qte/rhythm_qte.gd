@@ -1,10 +1,15 @@
 extends "res://scripts/qte/qte.gd"
-## Defense rhythm. Each hit of the enemy attack is a note that slides toward the strike line
-## and lands on the attack's beat; press CLICK as each one lands. Heavy attacks are big notes
-## with a wider window, light ones small with a tighter one, and the hero's DEF widens every
-## window. Pressing off-beat fumbles the next note. `results` holds each hit's grade (0 Miss,
-## 1 Hit, 2 Perfect). Emits beat(i) when a note reaches the line and judged(i, q) as it is
-## graded, so the battlefield can animate the attacker and the hero in time with the minigame.
+## [b]rhythm_qte.gd[/b]: Defense rhythm. Each hit of the enemy attack is a note that slides toward
+## the strike line and lands on the attack's beat; press CLICK as each one lands. Heavy attacks are
+## big notes with a wider window, light ones small with a tighter one, and the hero's DEF widens
+## every window. Pressing off-beat fumbles the next note. `results` holds each hit's grade (0 Miss,
+## 1 Hit, 2 Perfect). Emits beat(i) when a note reaches the line and judged(i, q) as it is graded,
+## so the battlefield can animate the attacker and the hero in time with the minigame.
+##
+## [b]Relationships:[/b] extends res://scripts/qte/qte.gd; a QTE (extends qte.gd) for every defense;
+## built by combat_ui.gd, which listens to beat and judged to animate the attacker and the hero.[br]
+## [b]Functions:[/b] configure, _begin, _autoplay, _overall, _tick, _judge, _qte_input, _finish,
+## _px_per_sec, _draw_qte.
 
 signal beat(index: int)
 signal judged(index: int, quality: int)
@@ -24,6 +29,13 @@ var _perfect := 0.06
 var _marks: Array = []    # [{"q", "t"}] result flashes at the strike line
 
 
+## [b]configure[/b](beat_list: Array, attack_force: String, hero_def: float) -> Control[br]
+## Sets the attack's beats, its force and the hero's DEF before the QTE starts.[br]
+## [b]Inputs:[/b][br]
+## - [param beat_list] (Array): when each hit lands, in seconds[br]
+## - [param attack_force] (String): light, normal or heavy[br]
+## - [param hero_def] (float): the defending hero's DEF[br]
+## [b]Outputs:[/b] Control: the QTE itself, for chaining
 func configure(beat_list: Array, attack_force: String, hero_def: float) -> Control:
 	beats = beat_list
 	force = attack_force
@@ -31,6 +43,11 @@ func configure(beat_list: Array, attack_force: String, hero_def: float) -> Contr
 	return self
 
 
+## [b]_begin[/b]() -> void[br]
+## Works out the Hit and Perfect windows (wider for heavy attacks and more DEF; Perfect capped) and
+## when each note lands.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _begin() -> void:
 	var widen: float = Data.DEFENSE_FORCE_WINDOW.get(force, 1.0) * (1.0 + def_stat * Data.DEF_WINDOW_BONUS) / speed / Data.QTE_PACE
 	_good = Data.DEFENSE_WINDOW[0] * widen
@@ -42,6 +59,11 @@ func _begin() -> void:
 	hint = "CLICK as each hit lands (%d hit%s)" % [n, "" if n == 1 else "s"]
 
 
+## [b]_autoplay[/b]() -> void[br]
+## Autoplay tests: grades each note at random as its beat comes (or all at once after
+## --auto_delay).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _autoplay() -> void:
 	# Debug: --auto_delay=<seconds> holds autoplayed QTEs on screen (for screenshots).
 	var delay := float(Net.args.get("auto_delay", "-1"))
@@ -61,6 +83,10 @@ func _autoplay() -> void:
 		_judge(2 if roll < 0.25 else (1 if roll < 0.75 else 0))
 
 
+## [b]_overall[/b]() -> int[br]
+## The defense's overall result: the notes' grades averaged and rounded.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] int: 0, 1 or 2 (0 with no notes)
 func _overall() -> int:
 	if results.is_empty():
 		return 0
@@ -70,6 +96,12 @@ func _overall() -> int:
 	return int(round(float(total) / results.size()))
 
 
+## [b]_tick[/b](_delta: float) -> void[br]
+## Sends beat for notes reaching the line, marks notes that passed it unplayed as Misses, and
+## finishes after the last one.[br]
+## [b]Inputs:[/b][br]
+## - [param _delta] (float): seconds since the last frame (unused)[br]
+## [b]Outputs:[/b] none.
 func _tick(_delta: float) -> void:
 	while _beat_sent < _times.size() and elapsed >= _times[_beat_sent]:
 		beat.emit(_beat_sent)
@@ -84,6 +116,11 @@ func _tick(_delta: float) -> void:
 		_finish(_overall())
 
 
+## [b]_judge[/b](q: int) -> void[br]
+## Grades the next note and tells the battlefield (judged).[br]
+## [b]Inputs:[/b][br]
+## - [param q] (int): the grade: 0 Miss, 1 Hit, 2 Perfect[br]
+## [b]Outputs:[/b] none.
 func _judge(q: int) -> void:
 	results.append(q)
 	Sfx.play(["qte_miss", "qte_good", "qte_perfect"][q])  # instant feedback on every note
@@ -92,6 +129,11 @@ func _judge(q: int) -> void:
 	_judged += 1
 
 
+## [b]_qte_input[/b](event: InputEvent) -> bool[br]
+## A click grades the next note by how far off its beat it is.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] bool: true when it was a click
 func _qte_input(event: InputEvent) -> bool:
 	if _judged >= _times.size():
 		return false
@@ -103,6 +145,12 @@ func _qte_input(event: InputEvent) -> bool:
 	return true
 
 
+## [b]_finish[/b](quality: int) -> void[br]
+## Ends the defense: shows how many notes landed ("PERFECT!" when all were Perfect), then emits
+## finished.[br]
+## [b]Inputs:[/b][br]
+## - [param quality] (int): the overall result (see _overall)[br]
+## [b]Outputs:[/b] none.
 func _finish(quality: int) -> void:
 	if done:
 		return
@@ -115,11 +163,19 @@ func _finish(quality: int) -> void:
 	finished.emit(quality)
 
 
-## Notes slide faster at a faster pace (same distance, less time).
+## [b]_px_per_sec[/b]() -> float[br]
+## Notes slide faster at a faster pace (same distance, less time).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] float: pixels per second the notes slide at
 func _px_per_sec() -> float:
 	return PX_PER_SEC * Data.QTE_PACE
 
 
+## [b]_draw_qte[/b]() -> void[br]
+## Draws the lane, the strike line, the notes (big for heavy hits, small for light ones) and the
+## grade flashes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
 	var lane := Rect2(AREA.position.x, AREA.position.y + 6, AREA.size.x, 28)
 	draw_rect(lane, COL_BG)

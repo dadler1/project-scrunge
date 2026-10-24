@@ -1,18 +1,33 @@
 extends Control
+## [b]main_menu.gd[/b]: The main menu: the hero lineup, Single Player, Host Co-op and Join Co-op
+## (address and port), and the build version.
+##
+## [b]Relationships:[/b] extends Control; the first scene; starts sessions through Net
+## (start_single, host, join), which open the lobby (lobby.gd).[br]
+## [b]Functions:[/b] build_version, _ready, _player_name, _port, _on_single, _on_host, _on_join,
+## _show_status, _on_connected.
 
 var _ip_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
 
 
+## [b]build_version[/b]() -> String[br]
 ## The game version plus the build tools/build_windows.sh bakes in, e.g. "0.1.0 build 12 - abc1234"
-## ("0.1.0 dev" when run from the editor).
+## ("0.1.0 dev" when run from the editor).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] String: the version text shown in the corner
 static func build_version() -> String:
 	var v: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
 	var f := FileAccess.open("res://build_info.txt", FileAccess.READ)
 	return "%s %s" % [v, f.get_as_text().strip_edges() if f else "dev"]
 
 
+## [b]_ready[/b]() -> void[br]
+## Builds the menu: title, hero lineup, Single Player / Host / Join buttons, the address and port
+## fields; with --single, --host or --join it starts that right away.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var bg := TextureRect.new()
@@ -105,20 +120,35 @@ func _ready() -> void:
 		_on_join.call_deferred()
 
 
-## Heroes get generated names (Net._fresh_name); --name=<n> sets one for tests.
+## [b]_player_name[/b]() -> String[br]
+## Heroes get generated names (Net._fresh_name); --name=<n> sets one for tests.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] String: the name from --name, or "" for a generated one
 func _player_name() -> String:
 	return Net.args.get("name", "")
 
 
+## [b]_port[/b]() -> int[br]
+## The port typed in, or the default one.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] int: the port number
 func _port() -> int:
 	return int(_port_edit.text) if _port_edit.text.is_valid_int() else Net.DEFAULT_PORT
 
 
+## [b]_on_single[/b]() -> void[br]
+## Starts a single-player session and opens Party Setup.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _on_single() -> void:
 	Net.start_single(_player_name())
 	get_tree().change_scene_to_file(Net.LOBBY_SCENE)
 
 
+## [b]_on_host[/b]() -> void[br]
+## Hosts a co-op session and opens the lobby (or says why it couldn't).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _on_host() -> void:
 	var err := Net.host(_player_name(), _port())
 	if err != OK:
@@ -127,6 +157,10 @@ func _on_host() -> void:
 	get_tree().change_scene_to_file(Net.LOBBY_SCENE)
 
 
+## [b]_on_join[/b]() -> void[br]
+## Joins the host at the typed address and waits for the connection.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _on_join() -> void:
 	var err := Net.join(_player_name(), _ip_edit.text.strip_edges(), _port())
 	if err != OK:
@@ -135,9 +169,18 @@ func _on_join() -> void:
 	_status.text = "Connecting..."
 
 
+## [b]_show_status[/b](msg: String) -> void[br]
+## Shows a line under the buttons (connecting, errors).[br]
+## [b]Inputs:[/b][br]
+## - [param msg] (String): the line to show[br]
+## [b]Outputs:[/b] none.
 func _show_status(msg: String) -> void:
 	_status.text = msg
 
 
+## [b]_on_connected[/b]() -> void[br]
+## Connected to the host: opens the lobby.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _on_connected() -> void:
 	get_tree().change_scene_to_file(Net.LOBBY_SCENE)

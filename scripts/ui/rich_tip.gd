@@ -1,26 +1,41 @@
 extends Control
-## Organized tooltips for items, gear, abilities and cantrips. Attach to any control with
-## RichTip.attach(control, text). The text uses a small markup that still reads fine as plain text:
-##   first line      "Name<TAB>Type"  -> name on the left, type on the right
-##   "~text"         a muted line (subtype, notes)
-##   "#Heading"      a section heading (e.g. "#Abilities")
-##   "Label: text"   the label is tinted (On Miss / On Success / On Perfect get their result colors)
-##   empty line      a small gap
+## [b]rich_tip.gd[/b]: Organized tooltips for items, gear, abilities and cantrips. Attach to any
+## control with RichTip.attach(control, text). The text uses a small markup that still reads fine as
+## plain text: first line "Name<TAB>Type" -> name on the left, type on the right "~text" a muted
+## line (subtype, notes) "#Heading" a section heading (e.g. "#Abilities") "Label: text" the label is
+## tinted (On Miss / On Success / On Perfect get their result colors) empty line a small gap.
+##
+## [b]Relationships:[/b] extends Control; attached to controls across the UI (combat_ui.gd,
+## inventory.gd, shop_event.gd, lobby.gd, hero_strip.gd, draft_event.gd...); builds its tooltips
+## from Art.rich text.[br]
+## [b]Functions:[/b] attach, tile, _make_custom_tooltip, build, _line.
 
 const WIDTH := 210.0
 const LABEL_COLORS := {"On Miss": "ff8a80", "On Success": "7ee081", "On Perfect": "f1c40f"}
 
 
-## Give a control an organized tooltip. Controls with their own script build it themselves
-## (see inventory.gd's Slot) by returning RichTip.build(for_text) from _make_custom_tooltip.
+## [b]attach[/b](c: Control, text: String) -> void[br]
+## Give a control an organized tooltip. Controls with their own script build it themselves (see
+## inventory.gd's Slot) by returning RichTip.build(for_text) from _make_custom_tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Control): the control to give the tooltip[br]
+## - [param text] (String): the tooltip (this script's markup)[br]
+## [b]Outputs:[/b] none.
 static func attach(c: Control, text: String) -> void:
 	c.tooltip_text = text
 	if c.get_script() == null:
 		c.set_script(load("res://scripts/ui/rich_tip.gd"))
 
 
+## [b]tile[/b](tex: Texture2D, caption: String, tip: String, min_size: Vector2) -> Button[br]
 ## An icon tile: a button with a big icon and a short caption under it, showing `tip` (RichTip
-## markup) on hover. Callers connect `pressed` themselves.
+## markup) on hover. Callers connect `pressed` themselves.[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the icon[br]
+## - [param caption] (String): the short text under it[br]
+## - [param tip] (String): its tooltip (markup)[br]
+## - [param min_size] (Vector2) (optional, default Vector2(64, 50)): the tile's size[br]
+## [b]Outputs:[/b] Button: the tile button
 static func tile(tex: Texture2D, caption: String, tip: String, min_size := Vector2(64, 50)) -> Button:
 	var b := Button.new()
 	b.icon = tex
@@ -36,12 +51,24 @@ static func tile(tex: Texture2D, caption: String, tip: String, min_size := Vecto
 	return b
 
 
+## [b]_make_custom_tooltip[/b](for_text: String) -> Object[br]
+## Godot's hook for this control's tooltip: builds the organized tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param for_text] (String): the tooltip text (this script's markup)[br]
+## [b]Outputs:[/b] Object: the tooltip's content
 func _make_custom_tooltip(for_text: String) -> Object:
 	return build(for_text)
 
 
-## inline: shown on a screen rather than as a tooltip, so {mana} / {sta} become baubles; tooltips
-## spell them out ("Mana").
+## [b]build[/b](text: String, width: Variant, inline: bool) -> Control[br]
+## Lays out tooltip markup as a panel of labels. inline: shown on a screen rather than as a tooltip,
+## so {mana} / {sta} become baubles; tooltips spell them out.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the markup[br]
+## - [param width] (Variant) (optional, default WIDTH): how wide the lines wrap[br]
+## - [param inline] (bool) (optional, default false): true when shown on screen rather than as a
+##   tooltip[br]
+## [b]Outputs:[/b] Control: the laid-out panel
 static func build(text: String, width := WIDTH, inline := false) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 1)
@@ -69,6 +96,15 @@ static func build(text: String, width := WIDTH, inline := false) -> Control:
 	return box
 
 
+## [b]_line[/b](line: String, width: float, inline: bool) -> RichTextLabel[br]
+## One line of the markup as a label: muted for "~", its "Label:" part tinted, keyword colours
+## applied.[br]
+## [b]Inputs:[/b][br]
+## - [param line] (String): the markup line[br]
+## - [param width] (float): how wide it wraps[br]
+## - [param inline] (bool) (optional, default false): true to show icons, false to spell them
+##   out[br]
+## [b]Outputs:[/b] RichTextLabel: the label
 static func _line(line: String, width: float, inline := false) -> RichTextLabel:
 	var muted := line.begins_with("~")
 	if muted:

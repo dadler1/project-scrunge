@@ -1,23 +1,42 @@
 extends "res://scripts/qte/qte.gd"
-## Mash CLICK to fill the meter before time runs out. Only CLICK counts: clicks and the other
-## confirm keys don't, so the meter can't be filled faster by mashing two inputs at once.
+## [b]mash_qte.gd[/b]: Mash CLICK to fill the meter before time runs out. Only CLICK counts: clicks
+## and the other confirm keys don't, so the meter can't be filled faster by mashing two inputs at
+## once.
+##
+## [b]Relationships:[/b] extends res://scripts/qte/qte.gd; a QTE (extends qte.gd) for Iron Will, the
+## cave-in and strength checks.[br]
+## [b]Functions:[/b] _begin, _tick, _qte_input, _draw_qte.
 
 const DURATION := 2.2  # seconds at Data.QTE_PACE 1
 var _presses := 0
 var _target := 12
 
 
+## [b]_begin[/b]() -> void[br]
+## Sets how many clicks fill the meter (more when it's faster).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _begin() -> void:
 	hint = "MASH!"
 	_target = int(round(11 * speed))
 
 
+## [b]_tick[/b](_delta: float) -> void[br]
+## Runs the clock: when time is up, a full meter is Perfect, 60% or more Good, less a Miss.[br]
+## [b]Inputs:[/b][br]
+## - [param _delta] (float): seconds since the last frame (the clock uses elapsed)[br]
+## [b]Outputs:[/b] none.
 func _tick(_delta: float) -> void:
 	if elapsed >= DURATION / Data.QTE_PACE:
 		var ratio := float(_presses) / _target
 		_finish(2 if ratio >= 1.0 else (1 if ratio >= 0.6 else 0))
 
 
+## [b]_qte_input[/b](event: InputEvent) -> bool[br]
+## A left click adds to the meter (filling it is Perfect at once); nothing else counts.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] bool: true when it was a left click
 func _qte_input(event: InputEvent) -> bool:
 	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		return false
@@ -27,6 +46,10 @@ func _qte_input(event: InputEvent) -> bool:
 	return true
 
 
+## [b]_draw_qte[/b]() -> void[br]
+## Draws the meter (red, then green past the 60% mark, gold when full) and the time left.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
 	var r := Rect2(AREA.position.x, AREA.position.y + 6, AREA.size.x, 18)
 	draw_rect(r, COL_BG)

@@ -1,9 +1,20 @@
 extends "res://scripts/events/event_base.gd"
-## Curse: one hero (the least cursed) must bear a lasting curse. Their player picks one of two
-## curses and receives the event's gift, or tries to resist with a hard QTE: only a Perfect
-## avoids the curse, anything else gets a random one of the two, and resisting forfeits the gift.
+## [b]curse_event.gd[/b]: Curse: one hero (the least cursed) must bear a lasting curse. Their player
+## picks one of two curses and receives the event's gift, or tries to resist with a hard QTE: only a
+## Perfect avoids the curse, anything else gets a random one of the two, and resisting forfeits the
+## gift.
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## for Unknown doors; curses in Data.CURSES, events in Data.CURSE_EVENTS.[br]
+## [b]Functions:[/b] host_build, _gift_text, host_choice, host_auto, _accept, can_continue, render,
+## _resist, autoplay.
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: picks the event and the hero who must bear a curse (the least cursed), and two curses to
+## choose from.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var ev: Dictionary = Data.CURSE_EVENTS.pick_random()
 	var heroes := Run.heroes.duplicate()
@@ -19,6 +30,11 @@ func host_build() -> Dictionary:
 	}
 
 
+## [b]_gift_text[/b](ev: Dictionary) -> String[br]
+## What accepting a curse brings.[br]
+## [b]Inputs:[/b][br]
+## - [param ev] (Dictionary): the curse event (a Data.CURSE_EVENTS entry)[br]
+## [b]Outputs:[/b] String: e.g. "+3 silver" or "a free Elixir"
 func _gift_text(ev: Dictionary) -> String:
 	if ev.has("gift_coins"):
 		return "+" + Art.money(ev.gift_coins)
@@ -27,6 +43,12 @@ func _gift_text(ev: Dictionary) -> String:
 	return "nothing"
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: the victim accepts a curse (and the gift) or resists (only a Perfect avoids it).[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if it was a valid choice
 func host_choice(sender: int, p: Dictionary) -> bool:
 	var h := Run.hero(state.victim)
 	if state.outcome != "" or not may_act(sender, h):
@@ -52,11 +74,23 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return false
 
 
+## [b]host_auto[/b](h: Dictionary) -> void[br]
+## Host: accepts the first curse for a victim whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## [b]Outputs:[/b] none.
 func host_auto(h: Dictionary) -> void:
 	if h.id == state.victim and state.outcome == "":
 		_accept(h, state.options[0] if not state.options.is_empty() else "")
 
 
+## [b]_accept[/b](h: Dictionary, curse: String) -> void[br]
+## Host: puts the curse on the hero and hands over the gift (its value instead when the bag is
+## full).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## - [param curse] (String): the curse ("" when none is left to give)[br]
+## [b]Outputs:[/b] none.
 func _accept(h: Dictionary, curse: String) -> void:
 	var ev: Dictionary = Data.CURSE_EVENTS[state.event]
 	if curse != "":
@@ -72,10 +106,19 @@ func _accept(h: Dictionary, curse: String) -> void:
 	log_auto(state.outcome)
 
 
+## [b]can_continue[/b](_peer: int) -> bool[br]
+## Whether the curse has been settled.[br]
+## [b]Inputs:[/b][br]
+## - [param _peer] (int): the player's peer id (unused)[br]
+## [b]Outputs:[/b] bool: true once it has
 func can_continue(_peer: int) -> bool:
 	return state.get("outcome", "") != ""
 
 
+## [b]render[/b]() -> void[br]
+## Shows the victim's two curses and Resist, a waiting line for the others, or the outcome.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	var h := Run.hero(state.victim)
 	if state.outcome != "":
@@ -102,6 +145,10 @@ func render() -> void:
 	row.add_child(make_button("Resist!\nPerfect QTE needed. No gift.", _resist, false, Vector2(190, 36)))
 
 
+## [b]_resist[/b]() -> void[br]
+## Plays the hard resist QTE and sends the result.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _resist() -> void:
 	if _qte_busy:
 		return
@@ -113,6 +160,10 @@ func _resist() -> void:
 	send_choice({"action": "resist", "quality": q})
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: accepts a random curse, or now and then resists.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	var h := Run.hero(state.victim)
 	if state.outcome == "" and h.owner == Net.my_id():

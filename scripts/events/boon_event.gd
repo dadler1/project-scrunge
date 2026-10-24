@@ -1,12 +1,21 @@
 extends "res://scripts/events/event_base.gd"
-## Boon: each hero picks one of a few blessings that last the whole run. Anyone can pick any of
-## them, but some come with a stat check (e.g. Might: ATK 8): picking one starts a QTE that's
-## easier the higher that stat. Good or Perfect grants it; a Miss fizzles and brings a mishap
-## instead (Data.BOON_MISHAPS: smitten, hit by a rock, cursed, robbed...).
+## [b]boon_event.gd[/b]: Boon: each hero picks one of a few blessings that last the whole run.
+## Anyone can pick any of them, but some come with a stat check (e.g. Might: ATK 8): picking one
+## starts a QTE that's easier the higher that stat. Good or Perfect grants it; a Miss fizzles and
+## brings a mishap instead (Data.BOON_MISHAPS: smitten, hit by a rock, cursed, robbed...).
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## for Unknown doors; blessings in Data.BOONS, mishaps in Data.BOON_MISHAPS.[br]
+## [b]Functions:[/b] host_build, host_choice, host_auto, _pick, _mishap, can_continue, render,
+## _choose, autoplay, _auto_pick.
 
 var _pending := {}  # local: hero ids whose QTE is running
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: offers each hero Data.BOON_CHOICES blessings they don't have yet.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var ev: Dictionary = Data.BOON_EVENTS.pick_random()
 	var offers := {}
@@ -17,6 +26,12 @@ func host_build() -> Dictionary:
 	return {"title": ev.name, "desc": ev.desc, "art": ev.art, "say": ev.get("say", ""), "voice": ev.get("voice", ""), "offers": offers, "picks": {}, "results": {}}
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: a hero picks one of their offered blessings (with its stat check's result).[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if it was a valid pick
 func host_choice(sender: int, p: Dictionary) -> bool:
 	if p.get("action", "") != "pick":
 		return false
@@ -29,13 +44,25 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return true
 
 
+## [b]host_auto[/b](h: Dictionary) -> void[br]
+## Host: picks the first offered blessing for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## [b]Outputs:[/b] none.
 func host_auto(h: Dictionary) -> void:
 	if not state.picks.has(h.id):
 		var offer: Array = state.offers.get(h.id, [])
 		_pick(h, offer[0] if not offer.is_empty() else "", 1)
 
 
-## q: the stat-check QTE result (ignored for boons without a check).
+## [b]_pick[/b](h: Dictionary, boon: String, q: int) -> void[br]
+## Host: grants the blessing, or for a failed stat check brings a mishap instead. q: the stat-check
+## QTE result (ignored for boons without a check).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## - [param boon] (String): the blessing ("" when there was nothing left to offer)[br]
+## - [param q] (int): the stat check's result[br]
+## [b]Outputs:[/b] none.
 func _pick(h: Dictionary, boon: String, q: int) -> void:
 	state.picks[h.id] = boon
 	if boon == "":
@@ -48,7 +75,11 @@ func _pick(h: Dictionary, boon: String, q: int) -> void:
 	log_auto("%s: %s" % [h.name, state.results[h.id].text])
 
 
-## Host: a random mishap strikes the hero. Returns what happened.
+## [b]_mishap[/b](h: Dictionary) -> String[br]
+## Host: a random mishap strikes the hero. Returns what happened.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] String: what happened, as a line of text
 func _mishap(h: Dictionary) -> String:
 	var m: Dictionary = Data.BOON_MISHAPS.pick_random()
 	var parts: Array = [m.text % h.name]
@@ -77,10 +108,19 @@ func _mishap(h: Dictionary) -> String:
 	return " ".join(parts)
 
 
+## [b]can_continue[/b](peer: int) -> bool[br]
+## Whether this player's heroes have all picked.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): the player's peer id[br]
+## [b]Outputs:[/b] bool: true when they may move on
 func can_continue(peer: int) -> bool:
 	return heroes_of(peer).all(func(h): return state.get("picks", {}).has(h.id))
 
 
+## [b]render[/b]() -> void[br]
+## Shows each hero's blessings to pick (with their stat checks) or what they got.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	add_text("Each hero chooses one blessing. Boons last for the rest of the run. Some must be earned with a QTE: the higher the stat, the easier it is, but fail and something goes wrong.", 8, Color("b0a8e0"))
 	for h in Run.heroes:
@@ -115,7 +155,12 @@ func render() -> void:
 			row.add_child(Art.label("Choosing...", 9, Color("b0a8e0")))
 
 
-## Local: pick a boon; boons with a stat check play its QTE first.
+## [b]_choose[/b](hero_id: int, boon: String) -> void[br]
+## Local: pick a boon; boons with a stat check play its QTE first.[br]
+## [b]Inputs:[/b][br]
+## - [param hero_id] (int): the hero's id[br]
+## - [param boon] (String): the blessing picked[br]
+## [b]Outputs:[/b] none.
 func _choose(hero_id: int, boon: String) -> void:
 	if _qte_busy or _pending.has(hero_id):
 		return
@@ -132,12 +177,21 @@ func _choose(hero_id: int, boon: String) -> void:
 	send_choice({"action": "pick", "hero": hero_id, "boon": boon, "quality": q})
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: picks for each of my heroes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.picks.has(h.id) and not _pending.has(h.id):
 			auto_once("pick_%d" % h.id, _auto_pick.bind(h.id), 0.4)
 
 
+## [b]_auto_pick[/b](hero_id: int) -> void[br]
+## Autoplay tests: picks a random offered blessing.[br]
+## [b]Inputs:[/b][br]
+## - [param hero_id] (int): the hero's id[br]
+## [b]Outputs:[/b] none.
 func _auto_pick(hero_id: int) -> void:
 	var offer: Array = state.offers.get(hero_id, [])
 	if offer.is_empty():

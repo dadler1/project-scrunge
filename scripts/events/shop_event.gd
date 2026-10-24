@@ -1,15 +1,24 @@
 extends "res://scripts/events/event_base.gd"
-## Shop: a bartering stall, seen first-person over the merchant's counter (Data.SHOP_INTROS: the
-## hooded merchant's blanket, the goblin's minecart, the ratfolk's crates). The merchant brings out
-## offers one at a time (Data.SHOP_OFFERS, then cleansing if anyone is cursed, then a special offer
-## if he likes you enough). Players put items from their bag and coins from their three stacks on
-## the table (click again to take them back) and make an offer: at or over his hidden price he
-## sells, under it he says how much more he wants (pay it with one click). Coins count at face
-## value, items at Data.TRADE_VALUE of their price: double for the kind of thing he secretly loves
-## this visit, almost nothing for what he hates. Hovering an item shows his reaction. Haggling may
-## knock the price down, or annoy him and raise every price. His hidden mood (loved goods,
-## generous deals, big bundles up; hated goods, insults, failed haggles down) decides the special
-## offer. In co-op everyone shares the table: whoever makes the offer gets the item.
+## [b]shop_event.gd[/b]: Shop: a bartering stall, seen first-person over the merchant's counter
+## (Data.SHOP_INTROS: the hooded merchant's blanket, the goblin's minecart, the ratfolk's crates).
+## The merchant brings out offers one at a time (Data.SHOP_OFFERS, then cleansing if anyone is
+## cursed, then a special offer if he likes you enough). Players put items from their bag and coins
+## from their three stacks on the table (click again to take them back) and make an offer: at or
+## over his hidden price he sells, under it he says how much more he wants (pay it with one click).
+## Coins count at face value, items at Data.TRADE_VALUE of their price: double for the kind of thing
+## he secretly loves this visit, almost nothing for what he hates. Hovering an item shows his
+## reaction. Haggling may knock the price down, or annoy him and raise every price. His hidden mood
+## (loved goods, generous deals, big bundles up; hated goods, insults, failed haggles down) decides
+## the special offer. In co-op everyone shares the table: whoever makes the offer gets the item.
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## behind Shop doors; uses full_stage for its counter, SpeechText for the merchant and Run to hand
+## over goods; data in Data.SHOP_*, TRADE_* and HAGGLE; holds the inner classes _Stall, _CoinStack
+## and _Emote.[br]
+## [b]Functions:[/b] host_build, _roll_offers, _offer, _say_line, ask, _taste, _entry_value,
+## _table_value, _free_coins, _current, _blocked, host_choice, _deal, _next_offer, can_continue,
+## _name, _kind_name, _icon, _tip, render, _build_stall, _show_line, _show_offer, _show_table,
+## _show_bag, _show_coins, _show_buttons, _react, _outlined, autoplay.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -36,6 +45,11 @@ var _reacted := ""          # local: the item the merchant last reacted to
 
 # ================================================================ host
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: picks the merchant, his secret love and hate, and the visit's offers, and has him greet
+## you.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var intro: Dictionary = Data.SHOP_INTROS.pick_random()
 	var tastes: Array = Data.TRADE_CATEGORIES.keys()
@@ -48,7 +62,10 @@ func host_build() -> Dictionary:
 	return s
 
 
-## The visit's offers: Data.SHOP_OFFERS different things from gear, consumables and cantrips.
+## [b]_roll_offers[/b]() -> Array[br]
+## The visit's offers: Data.SHOP_OFFERS different things from gear, consumables and cantrips.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Array: the offers ({"kind", "id", "price", "pushes"})
 func _roll_offers() -> Array:
 	var pool: Array = []
 	for id in Data.LOOT_GEAR:
@@ -64,13 +81,28 @@ func _roll_offers() -> Array:
 	return out
 
 
+## [b]_offer[/b](kind: String, id: String, mult: float) -> Dictionary[br]
+## An offer with its price (spread a little either way).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): gear, item, cantrip or cleanse[br]
+## - [param id] (String): what's offered[br]
+## - [param mult] (float): a price multiplier (the special offer's discount)[br]
+## [b]Outputs:[/b] Dictionary: {"kind", "id", "price", "pushes"}
 func _offer(kind: String, id: String, mult: float) -> Dictionary:
 	var spread := randf_range(1.0 - Data.SHOP_PRICE_SPREAD, 1.0 + Data.SHOP_PRICE_SPREAD)
 	var base := Data.SHOP_CLEANSE_PRICE if kind == "cleanse" else Data.price(id)
 	return {"kind": kind, "id": id, "price": maxi(1, int(round(base * spread * mult))), "pushes": 0}
 
 
-## The merchant says a random line of a kind (Data.SHOP_LINES), or the given text; %s = money.
+## [b]_say_line[/b](s: Dictionary, kind: String, text: String, money: int) -> void[br]
+## The merchant says a random line of a kind (Data.SHOP_LINES), or the given text; %s = money.[br]
+## [b]Inputs:[/b][br]
+## - [param s] (Dictionary): the state to put the line in[br]
+## - [param kind] (String): a Data.SHOP_LINES key ("" when text is given)[br]
+## - [param text] (String) (optional, default ""): the exact line, or "" for a random one of the
+##   kind[br]
+## - [param money] (int) (optional, default 0): the amount for a %s in the line[br]
+## [b]Outputs:[/b] none.
 func _say_line(s: Dictionary, kind: String, text := "", money := 0) -> void:
 	if text == "":
 		text = Data.SHOP_LINES[kind].pick_random()
@@ -80,12 +112,20 @@ func _say_line(s: Dictionary, kind: String, text := "", money := 0) -> void:
 	s.line_n += 1
 
 
-## What he wants for an offer right now (his annoyance raises every price).
+## [b]ask[/b](o: Dictionary) -> int[br]
+## What he wants for an offer right now (his annoyance raises every price).[br]
+## [b]Inputs:[/b][br]
+## - [param o] (Dictionary): the offer[br]
+## [b]Outputs:[/b] int: his price, in copper
 func ask(o: Dictionary) -> int:
 	return int(round(o.price * pow(1.0 + Data.HAGGLE.annoyed, state.annoyed)))
 
 
-## Taste multiplier for an item on the table this visit: loved, hated or neither.
+## [b]_taste[/b](id: String) -> float[br]
+## Taste multiplier for an item on the table this visit: loved, hated or neither.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] float: 2.0 if he loves it, 0.2 if he hates it, 1.0 otherwise
 func _taste(id: String) -> float:
 	var cats := Data.trade_categories(id)
 	if cats.has(state.love):
@@ -95,7 +135,11 @@ func _taste(id: String) -> float:
 	return 1.0
 
 
-## What one thing on the table is worth to him.
+## [b]_entry_value[/b](e: Dictionary) -> int[br]
+## What one thing on the table is worth to him.[br]
+## [b]Inputs:[/b][br]
+## - [param e] (Dictionary): a table entry (a coin, a lump of coins or an item)[br]
+## [b]Outputs:[/b] int: its worth in copper
 func _entry_value(e: Dictionary) -> int:
 	if e.has("coin"):
 		return Data.COIN_VALUES[e.coin]
@@ -104,6 +148,10 @@ func _entry_value(e: Dictionary) -> int:
 	return int(round(Data.trade_value(e.item) * _taste(e.item)))
 
 
+## [b]_table_value[/b]() -> int[br]
+## What everything on the table is worth to him.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] int: the total, in copper
 func _table_value() -> int:
 	var total := 0
 	for e in state.table:
@@ -111,7 +159,11 @@ func _table_value() -> int:
 	return total
 
 
-## A hero's money not already on the table.
+## [b]_free_coins[/b](h: Dictionary) -> int[br]
+## A hero's money not already on the table.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] int: copper they still have off the table
 func _free_coins(h: Dictionary) -> int:
 	var left: int = h.coins
 	for e in state.table:
@@ -120,11 +172,20 @@ func _free_coins(h: Dictionary) -> int:
 	return left
 
 
+## [b]_current[/b]() -> Dictionary[br]
+## The offer he's showing now.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the offer, or {} when he's done
 func _current() -> Dictionary:
 	return state.offers[state.current] if not state.done and state.current < state.offers.size() else {}
 
 
-## Why this hero can't take the current offer ("" when they can).
+## [b]_blocked[/b](h: Dictionary, o: Dictionary) -> String[br]
+## Why this hero can't take the current offer ("" when they can).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero who would buy it[br]
+## - [param o] (Dictionary): the offer[br]
+## [b]Outputs:[/b] String: the reason, or "" when they can
 func _blocked(h: Dictionary, o: Dictionary) -> String:
 	if o.is_empty():
 		return "Nothing on offer"
@@ -148,6 +209,13 @@ func _blocked(h: Dictionary, o: Dictionary) -> String:
 	return ""
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: a player puts something on the table, takes it back, offers, pays the counter, haggles or
+## passes.[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if the state changed
 func host_choice(sender: int, p: Dictionary) -> bool:
 	var action: String = p.get("action", "")
 	if state.done and action != "":
@@ -225,8 +293,15 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return true
 
 
-## The offer goes through: everything on the table is spent, the buyer gets the goods, and the
-## deal moves his mood (loved goods, a generous price, a big bundle up; hated goods down).
+## [b]_deal[/b](buyer: Dictionary, replace: String, value: int, want: int) -> void[br]
+## The offer goes through: everything on the table is spent, the buyer gets the goods, and the deal
+## moves his mood (loved goods, a generous price, a big bundle up; hated goods down).[br]
+## [b]Inputs:[/b][br]
+## - [param buyer] (Dictionary): the hero who made the offer and gets the goods[br]
+## - [param replace] (String): the cantrip they forget for a new one ("" for none)[br]
+## - [param value] (int): what the table was worth[br]
+## - [param want] (int): his price[br]
+## [b]Outputs:[/b] none.
 func _deal(buyer: Dictionary, replace: String, value: int, want: int) -> void:
 	var o := _current()
 	var heroes := {}
@@ -266,8 +341,11 @@ func _deal(buyer: Dictionary, replace: String, value: int, want: int) -> void:
 	_next_offer()
 
 
-## On to the next offer: after the last one, cleansing (if anyone is cursed), then the special
-## offer (if his mood is high enough), then he's done.
+## [b]_next_offer[/b]() -> void[br]
+## On to the next offer: after the last one, cleansing (if anyone is cursed), then the special offer
+## (if his mood is high enough), then he's done.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _next_offer() -> void:
 	state.table = []
 	state.counter = 0
@@ -295,12 +373,23 @@ func _next_offer() -> void:
 	_say_line(state, "done")
 
 
+## [b]can_continue[/b](_peer: int) -> bool[br]
+## Whether this player may leave: always, except autoplay tests, which go through every offer
+## first.[br]
+## [b]Inputs:[/b][br]
+## - [param _peer] (int): the player's peer id (unused)[br]
+## [b]Outputs:[/b] bool: true when they may
 func can_continue(_peer: int) -> bool:
 	return state.get("done", false) or not Net.autoplay  # autoplay tests go through every offer
 
 
 # ================================================================ shared helpers
 
+## [b]_name[/b](o: Dictionary) -> String[br]
+## An offer's name.[br]
+## [b]Inputs:[/b][br]
+## - [param o] (Dictionary): the offer[br]
+## [b]Outputs:[/b] String: its name ("Cleanse Curse" for the service)
 func _name(o: Dictionary) -> String:
 	match o.get("kind", ""):
 		"cleanse": return "Cleanse Curse"
@@ -308,6 +397,11 @@ func _name(o: Dictionary) -> String:
 	return Data.action(o.id).name if not o.is_empty() else ""
 
 
+## [b]_kind_name[/b](o: Dictionary) -> String[br]
+## What kind of thing an offer is.[br]
+## [b]Inputs:[/b][br]
+## - [param o] (Dictionary): the offer[br]
+## [b]Outputs:[/b] String: the gear slot, "Consumable", "Cantrip" or "Service"
 func _kind_name(o: Dictionary) -> String:
 	match o.kind:
 		"gear": return Data.EQUIPMENT[o.id].slot.capitalize()
@@ -316,6 +410,12 @@ func _kind_name(o: Dictionary) -> String:
 	return "Service"
 
 
+## [b]_icon[/b](kind: String, id: String) -> Texture2D[br]
+## An offer's icon.[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): gear, item, cantrip or cleanse[br]
+## - [param id] (String): what's offered[br]
+## [b]Outputs:[/b] Texture2D: the icon
 func _icon(kind: String, id: String) -> Texture2D:
 	match kind:
 		"cantrip": return Art.action_icon(id)
@@ -323,6 +423,12 @@ func _icon(kind: String, id: String) -> Texture2D:
 	return Art.item_icon(id)
 
 
+## [b]_tip[/b](o: Dictionary, user: Dictionary) -> String[br]
+## An offer's card.[br]
+## [b]Inputs:[/b][br]
+## - [param o] (Dictionary): the offer[br]
+## - [param user] (Dictionary): the buyer's stats[br]
+## [b]Outputs:[/b] String: the tooltip (RichTip markup)
 func _tip(o: Dictionary, user: Dictionary) -> String:
 	match o.kind:
 		"gear": return Rules.gear_tooltip(o.id)
@@ -332,6 +438,11 @@ func _tip(o: Dictionary, user: Dictionary) -> String:
 
 # ================================================================ local view
 
+## [b]render[/b]() -> void[br]
+## Builds the stall the first time, then redraws everything that changes: his latest line, the
+## offer, the table, your bag, your coin stacks and the buttons.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	var mine := my_heroes()
 	var buyer: Dictionary = mine[0] if not mine.is_empty() else {}
@@ -354,7 +465,10 @@ func render() -> void:
 	_show_buttons(buyer)
 
 
-## The fixed parts: the back of the stall, the merchant, the counter in front of them.
+## [b]_build_stall[/b]() -> void[br]
+## The fixed parts: the back of the stall, the merchant, the counter in front of them.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build_stall() -> void:
 	var stage := full_stage()
 	var back := _Stall.new()
@@ -387,7 +501,11 @@ func _build_stall() -> void:
 	stage.add_child(title)
 
 
-## What the merchant just said, beside him (replacing his last line).
+## [b]_show_line[/b](text: String) -> void[br]
+## What the merchant just said, beside him (replacing his last line).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the line[br]
+## [b]Outputs:[/b] none.
 func _show_line(text: String) -> void:
 	if text == "":
 		return
@@ -400,8 +518,11 @@ func _show_line(text: String) -> void:
 	_speech = s
 
 
-## The offer on his side of the counter: its icon (details on hover), name and kind, and pips
-## for how many offers are left.
+## [b]_show_offer[/b]() -> void[br]
+## The offer on his side of the counter: its icon (details on hover), name and kind, and pips for
+## how many offers are left.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _show_offer() -> void:
 	var o := _current()
 	if o.is_empty():
@@ -448,8 +569,11 @@ func _show_offer() -> void:
 	_dyn.add_child(pips)
 
 
+## [b]_show_table[/b]() -> void[br]
 ## The table: everything offered so far, in the middle of the counter. Click your own to take it
-## back. In co-op each thing is underlined in its player's colour.
+## back. In co-op each thing is underlined in its player's colour.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _show_table() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
@@ -477,8 +601,12 @@ func _show_table() -> void:
 	row.position = Vector2((_dyn.size.x - row.get_combined_minimum_size().x) / 2.0, TABLE_Y)
 
 
-## Your bag along your side of the counter: click to put a thing on the table; hovering it shows
-## the merchant's reaction.
+## [b]_show_bag[/b](h: Dictionary) -> void[br]
+## Your bag along your side of the counter: click to put a thing on the table; hovering it shows the
+## merchant's reaction.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero[br]
+## [b]Outputs:[/b] none.
 func _show_bag(h: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.position = Vector2(8, BAG_Y)
@@ -505,8 +633,12 @@ func _show_bag(h: Dictionary) -> void:
 		row.add_child(_outlined("Your bag is empty.", 7, Color("8a80c0")))
 
 
-## Your money as three stacks (copper, silver, gold): click a stack to put one of its coins on
-## the table.
+## [b]_show_coins[/b](h: Dictionary) -> void[br]
+## Your money as three stacks (copper, silver, gold): click a stack to put one of its coins on the
+## table.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero[br]
+## [b]Outputs:[/b] none.
 func _show_coins(h: Dictionary) -> void:
 	var left := _free_coins(h)
 	var counts := {"gold": 0, "silver": 0, "copper": 0}
@@ -526,6 +658,12 @@ func _show_coins(h: Dictionary) -> void:
 		x += 54
 
 
+## [b]_show_buttons[/b](h: Dictionary) -> void[br]
+## The buttons: Offer, Pay (after a counter), Haggle and Pass, or the cantrip to forget first, and
+## why you can't buy when you can't.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): my hero[br]
+## [b]Outputs:[/b] none.
 func _show_buttons(h: Dictionary) -> void:
 	var o := _current()
 	var row := HBoxContainer.new()
@@ -578,8 +716,12 @@ func _show_buttons(h: Dictionary) -> void:
 		row.add_child(_outlined(why, 7, Color("ff8a80")))
 
 
-## The merchant's reaction to an item hovered over the counter: delight for what he loves,
-## disdain for what he hates, nothing for the rest. Each merchant shows it his own way.
+## [b]_react[/b](id: String) -> void[br]
+## The merchant's reaction to an item hovered over the counter: delight for what he loves, disdain
+## for what he hates, nothing for the rest. Each merchant shows it his own way.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the hovered item[br]
+## [b]Outputs:[/b] none.
 func _react(id: String) -> void:
 	if id == _reacted or not is_instance_valid(_merchant):
 		return
@@ -622,7 +764,13 @@ func _react(id: String) -> void:
 	full_stage().add_child(e)
 
 
-## A small label with a dark outline, readable over the stall.
+## [b]_outlined[/b](text: String, size: int, color: Color) -> Label[br]
+## A small label with a dark outline, readable over the stall.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text[br]
+## - [param size] (int): the font size[br]
+## - [param color] (Color): the text colour[br]
+## [b]Outputs:[/b] Label: the label
 func _outlined(text: String, size: int, color: Color) -> Label:
 	var l := Art.label(text, size, color)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -631,6 +779,11 @@ func _outlined(text: String, size: int, color: Color) -> Label:
 	return l
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: asks the price with an empty table, pays the counter when it can, haggles now and
+## then, otherwise passes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	# Ask for the price with an empty table, pay the counter when the hero can, haggle now and then,
 	# otherwise pass; then leave.
@@ -658,26 +811,52 @@ func autoplay() -> void:
 
 # ================================================================ drawing
 
-## The stall, drawn in chunky pixels: the back (the wall and whatever stands behind the merchant)
-## or the front (the counter the merchant stands behind, then your side). stand: blanket,
-## minecart or crates.
+## [b]_Stall[/b]: The stall, drawn in chunky pixels: the back (the wall and whatever stands behind
+## the merchant) or the front (the counter the merchant stands behind, then your side). stand:
+## blanket, minecart or crates.
+##
+## [b]Relationships:[/b] extends Control; two of them frame the merchant: the back one behind him,
+## the front one (the counter) over his feet.[br]
+## [b]Functions:[/b] _ready, _draw, _box, _back, _crate, _counter.
 class _Stall extends Control:
 	var stand := "blanket"
 	var front := false
 	const P := 2.0  # one art pixel
 
+	## [b]_ready[/b]() -> void[br]
+	## Ignores the mouse.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws its half of the stall.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		if front:
 			_counter()
 		else:
 			_back()
 
+	## [b]_box[/b](x: float, y: float, w: float, h: float, c: Color) -> void[br]
+	## A filled rectangle.[br]
+	## [b]Inputs:[/b][br]
+	## - [param x] (float): its left[br]
+	## - [param y] (float): its top[br]
+	## - [param w] (float): its width[br]
+	## - [param h] (float): its height[br]
+	## - [param c] (Color): its colour[br]
+	## [b]Outputs:[/b] none.
 	func _box(x: float, y: float, w: float, h: float, c: Color) -> void:
 		draw_rect(Rect2(x, y, w, h), c)
 
+	## [b]_back[/b]() -> void[br]
+	## Draws the wall and the stall's back: a striped canopy on poles, rails and a lantern, or
+	## stacked crates.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _back() -> void:
 		var wall := Color("221d33")
 		_box(0, 0, size.x, COUNTER_BACK + 4, wall)
@@ -707,6 +886,14 @@ class _Stall extends Control:
 				for spot in [Vector2(60, 58), Vector2(110, 82), Vector2(60, 82), Vector2(470, 70), Vector2(520, 70), Vector2(496, 46)]:
 					_crate(spot.x, spot.y, 44, 36)
 
+	## [b]_crate[/b](x: float, y: float, w: float, h: float) -> void[br]
+	## Draws a wooden crate.[br]
+	## [b]Inputs:[/b][br]
+	## - [param x] (float): its left[br]
+	## - [param y] (float): its top[br]
+	## - [param w] (float): its width[br]
+	## - [param h] (float): its height[br]
+	## [b]Outputs:[/b] none.
 	func _crate(x: float, y: float, w: float, h: float) -> void:
 		_box(x, y, w, h, Color("1a1626"))
 		_box(x + P, y + P, w - 2 * P, h - 2 * P, Color("8a5a2b"))
@@ -715,6 +902,11 @@ class _Stall extends Control:
 			_box(x + P, y + k * h / 3.0, w - 2 * P, P, Color("5a3a1a"))
 		_box(x + w / 2.0 - P / 2.0, y + P, P, h - 2 * P, Color("5a3a1a"))
 
+	## [b]_counter[/b]() -> void[br]
+	## Draws the counter (cloth, riveted metal or planks), its near lip, your side, and the cart's
+	## wheels.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _counter() -> void:
 		var back_l := 60.0
 		var back_r := size.x - 60.0
@@ -755,7 +947,12 @@ class _Stall extends Control:
 				draw_circle(Vector2(x, COUNTER_FRONT + 6), 3, Color("a7b0c0"))
 
 
-## A stack of one kind of coin: as many coins as you hold (a few at most), and the count.
+## [b]_CoinStack[/b]: A stack of one kind of coin: as many coins as you hold (a few at most), and
+## the count.
+##
+## [b]Relationships:[/b] extends Control; three per screen, one per coin; its picked signal puts a
+## coin on the table.[br]
+## [b]Functions:[/b] _ready, _gui_input, _draw.
 class _CoinStack extends Control:
 	signal picked
 	var coin := "copper"
@@ -763,16 +960,29 @@ class _CoinStack extends Control:
 	var can_take := false
 	var _hover := false
 
+	## [b]_ready[/b]() -> void[br]
+	## Lights the stack up on hover.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		mouse_filter = MOUSE_FILTER_STOP
 		mouse_entered.connect(func(): _hover = true; queue_redraw())
 		mouse_exited.connect(func(): _hover = false; queue_redraw())
 
+	## [b]_gui_input[/b](event: InputEvent) -> void[br]
+	## A left click takes a coin from the stack (when you have enough money).[br]
+	## [b]Inputs:[/b][br]
+	## - [param event] (InputEvent): the input event[br]
+	## [b]Outputs:[/b] none.
 	func _gui_input(event: InputEvent) -> void:
 		if can_take and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			picked.emit()
 			accept_event()
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws up to six coins stacked and the count under them.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var tex := Art.sprite(Art.COIN_ICONS[coin])
 		var shown := mini(count, 6)
@@ -787,17 +997,29 @@ class _CoinStack extends Control:
 			COIN_COLORS[coin] if can_take else Color("6a6080"))
 
 
-## A little sign of the merchant's mood over his head: a heart, a grumpy cloud or "...", which
-## floats up and fades.
+## [b]_Emote[/b]: A little sign of the merchant's mood over his head: a heart, a grumpy cloud or
+## "...", which floats up and fades.
+##
+## [b]Relationships:[/b] extends Control; spawned by _react over the merchant's head.[br]
+## [b]Functions:[/b] _ready, _process, _draw.
 class _Emote extends Control:
 	var kind := "heart"
 	var sparkly := false
 	var _t := 0.0
 
+	## [b]_ready[/b]() -> void[br]
+	## Ignores the mouse and sizes itself.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 		size = Vector2(24, 20)
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Floats up and fades, then goes away.[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		_t += delta
 		position.y -= delta * 10.0
@@ -806,6 +1028,10 @@ class _Emote extends Control:
 		if _t > 1.6:
 			queue_free()
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the heart, cloud or dots (with sparkles for the hooded merchant).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var p := 2.0
 		match kind:

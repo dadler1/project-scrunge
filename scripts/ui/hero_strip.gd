@@ -1,10 +1,15 @@
 extends HBoxContainer
-## The controlled hero's stats: HP, Mana, stamina and coins as icons with numbers, and an icon per
-## cantrip (hover for its tooltip). Out of combat (door screen, events) it is one row along the top
-## with the cantrips at its right end. Combat splits it up (see `parts`): HP and coins top-left, cantrips
-## top-right, and HP / Mana / Stamina large in the action panel. Out of combat it reads Run (Mana
-## and stamina are full there); in combat combat_ui passes the hero's combatant so HP, Mana,
-## stamina and used cantrips are live.
+## [b]hero_strip.gd[/b]: The controlled hero's stats: HP, Mana, stamina and coins as icons with
+## numbers, and an icon per cantrip (hover for its tooltip). Out of combat (door screen, events) it
+## is one row along the top with the cantrips at its right end. Combat splits it up (see `parts`):
+## HP and coins top-left, cantrips top-right, and HP / Mana / Stamina large in the action panel. Out
+## of combat it reads Run (Mana and stamina are full there); in combat combat_ui passes the hero's
+## combatant so HP, Mana, stamina and used cantrips are live.
+##
+## [b]Relationships:[/b] extends HBoxContainer; used by event_base.gd and path.gd (one row on top)
+## and combat_ui.gd (split into HP and coins, cantrips, and the big Mana / Stamina bars); reads Run,
+## uses PixelBar and RichTip.[br]
+## [b]Functions:[/b] _ready, show_hero, refresh, _refresh_bars, _add_cantrips, _stat.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const PixelBar = preload("res://scripts/ui/pixel_bar.gd")
@@ -20,19 +25,33 @@ var _combatant := {}
 var _bars := {}  # "mana" / "stamina" -> PixelBar, kept between refreshes so drops leave a trail
 
 
+## [b]_ready[/b]() -> void[br]
+## Lays the strip out and refreshes it whenever the run changes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	add_theme_constant_override("separation", 10 if big else 5)
 	Run.changed.connect(refresh)
 	refresh()
 
 
-## Show this hero; `combatant` is their live combat state (empty out of combat).
+## [b]show_hero[/b](id: int, combatant: Dictionary) -> void[br]
+## Show this hero; `combatant` is their live combat state (empty out of combat).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the hero's id[br]
+## - [param combatant] (Dictionary) (optional, default {}): their live combat state (empty out of
+##   combat)[br]
+## [b]Outputs:[/b] none.
 func show_hero(id: int, combatant := {}) -> void:
 	hero_id = id
 	_combatant = combatant
 	refresh()
 
 
+## [b]refresh[/b]() -> void[br]
+## Rebuilds the strip's parts (resources, coins, cantrips or bars) for the shown hero.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func refresh() -> void:
 	var h := Run.hero(hero_id)
 	if parts.has("bars"):
@@ -62,7 +81,12 @@ func refresh() -> void:
 		_add_cantrips(h, s)
 
 
-## Mana and Stamina bars, each with its icon on the left; built once, then only their values change.
+## [b]_refresh_bars[/b](h: Dictionary) -> void[br]
+## Mana and Stamina bars, each with its icon on the left; built once, then only their values
+## change.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _refresh_bars(h: Dictionary) -> void:
 	visible = not h.is_empty()
 	if h.is_empty():
@@ -98,6 +122,12 @@ func _refresh_bars(h: Dictionary) -> void:
 		_bars[key].set_values(int(r[2]), int(r[3]))
 
 
+## [b]_add_cantrips[/b](h: Dictionary, s: Dictionary) -> void[br]
+## Adds an icon per cantrip the hero holds (dimmed once used this fight), each with its tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## - [param s] (Dictionary): their stats (Run.stats)[br]
+## [b]Outputs:[/b] none.
 func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
@@ -120,6 +150,14 @@ func _add_cantrips(h: Dictionary, s: Dictionary) -> void:
 		row.add_child(icon)
 
 
+## [b]_stat[/b](icon_id: String, text: String, color: Color, desc_key: String) -> Control[br]
+## A stat as its icon and number, with the stat's description as the tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param icon_id] (String): the icon's sprite id[br]
+## - [param text] (String): the number shown[br]
+## - [param color] (Color): its colour[br]
+## - [param desc_key] (String): which Data.STAT_DESCS entry is the tooltip[br]
+## [b]Outputs:[/b] Control: the icon and label
 func _stat(icon_id: String, text: String, color: Color, desc_key: String) -> Control:
 	var l := Art.icon_label(icon_id, text, 12 if big else 7, color)
 	if big:

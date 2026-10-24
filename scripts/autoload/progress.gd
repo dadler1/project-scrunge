@@ -1,7 +1,12 @@
 extends Node
-## Lifetime progress saved on this machine (user://progress.cfg): counters such as fights won,
-## which cantrips are unlocked and which starting items Party Setup offers. In co-op the host's
-## progress decides the cantrip pool; each player's own decides their starting items.
+## [b]progress.gd[/b]: Lifetime progress saved on this machine (user://progress.cfg): counters such
+## as fights won, which cantrips are unlocked and which starting items Party Setup offers. In co-op
+## the host's progress decides the cantrip pool; each player's own decides their starting items.
+##
+## [b]Relationships:[/b] extends Node; autoload; read by draft_event.gd, combat_rules.gd and
+## shop_event.gd (cantrip pool) and lobby.gd (kit pool); counters bumped by combat.gd and
+## run.gd.[br]
+## [b]Functions:[/b] _ready, cantrip_pool, kit_pool, add, _save.
 
 signal unlocked(cantrip_id: String)
 
@@ -12,6 +17,11 @@ var unlocked_cantrips: Array = []
 var unlocked_items: Array = []
 
 
+## [b]_ready[/b]() -> void[br]
+## Loads the save (except in autoplay tests), adds the starter cantrips and items, and unlocks items
+## whose goals are already met.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	# Autoplay test runs neither read nor write the real save.
@@ -32,18 +42,30 @@ func _ready() -> void:
 			unlocked_items.append(id)
 
 
-## Cantrips that can show up in drafts, shops and drops this run.
+## [b]cantrip_pool[/b]() -> Array[br]
+## Cantrips that can show up in drafts, shops and drops this run.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Array: the unlocked cantrip ids, in Data.CANTRIPS order
 func cantrip_pool() -> Array:
 	return Data.CANTRIPS.filter(func(c): return unlocked_cantrips.has(c))
 
 
-## Items Party Setup offers as starting items, in Data.KIT_POINTS order (cheapest first).
+## [b]kit_pool[/b]() -> Array[br]
+## Items Party Setup offers as starting items, in Data.KIT_POINTS order (cheapest first).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Array: the unlocked starting item ids
 func kit_pool() -> Array:
 	return Data.KIT_POINTS.keys().filter(func(i): return unlocked_items.has(i))
 
 
+## [b]add[/b](counter: String, amount: int) -> Array[br]
 ## Host: bump a lifetime counter. Returns a line for each cantrip or starting item this unlocked
-## ("New cantrip unlocked: Rally").
+## ("New cantrip unlocked: Rally").[br]
+## [b]Inputs:[/b][br]
+## - [param counter] (String): which lifetime counter (combats_won, elites_won...)[br]
+## - [param amount] (int) (optional, default 1): how much to add[br]
+## [b]Outputs:[/b] Array: lines for whatever it unlocked ("New cantrip unlocked: Rally"), empty when
+## nothing
 func add(counter: String, amount := 1) -> Array:
 	if not Net.is_host():
 		return []
@@ -64,6 +86,10 @@ func add(counter: String, amount := 1) -> Array:
 	return fresh
 
 
+## [b]_save[/b]() -> void[br]
+## Writes the counters and unlocks to user://progress.cfg (not in autoplay tests).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _save() -> void:
 	if Net.autoplay:
 		return

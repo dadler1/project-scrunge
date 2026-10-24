@@ -1,9 +1,13 @@
 extends Control
-## A wide, animated scene of the event room, filling the empty lower part of the event panel:
-## the party on the left facing the event's picture (scaled up) on the right, over a cave
-## backdrop, with a small effect per event (a swinging blade, falling rocks, drifting fog,
-## twinkling light, embers...). A real illustration can replace it: drop
-## assets/sprites/scene_<art id>.png and it is shown instead, scaled to fit.
+## [b]event_scene.gd[/b]: A wide, animated scene of the event room, filling the empty lower part of
+## the event panel: the party on the left facing the event's picture (scaled up) on the right, over
+## a cave backdrop, with a small effect per event (a swinging blade, falling rocks, drifting fog,
+## twinkling light, embers...). A real illustration can replace it: drop assets/sprites/scene_<art
+## id>.png and it is shown instead, scaled to fit.
+##
+## [b]Relationships:[/b] extends Control; shown by event_base.gd under the room's content; draws
+## Run's heroes and the event's picture (Art.sprite).[br]
+## [b]Functions:[/b] has_scene, _ready, speaker_point, show_art, _process, _rnd, _draw, _draw_fx.
 
 ## Per event picture: "fx" (see _draw_fx), "tint" (the backdrop's light), "glow" (a light under
 ## the picture), "hang" (the picture hangs from the ceiling instead of standing on the floor).
@@ -32,17 +36,29 @@ var _png: Texture2D
 var _seed := 0
 
 
+## [b]has_scene[/b](id: String) -> bool[br]
+## Whether an event picture has a scene (a SCENES entry or a scene_<id>.png).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the event's art id[br]
+## [b]Outputs:[/b] bool: true if it has one
 static func has_scene(id: String) -> bool:
 	return SCENES.has(id) or ResourceLoader.exists(Art.SPRITE_DIR + "scene_" + id + ".png")
 
 
+## [b]_ready[/b]() -> void[br]
+## Ignores the mouse and clips drawing to the scene.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
 
 
+## [b]speaker_point[/b]() -> Vector2[br]
 ## Where the event's creature is: the top-left corner of its picture, in this scene's coordinates
-## (speech goes beside it). Matches the layout _draw uses.
+## (speech goes beside it). Matches the layout _draw uses.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Vector2: the creature's top-left corner in this scene
 func speaker_point() -> Vector2:
 	var px := floori(clampf((size.y - 10.0) / 16.0, 2.0, 5.0))
 	var sprite_h := 16.0 * px
@@ -50,7 +66,11 @@ func speaker_point() -> Vector2:
 	return Vector2(size.x * 0.64 - sprite_h / 2.0, feet - sprite_h)
 
 
-## Show the scene for this event picture (its art id).
+## [b]show_art[/b](id: String) -> void[br]
+## Show the scene for this event picture (its art id).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the event's art id[br]
+## [b]Outputs:[/b] none.
 func show_art(id: String) -> void:
 	art_id = id
 	_seed = hash(id)
@@ -58,16 +78,30 @@ func show_art(id: String) -> void:
 	_png = load(path) if ResourceLoader.exists(path) else null
 
 
+## [b]_process[/b](delta: float) -> void[br]
+## Counts time and redraws, for the scene's animation.[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _process(delta: float) -> void:
 	_t += delta
 	queue_redraw()
 
 
-## A pseudo-random number in [0, 1) that stays the same for this scene and index.
+## [b]_rnd[/b](i: int) -> float[br]
+## A pseudo-random number in [0, 1) that stays the same for this scene and index.[br]
+## [b]Inputs:[/b][br]
+## - [param i] (int): which number (any index)[br]
+## [b]Outputs:[/b] float: a number in [0, 1)
 func _rnd(i: int) -> float:
 	return fposmod(sin(float(_seed % 997 + i) * 12.9898) * 43758.5453, 1.0)
 
 
+## [b]_draw[/b]() -> void[br]
+## Draws the scene: the picture PNG when there is one, otherwise the cave, the glow, the event's
+## creature and its effect, and the party facing it.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	if _png:
@@ -135,6 +169,15 @@ func _draw() -> void:
 	_draw_fx(sc.fx, ev_center, sprite_h, floor_y)
 
 
+## [b]_draw_fx[/b](fx: String, c: Vector2, s: float, floor_y: float) -> void[br]
+## Draws the event's small animated effect (sparkles, motes, embers, bubbles, fog, rocks,
+## glyphs...).[br]
+## [b]Inputs:[/b][br]
+## - [param fx] (String): which effect[br]
+## - [param c] (Vector2): the creature's centre[br]
+## - [param s] (float): the creature's size in pixels[br]
+## - [param floor_y] (float): where the floor is[br]
+## [b]Outputs:[/b] none.
 func _draw_fx(fx: String, c: Vector2, s: float, floor_y: float) -> void:
 	match fx:
 		"sparkle", "stars":

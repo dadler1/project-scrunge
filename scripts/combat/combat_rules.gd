@@ -1,11 +1,23 @@
 extends RefCounted
-## Pure combat math, run only on the host (the describe_* and turn order helpers also run on
-## clients). Mutates combatant dictionaries in `state` and appends UI events:
-## {"type": "act"|"strike"|"damage"|"heal"|"mana"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon", ...}
-##
-## Damage: physical = ATK x power, minus half the target's PRES; magic = INT x power, minus half
-## its MRES (at least 1). Turn order: each round, the living combatant with the highest current
+## [b]combat_rules.gd[/b]: Pure combat math, run only on the host (the describe_* and turn order
+## helpers also run on clients). Mutates combatant dictionaries in `state` and appends UI events:
+## {"type":
+## "act"|"strike"|"damage"|"heal"|"mana"|"log"|"down"|"revive"|"status"|"guard"|"miss"|"pause"|"summon",
+## ...} Damage: physical = ATK x power, minus half the target's PRES; magic = INT x power, minus
+## half its MRES (at least 1). Turn order: each round, the living combatant with the highest current
 ## SPD who hasn't acted yet goes next, so speed changes mid-round reorder the queue.
+##
+## [b]Relationships:[/b] extends RefCounted; static helpers used by combat.gd (host rules),
+## combat_ui.gd (descriptions, targets, turn order) and the Bag, shop and lobby (tooltips).[br]
+## [b]Functions:[/b] find, team, stat, dtype_of_stat, res_key, expected_damage, calc_damage,
+## log_event, apply_damage, monster_say, try_evade, heal, restore_mana, effect_turns, effect_amount,
+## add_status, _add_stacks, on_struck, tick_turn_start, _by_speed, next_actor, turn_order,
+## valid_targets, has_qte, can_use, keeps_turn, resolve_player_action, _restore, is_melee,
+## passive_damage_mult, intent_kind, action_beats, action_force, action_stat, roll_intent,
+## pick_targets, live_targets, restore_stamina, defense_qte, defense_speed, resolve_enemy_attack,
+## roll_rewards, _add_loot, loot_conditions_met, killed_by, _in_range, pct, status_text,
+## status_tooltip, describe_action, _effect_line, action_tooltip, outcome_text, _effect_words,
+## action_rows, gear_tooltip, describe_intent.
 
 const STATUS_ORDER := ["coated", "atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "wound", "weak", "disorient",
 	"vuln", "poison", "bleed", "burn", "subtle", "cripple", "stun", "steady", "iron_will"]
@@ -15,6 +27,12 @@ const INTENT_NAMES := {"attack": "Attack", "multi": "Multi-hit Attack", "aoe": "
 	"debuff": "Debuff", "buff": "Buff", "summon": "Summon", "defend": "Defend"}
 
 
+## [b]find[/b](state: Dictionary, uid: int) -> Dictionary[br]
+## A combatant by id.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param uid] (int): the combatant's id[br]
+## [b]Outputs:[/b] Dictionary: the combatant, or {}
 static func find(state: Dictionary, uid: int) -> Dictionary:
 	for c in state.combatants:
 		if c.uid == uid:
@@ -22,11 +40,24 @@ static func find(state: Dictionary, uid: int) -> Dictionary:
 	return {}
 
 
+## [b]team[/b](state: Dictionary, team_name: String, alive_only: bool) -> Array[br]
+## A side's combatants.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param team_name] (String): "party" or "enemy"[br]
+## - [param alive_only] (bool) (optional, default true): whether to leave out the fallen[br]
+## [b]Outputs:[/b] Array: the combatants
 static func team(state: Dictionary, team_name: String, alive_only := true) -> Array:
 	return state.combatants.filter(func(c): return c.team == team_name and (c.alive or not alive_only))
 
 
-## A stat with statuses applied.
+## [b]stat[/b](c: Dictionary, key: String) -> float[br]
+## A stat with statuses applied.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant[br]
+## - [param key] (String): the stat key[br]
+## [b]Outputs:[/b] float: the stat after Empowered, Weakened, Hasted, Slowed, Wounded, Fortified and
+## the like
 static func stat(c: Dictionary, key: String) -> float:
 	var v: float = c.get(key, 0)
 	var st: Dictionary = c.get("status", {})
@@ -49,16 +80,35 @@ static func stat(c: Dictionary, key: String) -> float:
 	return v
 
 
+## [b]dtype_of_stat[/b](stat_key: String) -> String[br]
+## Physical or magic, from the stat an attack uses.[br]
+## [b]Inputs:[/b][br]
+## - [param stat_key] (String): atk or int[br]
+## [b]Outputs:[/b] String: "magic" for int, "physical" otherwise
 static func dtype_of_stat(stat_key: String) -> String:
 	return "magic" if stat_key == "int" else "physical"
 
 
+## [b]res_key[/b](dtype: String) -> String[br]
+## The resistance against a damage type.[br]
+## [b]Inputs:[/b][br]
+## - [param dtype] (String): physical or magic[br]
+## [b]Outputs:[/b] String: "mres" or "pres"
 static func res_key(dtype: String) -> String:
 	return "mres" if dtype == "magic" else "pres"
 
 
-## Damage before randomness: attacker stat x power x mult, Weakened/Vulnerable applied,
-## minus half the defender's matching resistance (at least 1).
+## [b]expected_damage[/b](attacker: Dictionary, defender: Dictionary, stat_key: String, power:
+## float, mult: float) -> float[br]
+## Damage before randomness: attacker stat x power x mult, Weakened/Vulnerable applied, minus half
+## the defender's matching resistance (at least 1).[br]
+## [b]Inputs:[/b][br]
+## - [param attacker] (Dictionary): the combatant attacking[br]
+## - [param defender] (Dictionary): the combatant being hit[br]
+## - [param stat_key] (String): the attack stat (atk or int)[br]
+## - [param power] (float): the action's power (damage per hit = stat x power)[br]
+## - [param mult] (float): an extra damage multiplier (the QTE result, passives)[br]
+## [b]Outputs:[/b] float: the damage before randomness
 static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key: String, power: float, mult: float) -> float:
 	var raw := stat(attacker, stat_key) * power * mult
 	if attacker.get("status", {}).has("weak"):
@@ -75,17 +125,41 @@ static func expected_damage(attacker: Dictionary, defender: Dictionary, stat_key
 	return dmg
 
 
+## [b]calc_damage[/b](attacker: Dictionary, defender: Dictionary, stat_key: String, power: float,
+## mult: float) -> int[br]
+## Damage for one hit: expected_damage give or take 10%, at least 1.[br]
+## [b]Inputs:[/b][br]
+## - [param attacker] (Dictionary): the combatant attacking[br]
+## - [param defender] (Dictionary): the combatant being hit[br]
+## - [param stat_key] (String): the attack stat (atk or int)[br]
+## - [param power] (float): the action's power (damage per hit = stat x power)[br]
+## - [param mult] (float): an extra damage multiplier (the QTE result, passives)[br]
+## [b]Outputs:[/b] int: the damage
 static func calc_damage(attacker: Dictionary, defender: Dictionary, stat_key: String, power: float, mult: float) -> int:
 	return int(round(maxf(1.0, expected_damage(attacker, defender, stat_key, power, mult) * randf_range(0.9, 1.1))))
 
 
+## [b]log_event[/b](events: Array, text: String) -> void[br]
+## Adds a combat log line to the events.[br]
+## [b]Inputs:[/b][br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## - [param text] (String): the line[br]
+## [b]Outputs:[/b] none.
 static func log_event(events: Array, text: String) -> void:
 	events.append({"type": "log", "text": text})
 
 
+## [b]apply_damage[/b](target: Dictionary, amount: int, events: Array, cause: Dictionary) ->
+## void[br]
 ## Damage a combatant (after its Shield). cause: what dealt it, remembered as target.killed if it
-## falls, for conditional loot: {"by": uid, "class", "action", "dtype", "fx", "quality"} for a
-## hit, {"dot": status} for damage over time.
+## falls, for conditional loot: {"by": uid, "class", "action", "dtype", "fx", "quality"} for a hit,
+## {"dot": status} for damage over time.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant hit[br]
+## - [param amount] (int): the damage[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## - [param cause] (Dictionary) (optional, default {}): what dealt it[br]
+## [b]Outputs:[/b] none.
 static func apply_damage(target: Dictionary, amount: int, events: Array, cause: Dictionary = {}) -> void:
 	if not target.alive or amount <= 0:
 		return
@@ -112,9 +186,15 @@ static func apply_damage(target: Dictionary, amount: int, events: Array, cause: 
 		monster_say(target, "fall", events)
 
 
+## [b]monster_say[/b](c: Dictionary, key: String, events: Array) -> void[br]
 ## A line a talking monster says (Data.MONSTERS "speech") as it does something, as a "say" event
 ## shown beside it: key is an action id (said now and then, Data.SPEECH_CHANCE) or "fall" (always).
-## Monsters that don't talk, and heroes, say nothing.
+## Monsters that don't talk, and heroes, say nothing.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant[br]
+## - [param key] (String): an action id, or "fall"[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func monster_say(c: Dictionary, key: String, events: Array) -> void:
 	if c.get("team", "") != "enemy":
 		return
@@ -126,7 +206,12 @@ static func monster_say(c: Dictionary, key: String, events: Array) -> void:
 	events.append({"type": "say", "uid": c.uid, "text": lines.pick_random(), "voice": m.get("voice", "goo")})
 
 
-## Evade negates exactly one hit (the first hit of a multi-hit attack). Returns true if it did.
+## [b]try_evade[/b](target: Dictionary, events: Array) -> bool[br]
+## Evade negates exactly one hit (the first hit of a multi-hit attack). Returns true if it did.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant being hit[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] bool: true if Evasive stopped the hit
 static func try_evade(target: Dictionary, events: Array) -> bool:
 	if not target.status.has("evade"):
 		return false
@@ -136,6 +221,13 @@ static func try_evade(target: Dictionary, events: Array) -> bool:
 	return true
 
 
+## [b]heal[/b](target: Dictionary, amount: int, events: Array) -> void[br]
+## Heals a combatant (up to their max HP) and shows it.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant[br]
+## - [param amount] (int): HP to heal[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func heal(target: Dictionary, amount: int, events: Array) -> void:
 	if not target.alive:
 		return
@@ -144,6 +236,13 @@ static func heal(target: Dictionary, amount: int, events: Array) -> void:
 	events.append({"type": "heal", "uid": target.uid, "amount": target.hp - before})
 
 
+## [b]restore_mana[/b](target: Dictionary, amount: int, events: Array) -> void[br]
+## Gives a combatant Mana (up to their max) and shows it.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant[br]
+## - [param amount] (int): Mana to give[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func restore_mana(target: Dictionary, amount: int, events: Array) -> void:
 	if not target.has("max_mana"):
 		return
@@ -152,6 +251,12 @@ static func restore_mana(target: Dictionary, amount: int, events: Array) -> void
 	events.append({"type": "mana", "uid": target.uid, "amount": target.mana - before})
 
 
+## [b]effect_turns[/b](eff: Dictionary, quality: int) -> int[br]
+## How long a status lasts; some last a turn longer on a Perfect (PERFECT_BONUS_TURN).[br]
+## [b]Inputs:[/b][br]
+## - [param eff] (Dictionary): a status effect ({"type", "turns", "amount", "scale"...})[br]
+## - [param quality] (int): the QTE result[br]
+## [b]Outputs:[/b] int: the turns
 static func effect_turns(eff: Dictionary, quality: int) -> int:
 	var turns: int = eff.get("turns", 1)
 	if quality == 2 and eff.type in PERFECT_BONUS_TURN:
@@ -159,6 +264,14 @@ static func effect_turns(eff: Dictionary, quality: int) -> int:
 	return turns
 
 
+## [b]effect_amount[/b](eff: Dictionary, source: Dictionary, quality: int) -> float[br]
+## How strong a status is: a share of the source's stat for scaled ones (more on a Perfect; monster
+## poison doubled), or its fixed amount.[br]
+## [b]Inputs:[/b][br]
+## - [param eff] (Dictionary): a status effect ({"type", "turns", "amount", "scale"...})[br]
+## - [param source] (Dictionary): the combatant who caused it[br]
+## - [param quality] (int): the QTE result[br]
+## [b]Outputs:[/b] float: the amount
 static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> float:
 	var amount: float = eff.get("amount", 0.0)
 	if eff.get("floor", false):
@@ -170,6 +283,16 @@ static func effect_amount(eff: Dictionary, source: Dictionary, quality: int) -> 
 	return amount
 
 
+## [b]add_status[/b](target: Dictionary, eff: Dictionary, source: Dictionary, quality: int, events:
+## Array) -> void[br]
+## Puts a status on a combatant (stacking ones add stacks; Rage grows) and logs it.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant[br]
+## - [param eff] (Dictionary): a status effect ({"type", "turns", "amount", "scale"...})[br]
+## - [param source] (Dictionary): the combatant who caused it[br]
+## - [param quality] (int): the QTE result[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, quality: int, events: Array) -> void:
 	if not target.alive:
 		return
@@ -189,8 +312,17 @@ static func add_status(target: Dictionary, eff: Dictionary, source: Dictionary, 
 		log_event(events, "%s is {s:%s} %s." % [target.name, eff.type, name if info.has("tier") else name.to_lower()])
 
 
+## [b]_add_stacks[/b](target: Dictionary, eff: Dictionary, info: Dictionary, source: Dictionary,
+## events: Array) -> void[br]
 ## A stacking status (Wound, the poisons...): add eff.stacks (default 1) up to the cap; a new stack
-## refreshes the timer unless the status keeps its first timer (Subtle poison's fuse).
+## refreshes the timer unless the status keeps its first timer (Subtle poison's fuse).[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant[br]
+## - [param eff] (Dictionary): a status effect ({"type", "turns", "amount", "scale"...})[br]
+## - [param info] (Dictionary): the status's Data.STATUSES entry[br]
+## - [param source] (Dictionary): the combatant who caused it[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func _add_stacks(target: Dictionary, eff: Dictionary, info: Dictionary, source: Dictionary, events: Array) -> void:
 	var prev: Dictionary = target.status.get(eff.type, {})
 	var cap: int = info.stacks.max
@@ -210,7 +342,15 @@ static func _add_stacks(target: Dictionary, eff: Dictionary, info: Dictionary, s
 		add_status(target, {"type": "stun", "turns": 1}, source, 1, events)
 
 
-## A monster's passive traits reacting to being hit.
+## [b]on_struck[/b](target: Dictionary, attacker: Dictionary, dtype: String, events: Array) ->
+## void[br]
+## A monster's passive traits reacting to being hit.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the monster hit[br]
+## - [param attacker] (Dictionary): the hero who hit it[br]
+## - [param dtype] (String): physical or magic[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func on_struck(target: Dictionary, attacker: Dictionary, dtype: String, events: Array) -> void:
 	if target.team != "enemy" or not attacker.alive:
 		return
@@ -220,7 +360,12 @@ static func on_struck(target: Dictionary, attacker: Dictionary, dtype: String, e
 			add_status(attacker if pas.target == "attacker" else target, pas.effect, target, 1, events)
 
 
-## Start of a combatant's own turn. Returns false if they lose the turn (stunned or died).
+## [b]tick_turn_start[/b](c: Dictionary, events: Array) -> bool[br]
+## Start of a combatant's own turn. Returns false if they lose the turn (stunned or died).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant whose turn starts[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] bool: false if they lose the turn
 static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 	var can_act := true
 	if c.status.has("poison"):
@@ -257,6 +402,12 @@ static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 
 # ================================================================ turn order
 
+## [b]_by_speed[/b](a: Dictionary, b: Dictionary) -> bool[br]
+## Sort order for turns: higher SPD first, then lower id.[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): a combatant[br]
+## - [param b] (Dictionary): another[br]
+## [b]Outputs:[/b] bool: true if a goes first
 static func _by_speed(a: Dictionary, b: Dictionary) -> bool:
 	var sa := stat(a, "spd")
 	var sb := stat(b, "spd")
@@ -265,7 +416,12 @@ static func _by_speed(a: Dictionary, b: Dictionary) -> bool:
 	return a.uid < b.uid
 
 
-## Who acts next this round: the fastest living combatant who hasn't acted yet ({} = round over).
+## [b]next_actor[/b](state: Dictionary) -> Dictionary[br]
+## Who acts next this round: the fastest living combatant who hasn't acted yet ({} = round
+## over).[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## [b]Outputs:[/b] Dictionary: the next combatant, or {} when the round is over
 static func next_actor(state: Dictionary) -> Dictionary:
 	var acted: Array = state.get("acted", [])
 	var pending: Array = state.combatants.filter(func(c): return c.alive and not acted.has(c.uid))
@@ -275,7 +431,12 @@ static func next_actor(state: Dictionary) -> Dictionary:
 	return pending[0]
 
 
-## Predicted turn order for the UI: [{"uid", "round"}], the rest of this round, then the next.
+## [b]turn_order[/b](state: Dictionary, rounds: int) -> Array[br]
+## Predicted turn order for the UI: [{"uid", "round"}], the rest of this round, then the next.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param rounds] (int) (optional, default 2): how many rounds to predict[br]
+## [b]Outputs:[/b] Array: [{"uid", "round"}]
 static func turn_order(state: Dictionary, rounds := 2) -> Array:
 	var acted: Array = state.get("acted", [])
 	var alive: Array = state.combatants.filter(func(c): return c.alive)
@@ -292,7 +453,13 @@ static func turn_order(state: Dictionary, rounds := 2) -> Array:
 	return out
 
 
-## Which combatants an action may target (by uid). Used by both host validation and UI.
+## [b]valid_targets[/b](state: Dictionary, actor: Dictionary, target_kind: String) -> Array[br]
+## Which combatants an action may target (by uid). Used by both host validation and UI.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param actor] (Dictionary): the combatant acting[br]
+## - [param target_kind] (String): enemy, ally, downed_ally, self, all_enemies or all_allies[br]
+## [b]Outputs:[/b] Array: the combatant ids
 static func valid_targets(state: Dictionary, actor: Dictionary, target_kind: String) -> Array:
 	var foes := "enemy" if actor.team == "party" else "party"
 	match target_kind:
@@ -308,11 +475,23 @@ static func valid_targets(state: Dictionary, actor: Dictionary, target_kind: Str
 	return []
 
 
-## Abilities are played with a QTE; cantrips and items aren't (they always land as a Good result).
+## [b]has_qte[/b](a: Dictionary) -> bool[br]
+## Abilities are played with a QTE; cantrips and items aren't (they always land as a Good
+## result).[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): the action[br]
+## [b]Outputs:[/b] bool: true if it has a QTE
 static func has_qte(a: Dictionary) -> bool:
 	return a.get("qte", "") != ""
 
 
+## [b]can_use[/b](actor: Dictionary, action_id: String) -> bool[br]
+## Whether a combatant can use an action now: they have it, can pay for it, and (cantrips) haven't
+## used it this fight.[br]
+## [b]Inputs:[/b][br]
+## - [param actor] (Dictionary): the combatant[br]
+## - [param action_id] (String): the action[br]
+## [b]Outputs:[/b] bool: true if they can
 static func can_use(actor: Dictionary, action_id: String) -> bool:
 	var a := Data.action(action_id)
 	if a.is_empty() or actor.get(Data.cost_res(a), 0) < a.cost:
@@ -324,13 +503,26 @@ static func can_use(actor: Dictionary, action_id: String) -> bool:
 	return false
 
 
+## [b]keeps_turn[/b](p: Dictionary) -> bool[br]
 ## Whether a player's action leaves their turn open: cantrips and items are free actions; only an
-## ability, Revive or Wait ends the turn. p: the action payload (see resolve_player_action).
+## ability, Revive or Wait ends the turn. p: the action payload (see resolve_player_action).[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the payload sent with the choice[br]
+## [b]Outputs:[/b] bool: true for cantrips and items
 static func keeps_turn(p: Dictionary) -> bool:
 	return p.get("action", "") == "use" and Data.action(p.get("use", "")).get("kind", "") in ["cantrip", "item"]
 
 
-## payload: {"uid", "action": use|revive|wait, "use", "target", "quality"}
+## [b]resolve_player_action[/b](state: Dictionary, actor: Dictionary, p: Dictionary, events: Array)
+## -> bool[br]
+## Applies a hero's action: pays its cost, hits, heals, applies statuses, revives or waits, and logs
+## it all. payload: {"uid", "action": use, revive or wait, "use", "target", "quality"}.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param actor] (Dictionary): the acting hero[br]
+## - [param p] (Dictionary): the action[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] bool: false if the action wasn't valid
 static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dictionary, events: Array) -> bool:
 	var q := clampi(int(p.get("quality", 0)), 0, 2)
 	var qname: String = Data.QUALITY_NAMES[q]
@@ -456,6 +648,14 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 	return false
 
 
+## [b]_restore[/b](c: Dictionary, res: String, amount: int, events: Array) -> void[br]
+## Gives Stamina or Mana back.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant[br]
+## - [param res] (String): "stamina" or "mana"[br]
+## - [param amount] (int): how much[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func _restore(c: Dictionary, res: String, amount: int, events: Array) -> void:
 	if res == "stamina":
 		restore_stamina(c, amount, events)
@@ -463,13 +663,23 @@ static func _restore(c: Dictionary, res: String, amount: int, events: Array) -> 
 		restore_mana(c, amount, events)
 
 
-## Melee abilities (Opportunist): swings and stabs, not shots or spells.
+## [b]is_melee[/b](a: Dictionary) -> bool[br]
+## Melee abilities (Opportunist): swings and stabs, not shots or spells.[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): the action[br]
+## [b]Outputs:[/b] bool: true for melee
 static func is_melee(a: Dictionary) -> bool:
 	return a.get("melee", a.get("fx", "") in ["slash", "smash"])
 
 
+## [b]passive_damage_mult[/b](state: Dictionary, actor: Dictionary, targets: Array) -> float[br]
 ## Damage multiplier from the attacker's class passive. Keen Eye (Hunter): +5% per SPD point over
-## the targets' average SPD (max +30%), a flat -10% when slower.
+## the targets' average SPD (max +30%), a flat -10% when slower.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param actor] (Dictionary): the attacker[br]
+## - [param targets] (Array): the target ids[br]
+## [b]Outputs:[/b] float: the multiplier
 static func passive_damage_mult(state: Dictionary, actor: Dictionary, targets: Array) -> float:
 	if actor.get("passive", "") != "keen_eye" or targets.is_empty():
 		return 1.0
@@ -484,7 +694,11 @@ static func passive_damage_mult(state: Dictionary, actor: Dictionary, targets: A
 
 # ================================================================ monsters
 
-## What a monster action looks like on its intent icon.
+## [b]intent_kind[/b](action: Dictionary) -> String[br]
+## What a monster action looks like on its intent icon.[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] String: attack, multi, area, debuff, buff, defend or summon
 static func intent_kind(action: Dictionary) -> String:
 	if action.has("summon"):
 		return "summon"
@@ -499,6 +713,11 @@ static func intent_kind(action: Dictionary) -> String:
 	return "attack"
 
 
+## [b]action_beats[/b](action: Dictionary) -> Array[br]
+## When each hit of a monster attack lands (its beats, or one every 0.3 s).[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] Array: the beat times, in seconds
 static func action_beats(action: Dictionary) -> Array:
 	var hits: int = action.get("hits", 1)
 	if action.has("beats"):
@@ -509,18 +728,32 @@ static func action_beats(action: Dictionary) -> Array:
 	return out
 
 
+## [b]action_force[/b](action: Dictionary) -> String[br]
+## How heavy a monster attack is (its force, or light for multi-hits).[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] String: light, normal or heavy
 static func action_force(action: Dictionary) -> String:
 	if action.has("force"):
 		return action.force
 	return "light" if action.get("hits", 1) > 1 else "normal"
 
 
-## Attack stat a monster action uses.
+## [b]action_stat[/b](action: Dictionary) -> String[br]
+## Attack stat a monster action uses.[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] String: "atk" or "int"
 static func action_stat(action: Dictionary) -> String:
 	return "int" if action.get("dtype", "physical") == "magic" else "atk"
 
 
-## Pick a monster's next action and its targets (shown to everyone as its intent).
+## [b]roll_intent[/b](state: Dictionary, monster: Dictionary) -> void[br]
+## Pick a monster's next action and its targets (shown to everyone as its intent).[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param monster] (Dictionary): the monster[br]
+## [b]Outputs:[/b] none.
 static func roll_intent(state: Dictionary, monster: Dictionary) -> void:
 	var md: Dictionary = Data.MONSTERS[monster.kind]
 	var action: Dictionary
@@ -548,6 +781,12 @@ static func roll_intent(state: Dictionary, monster: Dictionary) -> void:
 	monster.intent = {"action": action.id, "targets": pick_targets(state, action)}
 
 
+## [b]pick_targets[/b](state: Dictionary, action: Dictionary) -> Array[br]
+## Who a monster action goes for: everyone, or one hero (usually random, sometimes the weakest).[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] Array: the hero ids
 static func pick_targets(state: Dictionary, action: Dictionary) -> Array:
 	var party := team(state, "party")
 	if action.target == "self" or party.is_empty():
@@ -561,7 +800,13 @@ static func pick_targets(state: Dictionary, action: Dictionary) -> Array:
 	return [party.pick_random().uid]
 
 
-## Targets of an intent that are still valid when the monster acts (re-picked if needed).
+## [b]live_targets[/b](state: Dictionary, action: Dictionary, intent: Dictionary) -> Array[br]
+## Targets of an intent that are still valid when the monster acts (re-picked if needed).[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param action] (Dictionary): the monster action[br]
+## - [param intent] (Dictionary): the intent picked earlier[br]
+## [b]Outputs:[/b] Array: the hero ids
 static func live_targets(state: Dictionary, action: Dictionary, intent: Dictionary) -> Array:
 	if action.target == "all":
 		return pick_targets(state, action)
@@ -569,6 +814,13 @@ static func live_targets(state: Dictionary, action: Dictionary, intent: Dictiona
 	return alive if not alive.is_empty() else pick_targets(state, action)
 
 
+## [b]restore_stamina[/b](target: Dictionary, amount: int, events: Array) -> void[br]
+## Gives a combatant Stamina (up to their max) and shows it.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the combatant[br]
+## - [param amount] (int): Stamina to give[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] none.
 static func restore_stamina(target: Dictionary, amount: int, events: Array) -> void:
 	if not target.has("max_stamina"):
 		return
@@ -577,9 +829,13 @@ static func restore_stamina(target: Dictionary, amount: int, events: Array) -> v
 	events.append({"type": "stamina", "uid": target.uid, "amount": target.stamina - before})
 
 
+## [b]defense_qte[/b](action: Dictionary) -> String[br]
 ## The defense minigame for an attack, from its style (checked in this order): several hits are a
-## rhythm (one note per hit), a smash is mashed to brace, a spit or spray (poison) is a direction
-## to sidestep, other magic a key sequence, and a single slash or bite a timing bar.
+## rhythm (one note per hit), a smash is mashed to brace, a spit or spray (poison) is a direction to
+## sidestep, other magic a key sequence, and a single slash or bite a timing bar.[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## [b]Outputs:[/b] String: the QTE kind
 static func defense_qte(action: Dictionary) -> String:
 	if action.get("hits", 1) > 1:
 		return "rhythm"
@@ -593,19 +849,33 @@ static func defense_qte(action: Dictionary) -> String:
 	return "timing"
 
 
+## [b]defense_speed[/b](action: Dictionary, def_stat: float) -> float[br]
 ## How hard a defense minigame plays (its QTE speed; higher is harder): the attack's own speed,
 ## light attacks faster and heavy ones slower (Data.DEFENSE_FORCE_WINDOW), and every point of the
-## hero's DEF a little slower (Data.DEF_WINDOW_BONUS).
+## hero's DEF a little slower (Data.DEF_WINDOW_BONUS).[br]
+## [b]Inputs:[/b][br]
+## - [param action] (Dictionary): the monster action[br]
+## - [param def_stat] (float): the defending hero's DEF[br]
+## [b]Outputs:[/b] float: the QTE speed
 static func defense_speed(action: Dictionary, def_stat: float) -> float:
 	var force: float = Data.DEFENSE_FORCE_WINDOW.get(action_force(action), 1.0)
 	return action.get("speed", 1.0) / force / (1.0 + def_stat * Data.DEF_WINDOW_BONUS)
 
 
-## Resolve one monster attack against one hero, hit by hit, after their defense minigame.
-## grades: the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect; a hit with none counts as a
-## Hit). Each hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; the attack's
-## effects land if any hit that dealt damage had a grade in the action's effect_on.
-## Returns the number of Perfect hits.
+## [b]resolve_enemy_attack[/b](attacker: Dictionary, target: Dictionary, action: Dictionary, grades:
+## Array, events: Array) -> int[br]
+## Resolve one monster attack against one hero, hit by hit, after their defense minigame. grades:
+## the defense grade of each hit (0 Miss, 1 Hit, 2 Perfect; a hit with none counts as a Hit). Each
+## hit deals its damage after PRES / MRES times Data.DEFENSE_MULT[grade]; the attack's effects land
+## if any hit that dealt damage had a grade in the action's effect_on. Returns the number of Perfect
+## hits.[br]
+## [b]Inputs:[/b][br]
+## - [param attacker] (Dictionary): the monster attacking[br]
+## - [param target] (Dictionary): the hero defending[br]
+## - [param action] (Dictionary): the monster action[br]
+## - [param grades] (Array): the defense grade of each hit[br]
+## - [param events] (Array): the event list to append to (the UI plays it back)[br]
+## [b]Outputs:[/b] int: the number of Perfect hits
 static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, action: Dictionary,
 		grades: Array, events: Array) -> int:
 	if not target.alive:
@@ -654,10 +924,16 @@ static func resolve_enemy_attack(attacker: Dictionary, target: Dictionary, actio
 
 # ================================================================ rewards
 
+## [b]roll_rewards[/b](state: Dictionary, h: Dictionary, kind: String) -> Dictionary[br]
 ## Per-hero loot after a win: this hero rolls the loot table (Data.LOOT_BASE + the monster's own
-## "loot") of every monster that fell, except summoned ones. kind: normal | elite | boss.
-## {"items": [ids], "cantrip": id or "", "gear": [ids to choose from], "coins": extra copper,
-##  "evolve": {"ability", "options"}}
+## "loot") of every monster that fell, except summoned ones. kind: normal | elite | boss. {"items":
+## [ids], "cantrip": id or "", "gear": [ids to choose from], "coins": extra copper, "evolve":
+## {"ability", "options"}}.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param h] (Dictionary): the hero[br]
+## - [param kind] (String): normal, elite or boss[br]
+## [b]Outputs:[/b] Dictionary: {"items", "cantrip", "gear", "coins", "evolve"}
 static func roll_rewards(state: Dictionary, h: Dictionary, kind: String) -> Dictionary:
 	var r := {"items": [], "cantrip": "", "gear": [], "coins": 0, "evolve": {}}
 	for e in team(state, "enemy", false):
@@ -674,7 +950,14 @@ static func roll_rewards(state: Dictionary, h: Dictionary, kind: String) -> Dict
 	return r
 
 
-## One loot entry that dropped, added to the hero's rewards r (see Data.LOOT_BASE for the kinds).
+## [b]_add_loot[/b](r: Dictionary, entry: Dictionary, h: Dictionary) -> void[br]
+## One loot entry that dropped, added to the hero's rewards r (see Data.LOOT_BASE for the
+## kinds).[br]
+## [b]Inputs:[/b][br]
+## - [param r] (Dictionary): the rewards so far[br]
+## - [param entry] (Dictionary): the loot entry[br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 static func _add_loot(r: Dictionary, entry: Dictionary, h: Dictionary) -> void:
 	if entry.has("item"):
 		r.items.append(Run.roll_item() if entry.item == "random" else entry.item)
@@ -693,8 +976,16 @@ static func _add_loot(r: Dictionary, entry: Dictionary, h: Dictionary) -> void:
 		r.coins += randi_range(entry.coins[0], entry.coins[1])
 
 
-## Whether a loot entry's "if" conditions all hold for this hero, this fight and this fallen
-## monster e (see Data.LOOT_BASE for the conditions).
+## [b]loot_conditions_met[/b](cond: Dictionary, state: Dictionary, h: Dictionary, e: Dictionary) ->
+## bool[br]
+## Whether a loot entry's "if" conditions all hold for this hero, this fight and this fallen monster
+## e (see Data.LOOT_BASE for the conditions).[br]
+## [b]Inputs:[/b][br]
+## - [param cond] (Dictionary): the entry's conditions[br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param h] (Dictionary): the hero rolling[br]
+## - [param e] (Dictionary): the fallen monster[br]
+## [b]Outputs:[/b] bool: true if they all hold
 static func loot_conditions_met(cond: Dictionary, state: Dictionary, h: Dictionary, e: Dictionary) -> bool:
 	var party: Array = team(state, "party", false)
 	var cause: Dictionary = e.get("killed", {})
@@ -741,8 +1032,14 @@ static func loot_conditions_met(cond: Dictionary, state: Dictionary, h: Dictiona
 	return true
 
 
+## [b]killed_by[/b](cause: Dictionary, what: String) -> bool[br]
 ## Whether a death's cause (Rules.apply_damage) matches what: "fire" (fire attacks, Burn), "poison"
-## (poison attacks and every poison status), "bleed", "physical", "magic", an action id or a class id.
+## (poison attacks and every poison status), "bleed", "physical", "magic", an action id or a class
+## id.[br]
+## [b]Inputs:[/b][br]
+## - [param cause] (Dictionary): the death's cause[br]
+## - [param what] (String): what to match[br]
+## [b]Outputs:[/b] bool: true if it matches
 static func killed_by(cause: Dictionary, what: String) -> bool:
 	var dot: String = cause.get("dot", "")
 	match what:
@@ -757,19 +1054,36 @@ static func killed_by(cause: Dictionary, what: String) -> bool:
 	return cause.get("action", "") == what or cause.get("class", "") == what
 
 
-## Whether n is want (a number) or within want ([min, max]).
+## [b]_in_range[/b](n: int, want: Variant) -> bool[br]
+## Whether n is want (a number) or within want ([min, max]).[br]
+## [b]Inputs:[/b][br]
+## - [param n] (int): the number[br]
+## - [param want] (Variant): a number or [min, max][br]
+## [b]Outputs:[/b] bool: true if it matches
 static func _in_range(n: int, want) -> bool:
 	return n >= want[0] and n <= want[1] if want is Array else n == int(want)
 
 
 # ================================================================ descriptions
 
+## [b]pct[/b](x: float) -> String[br]
+## A fraction as a percentage.[br]
+## [b]Inputs:[/b][br]
+## - [param x] (float): the fraction (0.3)[br]
+## [b]Outputs:[/b] String: e.g. "30%"
 static func pct(x: float) -> String:
 	return "%d%%" % int(round(x * 100))
 
 
+## [b]status_text[/b](type: String, amount: float, turns: int, st: Dictionary) -> String[br]
 ## Status effect in words, e.g. "Vulnerable (+30% damage taken) for 3 turns". st: the live status
-## (its stacks, a coating's poison), when there is one.
+## (its stacks, a coating's poison), when there is one.[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the status id[br]
+## - [param amount] (float): its amount[br]
+## - [param turns] (int): how long (90+: until used or the whole fight)[br]
+## - [param st] (Dictionary) (optional, default {}): the live status[br]
+## [b]Outputs:[/b] String: the text
 static func status_text(type: String, amount: float, turns: int, st: Dictionary = {}) -> String:
 	var s: Dictionary = Data.STATUSES.get(type, {"name": type, "desc": ""})
 	var desc: String = s.desc.replace("{pct}", str(int(round(amount * 100)))).replace("{amt}", str(int(amount)))
@@ -781,11 +1095,23 @@ static func status_text(type: String, amount: float, turns: int, st: Dictionary 
 	return "%s (%s)%s" % [Data.status_name(type, amount), desc.trim_suffix(""), t]
 
 
+## [b]status_tooltip[/b](type: String, st: Dictionary) -> String[br]
+## A live status's text for its icon's tooltip.[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the status id[br]
+## - [param st] (Dictionary): the live status[br]
+## [b]Outputs:[/b] String: the text
 static func status_tooltip(type: String, st: Dictionary) -> String:
 	return status_text(type, st.get("amount", 0.0), st.get("turns", 1), st)
 
 
-## Full description of an action with real numbers for this user (stats: atk, int, max_hp, max_mana).
+## [b]describe_action[/b](id: String, user: Dictionary) -> String[br]
+## Full description of an action with real numbers for this user (stats: atk, int, max_hp,
+## max_mana).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## - [param user] (Dictionary): the user's stats[br]
+## [b]Outputs:[/b] String: the description
 static func describe_action(id: String, user: Dictionary) -> String:
 	var a := Data.action(id)
 	if a.is_empty():
@@ -837,6 +1163,15 @@ static func describe_action(id: String, user: Dictionary) -> String:
 	return " ".join(lines) + "\n" + " ".join(meta)
 
 
+## [b]_effect_line[/b](eff: Dictionary, user: Dictionary, who: String, qte: bool) -> String[br]
+## One status an action applies, as a line of its description (with when it applies and its Perfect
+## bonus).[br]
+## [b]Inputs:[/b][br]
+## - [param eff] (Dictionary): the effect[br]
+## - [param user] (Dictionary): the user's stats[br]
+## - [param who] (String): who gets it ("the target", "yourself"...)[br]
+## - [param qte] (bool) (optional, default true): whether the action has a QTE[br]
+## [b]Outputs:[/b] String: the line
 static func _effect_line(eff: Dictionary, user: Dictionary, who: String, qte := true) -> String:
 	var when: String = ["", "", "On Perfect: "][eff.get("min_quality", 0)]
 	if eff.get("max_quality", 2) == 1:
@@ -861,8 +1196,15 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String, qte := 
 const OUTCOME_NAMES := ["On Miss", "On Success", "On Perfect"]
 
 
-## Tooltip for an ability, cantrip or consumable: cost and what each QTE result does with
-## this user's numbers (stats: atk, int, max_hp, max_mana). type_label overrides the header type.
+## [b]action_tooltip[/b](id: String, user: Dictionary, type_label: String) -> String[br]
+## Tooltip for an ability, cantrip or consumable: cost and what each QTE result does with this
+## user's numbers (stats: atk, int, max_hp, max_mana). type_label overrides the header type.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## - [param user] (Dictionary): the user's stats[br]
+## - [param type_label] (String) (optional, default ""): replaces the header's type ("" to keep
+##   it)[br]
+## [b]Outputs:[/b] String: the tooltip (RichTip markup)
 static func action_tooltip(id: String, user: Dictionary, type_label := "") -> String:
 	var a := Data.action(id)
 	if a.is_empty():
@@ -892,8 +1234,15 @@ static func action_tooltip(id: String, user: Dictionary, type_label := "") -> St
 	return "\n".join(lines)
 
 
-## What an action does on one QTE result (0 Miss, 1 Good, 2 Perfect), with real numbers.
-## short: status names and turns only (e.g. "Stunned, 1 turn"), for the combat menu's hover box.
+## [b]outcome_text[/b](id: String, user: Dictionary, q: int, short: bool) -> String[br]
+## What an action does on one QTE result, with real numbers. short: one compact line for the hover
+## box.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## - [param user] (Dictionary): the user's stats[br]
+## - [param q] (int): the QTE result[br]
+## - [param short] (bool) (optional, default false): true for the compact line[br]
+## [b]Outputs:[/b] String: the text
 static func outcome_text(id: String, user: Dictionary, q: int, short := false) -> String:
 	#if q == 0:
 		#return "Nothing happens."
@@ -944,6 +1293,14 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 	return text.left(1).to_upper() + text.substr(1)
 
 
+## [b]_effect_words[/b](eff: Dictionary, user: Dictionary, q: int, short: bool) -> String[br]
+## One status an action applies on a QTE result, in words.[br]
+## [b]Inputs:[/b][br]
+## - [param eff] (Dictionary): the effect[br]
+## - [param user] (Dictionary): the user's stats[br]
+## - [param q] (int): the QTE result[br]
+## - [param short] (bool): true for the compact form[br]
+## [b]Outputs:[/b] String: the words
 static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool) -> String:
 	var amount := effect_amount(eff, user, q)
 	var turns := effect_turns(eff, q)
@@ -952,7 +1309,13 @@ static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool
 	return Data.status_name(eff.type, amount) + (", %d turn%s" % [turns, "" if turns == 1 else "s"] if turns < 90 else "")
 
 
-## A few short [label, text] rows for the combat menu's hover box (the full text is the tooltip).
+## [b]action_rows[/b](id: String, user: Dictionary) -> Array[br]
+## A few short [label, text] rows for the combat menu's hover box (the full text is the
+## tooltip).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## - [param user] (Dictionary): the user's stats[br]
+## [b]Outputs:[/b] Array: [[label, text], ...]
 static func action_rows(id: String, user: Dictionary) -> Array:
 	var a := Data.action(id)
 	var rows: Array = []
@@ -969,7 +1332,11 @@ static func action_rows(id: String, user: Dictionary) -> Array:
 	return rows
 
 
-## Tooltip for a piece of gear: type, stats, passives and abilities (when it has any), value.
+## [b]gear_tooltip[/b](id: String) -> String[br]
+## Tooltip for a piece of gear: type, stats, passives and abilities (when it has any), value.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the gear id[br]
+## [b]Outputs:[/b] String: the tooltip (RichTip markup)
 static func gear_tooltip(id: String) -> String:
 	var e: Dictionary = Data.EQUIPMENT.get(id, {})
 	if e.is_empty():
@@ -1001,10 +1368,17 @@ static func gear_tooltip(id: String) -> String:
 	return "\n".join(lines)
 
 
-## What a monster will do next, for its intent icon and tooltip: {"kind", "value", "text"}.
-## Compact, in a fixed order: name, type, target, damage type (attacks only), then one short
-## description line. Damage is after the target's PRES/MRES: against the targeted hero, or for
-## attacks that hit everyone, against `viewer_uid` (the hero this player controls) when given.
+## [b]describe_intent[/b](state: Dictionary, m: Dictionary, viewer_uid: int) -> Dictionary[br]
+## What a monster will do next, for its intent icon and tooltip: {"kind", "value", "text"}. Compact,
+## in a fixed order: name, type, target, damage type (attacks only), then one short description
+## line. Damage is after the target's PRES/MRES: against the targeted hero, or for attacks that hit
+## everyone, against `viewer_uid` (the hero this player controls) when given.[br]
+## [b]Inputs:[/b][br]
+## - [param state] (Dictionary): the fight's state (combatants, round, phase...)[br]
+## - [param m] (Dictionary): the monster[br]
+## - [param viewer_uid] (int) (optional, default -1): the hero looking (damage after their
+##   resistance)[br]
+## [b]Outputs:[/b] Dictionary: {"kind", "value", "text"}
 static func describe_intent(state: Dictionary, m: Dictionary, viewer_uid := -1) -> Dictionary:
 	var intent: Dictionary = m.get("intent", {})
 	if intent.is_empty():

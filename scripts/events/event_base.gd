@@ -1,19 +1,23 @@
 extends Control
-## Shared shell for the non-combat map rooms (shop, trap, curse, boon, riddle, rest).
-## Same model as combat: the host builds and owns the event state and broadcasts it; every
-## peer (host included) renders it; players only send their choices and QTE results.
-## Once every connected player presses Continue, the host sends the party back to the map.
+## [b]event_base.gd[/b]: Shared shell for the non-combat map rooms (shop, trap, curse, boon, riddle,
+## rest). Same model as combat: the host builds and owns the event state and broadcasts it; every
+## peer (host included) renders it; players only send their choices and QTE results. Once every
+## connected player presses Continue, the host sends the party back to the map. Host -> all :
+## _e_state Peer -> host : _h_choice Subclasses override: host_build() -> Dictionary initial state
+## ("title", "desc", "art" + their own keys) host_choice(sender, p) -> bool apply a choice; return
+## true if state changed host_auto(hero) act for a hero whose player disconnected can_continue(peer)
+## -> bool may this player leave yet? render() rebuild `body` from `state` autoplay() make local
+## choices automatically (testing)
 ##
-## Host -> all  : _e_state
-## Peer -> host : _h_choice
-##
-## Subclasses override:
-##   host_build() -> Dictionary        initial state ("title", "desc", "art" + their own keys)
-##   host_choice(sender, p) -> bool    apply a choice; return true if state changed
-##   host_auto(hero)                   act for a hero whose player disconnected
-##   can_continue(peer) -> bool        may this player leave yet?
-##   render()                          rebuild `body` from `state`
-##   autoplay()                        make local choices automatically (testing)
+## [b]Relationships:[/b] extends Control; base class of draft_event.gd, shop_event.gd,
+## trap_event.gd, curse_event.gd, boon_event.gd, puzzle_event.gd and rest_event.gd; their scenes are
+## opened by Net.goto_scene; uses HeroStrip, HeroPortrait, EventScene, BagButton, NextArrow,
+## SpeechText, Inventory and the QTEs.[br]
+## [b]Functions:[/b] _ready, _build_frame, full_stage, _say, _open_inventory, _unhandled_input,
+## send_choice, show_hero, my_heroes, may_act, heroes_of, hero_name, run_qte, _queue_fit, _fit_body,
+## _place_scene, clear_body, add_text, make_button, auto_once, log_auto, host_build, host_choice,
+## host_auto, can_continue, render, autoplay, _on_peer_ready, _on_peer_left, _auto_orphans,
+## _broadcast, _h_choice, _check_finish, _e_state.
 
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
@@ -52,6 +56,10 @@ var _started := false
 var _finishing := false
 
 
+## [b]_ready[/b]() -> void[br]
+## Builds the room's frame; the host waits for every player to arrive before starting the room.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_build_frame()
@@ -63,6 +71,11 @@ func _ready() -> void:
 		_open_inventory.call_deferred()  # debug: screenshot the Bag
 
 
+## [b]_build_frame[/b]() -> void[br]
+## Builds the frame every room shares: backdrop, the hero strip with the Bag, the room panel (art,
+## title, description, content, scene), the corner portrait and the forward arrow.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build_frame() -> void:
 	var bg := TextureRect.new()
 	bg.texture = Art.backdrop(Run.floor_num)
@@ -152,8 +165,11 @@ func _build_frame() -> void:
 	_desc.text = Art.rich("Waiting for all players...") if Net.is_online() else ""
 
 
+## [b]full_stage[/b]() -> Control[br]
 ## For rooms with their own look (the shop's counter): hides the room panel's usual art, title,
-## description, content and scene, and returns an empty Control filling the panel to build in.
+## description, content and scene, and returns an empty Control filling the panel to build in.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Control: the empty stage Control (the same one on every call)
 func full_stage() -> Control:
 	if _stage == null:
 		for n in _header:
@@ -167,8 +183,11 @@ func full_stage() -> Control:
 	return _stage
 
 
-## The speaker's line (state "say") beside them in the room's scene, in their voice; when there's
-## no scene to show it in, it's quoted at the end of the description instead.
+## [b]_say[/b]() -> void[br]
+## The speaker's line (state "say") beside them in the room's scene, in their voice; when there's no
+## scene to show it in, it's quoted at the end of the description instead.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _say() -> void:
 	await get_tree().process_frame  # the scene is placed once the room's content is laid out
 	if not is_inside_tree():
@@ -184,6 +203,10 @@ func _say() -> void:
 		_desc.text = Art.rich(state.get("desc", "") + " \"%s\"" % _said)
 
 
+## [b]_open_inventory[/b]() -> void[br]
+## Opens the Bag over the room (once).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _open_inventory() -> void:
 	if _overlay.find_child("Inventory", false, false) == null:
 		var inv := Inventory.new()
@@ -191,6 +214,11 @@ func _open_inventory() -> void:
 		_overlay.add_child(inv)
 
 
+## [b]_unhandled_input[/b](event: InputEvent) -> void[br]
+## I opens the Bag.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		_open_inventory()
@@ -199,6 +227,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================ helpers for subclasses
 
+## [b]send_choice[/b](payload: Dictionary) -> void[br]
+## Sends a choice to the host (handled directly on the host).[br]
+## [b]Inputs:[/b][br]
+## - [param payload] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] none.
 func send_choice(payload: Dictionary) -> void:
 	if Net.is_host():
 		_h_choice(payload)
@@ -206,17 +239,30 @@ func send_choice(payload: Dictionary) -> void:
 		_h_choice.rpc_id(1, payload)
 
 
-## Which of my heroes the top strip and the corner portrait follow.
+## [b]show_hero[/b](id: int) -> void[br]
+## Which of my heroes the top strip and the corner portrait follow.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the hero's id[br]
+## [b]Outputs:[/b] none.
 func show_hero(id: int) -> void:
 	_strip.show_hero(id)
 	_portrait.show_hero(id)
 
 
+## [b]my_heroes[/b]() -> Array[br]
+## This player's heroes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Array: their Run.heroes entries
 func my_heroes() -> Array:
 	return Run.heroes.filter(func(h): return h.owner == Net.my_id())
 
 
-## Host: may `sender` act for this hero? (Its owner, or the host for a disconnected owner.)
+## [b]may_act[/b](sender: int, h: Dictionary) -> bool[br]
+## Host: may `sender` act for this hero? (Its owner, or the host for a disconnected owner.)[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id asking[br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] bool: true if they may
 func may_act(sender: int, h: Dictionary) -> bool:
 	if h.is_empty():
 		return false
@@ -225,16 +271,34 @@ func may_act(sender: int, h: Dictionary) -> bool:
 	return sender == Net.my_id() and not Net.connected_peers().has(h.owner)
 
 
+## [b]heroes_of[/b](peer: int) -> Array[br]
+## A player's heroes.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): the player's peer id[br]
+## [b]Outputs:[/b] Array: their Run.heroes entries
 func heroes_of(peer: int) -> Array:
 	return Run.heroes.filter(func(h): return h.owner == peer)
 
 
+## [b]hero_name[/b](id: int) -> String[br]
+## A hero's name.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the hero's id[br]
+## [b]Outputs:[/b] String: the name, or "?" for no such hero
 func hero_name(id: int) -> String:
 	return Run.hero(id).get("name", "?")
 
 
-## Runs a QTE over the event (owner side) and returns its quality. dex: the hero's DEX also
-## changes its speed (trap disarms).
+## [b]run_qte[/b](kind: String, spd: float, caption: String, hero_id: int, dex: bool) -> int[br]
+## Runs a QTE over the event (owner side) and returns its quality. dex: the hero's DEX also changes
+## its speed (trap disarms).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): which QTE (timing, sequence, mash, direction)[br]
+## - [param spd] (float): its speed before the hero's own modifiers[br]
+## - [param caption] (String): the text above it[br]
+## - [param hero_id] (int): the hero playing it (their boons, curses and DEX)[br]
+## - [param dex] (bool) (optional, default false): whether DEX also changes its speed[br]
+## [b]Outputs:[/b] int: the result: 0 Miss, 1 Good, 2 Perfect
 func run_qte(kind: String, spd: float, caption: String, hero_id: int, dex := false) -> int:
 	_qte_busy = true
 	var q: Control = CombatUI.QTE_SCRIPTS.get(kind, CombatUI.QTE_SCRIPTS.timing).new()
@@ -249,20 +313,31 @@ func run_qte(kind: String, spd: float, caption: String, hero_id: int, dex := fal
 var _fit_queued := false
 
 
+## [b]_queue_fit[/b]() -> void[br]
+## Fits the room's buttons once this frame's changes are done.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _queue_fit() -> void:
 	if not _fit_queued:
 		_fit_queued = true
 		_fit_body.call_deferred()
 
 
+## [b]_fit_body[/b]() -> void[br]
+## Gives each row of buttons one width and font (none cut off), then places the scene.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _fit_body() -> void:
 	_fit_queued = false
 	Art.fit_button_groups(body, 600.0)
 	_place_scene()
 
 
+## [b]_place_scene[/b]() -> void[br]
 ## The event's scene sits right under the room's content and fills the panel down to its bottom
-## (hidden when the content leaves too little room, or the room has no scene, like the shop).
+## (hidden when the content leaves too little room, or the room has no scene, like the shop).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _place_scene() -> void:
 	if _stage != null:
 		return
@@ -276,13 +351,23 @@ func _place_scene() -> void:
 		_scene.size = Vector2(608, SCENE_BOTTOM - top)
 
 
+## [b]clear_body[/b]() -> void[br]
+## Removes the room's content.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func clear_body() -> void:
 	for c in body.get_children():
 		body.remove_child(c)
 		c.queue_free()
 
 
-## A paragraph of room text; HP, coins, Mana, Stamina and stats show as icons (Art.rich).
+## [b]add_text[/b](text: String, size: int, color: Color) -> RichTextLabel[br]
+## A paragraph of room text; HP, coins, Mana, Stamina and stats show as icons (Art.rich).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the paragraph[br]
+## - [param size] (int) (optional, default 9): the font size[br]
+## - [param color] (Color) (optional, default Color("eeeaff")): the text colour[br]
+## [b]Outputs:[/b] RichTextLabel: the label
 func add_text(text: String, size := 9, color := Color("eeeaff")) -> RichTextLabel:
 	var l := Art.rich_label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -291,6 +376,14 @@ func add_text(text: String, size := 9, color := Color("eeeaff")) -> RichTextLabe
 	return l
 
 
+## [b]make_button[/b](text: String, cb: Callable, disabled: bool, min_size: Vector2) -> Button[br]
+## A room button; text with icons ({hp}, coins, stats...) is drawn as rich text over it.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the label[br]
+## - [param cb] (Callable): called when it's pressed[br]
+## - [param disabled] (bool) (optional, default false): whether it starts greyed out[br]
+## - [param min_size] (Vector2) (optional, default Vector2(0, 18)): its minimum size[br]
+## [b]Outputs:[/b] Button: the button
 func make_button(text: String, cb: Callable, disabled := false, min_size := Vector2(0, 18)) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -311,7 +404,13 @@ func make_button(text: String, cb: Callable, disabled := false, min_size := Vect
 	return b
 
 
-## Autoplay helper: run `cb` once per key, after a short delay.
+## [b]auto_once[/b](key: String, cb: Callable, delay: float) -> void[br]
+## Autoplay helper: run `cb` once per key, after a short delay.[br]
+## [b]Inputs:[/b][br]
+## - [param key] (String): what it's for (each key runs once)[br]
+## - [param cb] (Callable): what to run[br]
+## - [param delay] (float) (optional, default 0.5): seconds to wait first[br]
+## [b]Outputs:[/b] none.
 func auto_once(key: String, cb: Callable, delay := 0.5) -> void:
 	if _auto_done.has(key):
 		return
@@ -321,6 +420,11 @@ func auto_once(key: String, cb: Callable, delay := 0.5) -> void:
 			cb.call())
 
 
+## [b]log_auto[/b](text: String) -> void[br]
+## Autoplay tests: prints a line of what happened.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the line[br]
+## [b]Outputs:[/b] none.
 func log_auto(text: String) -> void:
 	if Net.autoplay:
 		print("[event] ", text)
@@ -328,32 +432,65 @@ func log_auto(text: String) -> void:
 
 # ================================================================ overridables
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Override, host: the room's first state.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: {"title", "desc", "art", ...} plus the room's own keys
 func host_build() -> Dictionary:
 	return {}
 
 
+## [b]host_choice[/b](_sender: int, _p: Dictionary) -> bool[br]
+## Override, host: applies a player's choice.[br]
+## [b]Inputs:[/b][br]
+## - [param _sender] (int): the peer id of the player who sent it[br]
+## - [param _p] (Dictionary): the choice[br]
+## [b]Outputs:[/b] bool: true if the state changed (it's then sent to everyone)
 func host_choice(_sender: int, _p: Dictionary) -> bool:
 	return false
 
 
+## [b]host_auto[/b](_h: Dictionary) -> void[br]
+## Override, host: acts for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param _h] (Dictionary): a hero whose player left (unused)[br]
+## [b]Outputs:[/b] none.
 func host_auto(_h: Dictionary) -> void:
 	pass
 
 
+## [b]can_continue[/b](_peer: int) -> bool[br]
+## Override: whether this player may leave the room yet.[br]
+## [b]Inputs:[/b][br]
+## - [param _peer] (int): the player's peer id[br]
+## [b]Outputs:[/b] bool: true when they may
 func can_continue(_peer: int) -> bool:
 	return true
 
 
+## [b]render[/b]() -> void[br]
+## Override: rebuilds the room's content from the state.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	pass
 
 
+## [b]autoplay[/b]() -> void[br]
+## Override: autoplay tests make this player's choices.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	pass
 
 
 # ================================================================ host
 
+## [b]_on_peer_ready[/b](_id: int) -> void[br]
+## Host: once every player is in the room, builds its state and sends it.[br]
+## [b]Inputs:[/b][br]
+## - [param _id] (int): the player who just arrived (unused)[br]
+## [b]Outputs:[/b] none.
 func _on_peer_ready(_id: int) -> void:
 	if not _started and Net.all_peers_ready():
 		_started = true
@@ -363,6 +500,11 @@ func _on_peer_ready(_id: int) -> void:
 		_broadcast()
 
 
+## [b]_on_peer_left[/b](id: int) -> void[br]
+## Host: a player left: their heroes are played automatically and the room may finish.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the player's peer id[br]
+## [b]Outputs:[/b] none.
 func _on_peer_left(id: int) -> void:
 	if not _started:
 		return
@@ -372,17 +514,31 @@ func _on_peer_left(id: int) -> void:
 	_check_finish()
 
 
+## [b]_auto_orphans[/b]() -> void[br]
+## Host: acts for every hero whose player is gone.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _auto_orphans() -> void:
 	for h in Run.heroes:
 		if not Net.connected_peers().has(h.owner):
 			host_auto(h)
 
 
+## [b]_broadcast[/b]() -> void[br]
+## Host: sends the state (with the player count) to everyone.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _broadcast() -> void:
 	state.peers = Net.connected_peers().size()
 	_e_state.rpc(state)
 
 
+## [b]_h_choice[/b](p: Dictionary) -> void[br]
+## Host: a player's choice: Continue marks them ready (the room ends when all are), anything else
+## goes to host_choice.[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the choice[br]
+## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_choice(p: Dictionary) -> void:
 	if not Net.is_host() or not _started or _finishing:
@@ -399,6 +555,10 @@ func _h_choice(p: Dictionary) -> void:
 		_broadcast()
 
 
+## [b]_check_finish[/b]() -> void[br]
+## Host: when every player pressed Continue, ends the room and goes back to the map.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _check_finish() -> void:
 	if _finishing:
 		return
@@ -414,6 +574,12 @@ func _check_finish() -> void:
 
 # ================================================================ host -> all
 
+## [b]_e_state[/b](s: Dictionary) -> void[br]
+## Everyone: the latest state: updates the header, re-renders, has the speaker say their line once,
+## updates the forward arrow and runs autoplay.[br]
+## [b]Inputs:[/b][br]
+## - [param s] (Dictionary): the state[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _e_state(s: Dictionary) -> void:
 	state = s

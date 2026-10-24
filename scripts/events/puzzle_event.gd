@@ -1,14 +1,24 @@
 extends "res://scripts/events/event_base.gd"
-## Riddle / logic puzzle: every player answers the same multiple-choice question on their own.
-## When all have answered, the host reveals the answer. Right: each of that player's heroes
-## gets coins and a random item. Wrong: each of their heroes takes a little damage.
-## The answer stays on the host until the reveal. Parts of some questions are written in old
-## runes ([[...]] in Data). Each player rolls once to read them, helped by their best hero's
-## INT: a low roll reads nothing, a middling one some of the words, a great one all of it.
+## [b]puzzle_event.gd[/b]: Riddle / logic puzzle: every player answers the same multiple-choice
+## question on their own. When all have answered, the host reveals the answer. Right: each of that
+## player's heroes gets coins and a random item. Wrong: each of their heroes takes a little damage.
+## The answer stays on the host until the reveal. Parts of some questions are written in old runes
+## ([[...]] in Data). Each player rolls once to read them, helped by their best hero's INT: a low
+## roll reads nothing, a middling one some of the words, a great one all of it.
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## for Unknown doors; questions and rewards in Data.PUZZLES.[br]
+## [b]Functions:[/b] host_build, _roll_reading, host_choice, host_auto, _maybe_reveal, can_continue,
+## _my_reading, _read_runes, _garble, _question_text, render, autoplay.
 
 var _answer := -1  # host only
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: picks a question, shuffles its options (remembering the answer), and rolls each player's
+## rune reading.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var p: Dictionary = Data.PUZZLES.pick_random()
 	var order := range(p.options.size())
@@ -25,8 +35,13 @@ func host_build() -> Dictionary:
 		"reading": reading, "options": options, "answers": {}, "correct": -1, "results": []}
 
 
-## Host: one player's attempt at the runes, with their best hero for the stat.
-## level 0 = nothing, 1 = some words, 2 = all of it.
+## [b]_roll_reading[/b](peer: int, req: Dictionary) -> Dictionary[br]
+## Host: one player's attempt at the runes, with their best hero for the stat. level 0 = nothing, 1
+## = some words, 2 = all of it.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): the player's peer id[br]
+## - [param req] (Dictionary): the question's rune check ({"stat", "min"})[br]
+## [b]Outputs:[/b] Dictionary: {"level", "seed", "reader", "stat"}
 func _roll_reading(peer: int, req: Dictionary) -> Dictionary:
 	var best := {}
 	for h in heroes_of(peer):
@@ -39,6 +54,12 @@ func _roll_reading(peer: int, req: Dictionary) -> Dictionary:
 	return {"level": level, "seed": randi(), "reader": best.name, "stat": Run.stats(best)[req.stat]}
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: records a player's answer (once each) and reveals when everyone has answered.[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if it was a new answer
 func host_choice(sender: int, p: Dictionary) -> bool:
 	if p.get("action", "") != "answer" or state.correct >= 0 or state.answers.has(sender):
 		return false
@@ -50,10 +71,20 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return true
 
 
+## [b]host_auto[/b](_h: Dictionary) -> void[br]
+## Host: a player left, so everyone left may have answered.[br]
+## [b]Inputs:[/b][br]
+## - [param _h] (Dictionary): a hero whose player left (unused)[br]
+## [b]Outputs:[/b] none.
 func host_auto(_h: Dictionary) -> void:
 	_maybe_reveal()  # a player leaving may mean everyone left has answered
 
 
+## [b]_maybe_reveal[/b]() -> void[br]
+## Host: once every player has answered, reveals the answer and rewards or hurts each player's
+## heroes.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _maybe_reveal() -> void:
 	if state.correct >= 0:
 		return
@@ -75,19 +106,33 @@ func _maybe_reveal() -> void:
 	log_auto("answer revealed: " + str(state.results))
 
 
+## [b]can_continue[/b](_peer: int) -> bool[br]
+## Whether the answer has been revealed.[br]
+## [b]Inputs:[/b][br]
+## - [param _peer] (int): the player's peer id (unused)[br]
+## [b]Outputs:[/b] bool: true after the reveal
 func can_continue(_peer: int) -> bool:
 	return state.get("correct", -1) >= 0
 
 
-## How much of the runes this player read: 0 nothing, 1 some words, 2 all.
+## [b]_my_reading[/b]() -> Dictionary[br]
+## How much of the runes this player read: 0 nothing, 1 some words, 2 all.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: {"level", ...} for this player
 func _my_reading() -> Dictionary:
 	if state.get("req", {}).is_empty():
 		return {"level": 2}
 	return state.get("reading", {}).get(Net.my_id(), {"level": 0, "seed": 0, "reader": ""})
 
 
-## Rune text as this player sees it: some words readable on a partial reading (at least one
-## readable and one garbled when there are several words).
+## [b]_read_runes[/b](inner: String, reading: Dictionary, part: int) -> String[br]
+## Rune text as this player sees it: some words readable on a partial reading (at least one readable
+## and one garbled when there are several words).[br]
+## [b]Inputs:[/b][br]
+## - [param inner] (String): the rune text[br]
+## - [param reading] (Dictionary): this player's reading[br]
+## - [param part] (int): which rune passage it is in the question[br]
+## [b]Outputs:[/b] String: the text as this player sees it
 func _read_runes(inner: String, reading: Dictionary, part: int) -> String:
 	match int(reading.get("level", 0)):
 		2:
@@ -111,6 +156,11 @@ func _read_runes(inner: String, reading: Dictionary, part: int) -> String:
 	return " ".join(out)
 
 
+## [b]_garble[/b](text: String) -> String[br]
+## Turns words into unreadable rune gibberish (the same each time).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the words[br]
+## [b]Outputs:[/b] String: the garbled text
 func _garble(text: String) -> String:
 	var out := ""
 	for ch in text:
@@ -126,6 +176,10 @@ func _garble(text: String) -> String:
 	return out
 
 
+## [b]_question_text[/b]() -> String[br]
+## The question as this player sees it, runes read or garbled.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] String: the question text
 func _question_text() -> String:
 	var q: String = state.question
 	var reading := _my_reading()
@@ -138,6 +192,11 @@ func _question_text() -> String:
 	return out
 
 
+## [b]render[/b]() -> void[br]
+## Shows the question, how well your hero read the runes, the options (or the answer and results
+## after the reveal).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	add_text(_question_text(), 10, Color("7fd8e8"))
 	var req: Dictionary = state.get("req", {})
@@ -182,6 +241,10 @@ func render() -> void:
 			grid.get_child(0).grab_focus.call_deferred()
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: answers at random.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	if state.correct < 0 and not state.answers.has(Net.my_id()):
 		auto_once("answer", func(): send_choice({"action": "answer", "index": randi() % state.options.size()}), 0.6)

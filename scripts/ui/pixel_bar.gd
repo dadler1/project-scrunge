@@ -1,8 +1,12 @@
 extends Control
-## A pixel-art bar in the restyle's look: a dark outline, a dark track, the fill with a lit top row
-## and a shaded bottom row, faint ticks every `tick_step` (e.g. every 10 HP), and "X/Y" drawn
-## inside it. When the value drops, the lost part stays as a pale "damage trail" for a moment and
-## then drains away; gains fill at once.
+## [b]pixel_bar.gd[/b]: A pixel-art bar in the restyle's look: a dark outline, a dark track, the
+## fill with a lit top row and a shaded bottom row, faint ticks every `tick_step` (e.g. every 10
+## HP), and "X/Y" drawn inside it. When the value drops, the lost part stays as a pale "damage
+## trail" for a moment and then drains away; gains fill at once.
+##
+## [b]Relationships:[/b] extends Control; used by hero_strip.gd (Mana and Stamina) and combat_ui.gd
+## (unit HP bars).[br]
+## [b]Functions:[/b] _ready, set_values, _process, _draw.
 
 const INK := Color("1a1626")
 const TRACK := Color("120f22")
@@ -20,11 +24,20 @@ var _trail := 0.0          # where the damage trail ends (in value units)
 var _hold := 0.0
 
 
+## [b]_ready[/b]() -> void[br]
+## Ignores the mouse and keeps the bar's minimum size.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-## Sets the bar; a drop leaves a damage trail behind the fill.
+## [b]set_values[/b](v: int, max_v: int) -> void[br]
+## Sets the bar; a drop leaves a damage trail behind the fill.[br]
+## [b]Inputs:[/b][br]
+## - [param v] (int): the current value[br]
+## - [param max_v] (int): the maximum value[br]
+## [b]Outputs:[/b] none.
 func set_values(v: int, max_v: int) -> void:
 	max_value = maxi(1, max_v)
 	if v < value and is_inside_tree():
@@ -36,6 +49,11 @@ func set_values(v: int, max_v: int) -> void:
 	queue_redraw()
 
 
+## [b]_process[/b](delta: float) -> void[br]
+## Drains the damage trail toward the current value and redraws while it moves.[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _process(delta: float) -> void:
 	if _trail <= value:
 		return
@@ -46,6 +64,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## [b]_draw[/b]() -> void[br]
+## Draws the outline, track, damage trail, fill with its lit and shaded rows, the ticks and the
+## "X/Y" text.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw() -> void:
 	var w := floorf(size.x)
 	var h := floorf(size.y)

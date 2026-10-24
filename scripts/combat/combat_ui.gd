@@ -1,8 +1,21 @@
 extends Control
-## Combat presentation + local input. Never changes game state itself: it renders host
-## snapshots and emits the local player's choices (with QTE results) back to combat.gd.
-## Host messages are played back in order through a small queue so animations (lunges,
-## projectiles, hit flashes, deaths) finish before the next message is shown.
+## [b]combat_ui.gd[/b]: Combat presentation + local input. Never changes game state itself: it
+## renders host snapshots and emits the local player's choices (with QTE results) back to combat.gd.
+## Host messages are played back in order through a small queue so animations (lunges, projectiles,
+## hit flashes, deaths) finish before the next message is shown.
+##
+## [b]Relationships:[/b] extends Control; made by combat.gd, which pushes every host message to it
+## and listens for its choices; uses combat_rules.gd for descriptions and targets, the QTEs,
+## HeroStrip, HeroPortrait, RoomDots, PixelBar, ShiftTip, RichTip, BagButton, NextArrow, SpeechText
+## and Inventory; holds the inner classes TurnSlot, _DefendCountdown, FxLayer and UnitView.[br]
+## [b]Functions:[/b] _ready, _open_inventory, _make_view, _layout, push, _pump, _wait, on_state,
+## _refresh_turn_bar, on_turn, on_intent, on_victory, on_end, _play_event, _play_act, _play_strike,
+## _shake, _set_title, _set_waiting, _clear_menu, _add_button, _fit_menu, _add_back_button,
+## _add_badge, _focus_first, _menu_header, _show_root_menu, _show_list, _choose_action, _show_coats,
+## _show_revive, _show_targets, _on_unit_clicked, _commit_action, _pose_for, _commit_revive,
+## _do_wait, _unhandled_input, _autoplay_turn, _process_defense_queue, _defend, _defend_prompt,
+## _reward_block, _auto_reward, _disable_all, _choice_row, _run_qte, _stage_qte,
+## _make_overlay_panel, _update_hud, _log_line, _float.
 
 signal action_chosen(payload: Dictionary)
 signal defense_chosen(payload: Dictionary)
@@ -107,6 +120,12 @@ var _pending_target_pick := Callable()
 
 # ================================================================ build
 
+## [b]_ready[/b]() -> void[br]
+## Builds the battlefield (backdrop, units layer, effects), the HUD (HP and coins, cantrips, floor
+## progress, the Bag, the turn bar, alerts), the bottom panel (bars, menu, log), the portrait and
+## the overlay layer.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_field = Control.new()
@@ -222,6 +241,10 @@ func _ready() -> void:
 	_set_waiting("Waiting for all players..." if Net.is_online() else "")
 
 
+## [b]_open_inventory[/b]() -> void[br]
+## Opens the Bag over the fight (once).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _open_inventory() -> void:
 	if _overlay_layer.find_child("Inventory", false, false) == null:
 		var inv := Inventory.new()
@@ -229,6 +252,11 @@ func _open_inventory() -> void:
 		_overlay_layer.add_child(inv)
 
 
+## [b]_make_view[/b](c: Dictionary) -> UnitView[br]
+## Makes a combatant's view (bigger for elites and bosses).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant[br]
+## [b]Outputs:[/b] UnitView: the view
 func _make_view(c: Dictionary) -> UnitView:
 	var px: int = 64 if c.get("elite", false) else 48
 	if c.get("boss", false):
@@ -244,7 +272,11 @@ func _make_view(c: Dictionary) -> UnitView:
 	return v
 
 
-## Place units in their slots. Dead enemies fade out and give up their slot.
+## [b]_layout[/b](animate: bool) -> void[br]
+## Place units in their slots. Dead enemies fade out and give up their slot.[br]
+## [b]Inputs:[/b][br]
+## - [param animate] (bool): whether units glide to their new spots[br]
+## [b]Outputs:[/b] none.
 func _layout(animate: bool) -> void:
 	for team_name in ["party", "enemy"]:
 		var list: Array = state.combatants.filter(func(c): return c.team == team_name and (team_name == "party" or c.alive))
@@ -284,13 +316,22 @@ func _layout(animate: bool) -> void:
 
 # ================================================================ message queue
 
-## combat.gd hands every host message to this queue so they play back in order.
+## [b]push[/b](method: String, args: Array) -> void[br]
+## combat.gd hands every host message to this queue so they play back in order.[br]
+## [b]Inputs:[/b][br]
+## - [param method] (String): the UI method to call (on_state, on_turn...)[br]
+## - [param args] (Array): its arguments[br]
+## [b]Outputs:[/b] none.
 func push(method: String, args: Array) -> void:
 	_queue.append([method, args])
 	if not _pumping:
 		_pump()
 
 
+## [b]_pump[/b]() -> void[br]
+## Plays the queued host messages one after another, waiting for each to finish.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _pump() -> void:
 	_pumping = true
 	while not _queue.is_empty():
@@ -301,6 +342,11 @@ func _pump() -> void:
 	_pumping = false
 
 
+## [b]_wait[/b](t: float) -> void[br]
+## Waits a moment (if still on screen).[br]
+## [b]Inputs:[/b][br]
+## - [param t] (float): seconds[br]
+## [b]Outputs:[/b] none.
 func _wait(t: float) -> void:
 	if t > 0.0 and is_inside_tree():
 		await get_tree().create_timer(t).timeout
@@ -308,6 +354,13 @@ func _wait(t: float) -> void:
 
 # ================================================================ host -> local
 
+## [b]on_state[/b](s: Dictionary, events: Array) -> void[br]
+## A new state: makes views for new combatants, plays the events in order, then refreshes the units,
+## the HUD and the turn bar.[br]
+## [b]Inputs:[/b][br]
+## - [param s] (Dictionary): the state[br]
+## - [param events] (Array): the events to play back[br]
+## [b]Outputs:[/b] none.
 func on_state(s: Dictionary, events: Array) -> void:
 	var first := _views.is_empty()
 	state = s
@@ -342,6 +395,11 @@ func on_state(s: Dictionary, events: Array) -> void:
 	_update_hud()
 
 
+## [b]_refresh_turn_bar[/b]() -> void[br]
+## Rebuilds the turn order bar: the coming turns as portraits, split by round, kept clear of the
+## cantrip icons.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _refresh_turn_bar() -> void:
 	for c in _turn_bar.get_children():
 		c.queue_free()
@@ -374,12 +432,23 @@ func _refresh_turn_bar() -> void:
 		shown += 1
 
 
-## One portrait in the turn order bar (gold frame = acting now, red = enemy, blue = hero).
+## [b]TurnSlot[/b]: One portrait in the turn order bar (gold frame = acting now, red = enemy, blue =
+## hero).
+##
+## [b]Relationships:[/b] extends Control; made by the turn order bar for each upcoming turn.[br]
+## [b]Functions:[/b] setup, _draw.
 class TurnSlot extends Control:
 	var _tex: Texture2D
 	var _now := false
 	var _enemy := false
 
+	## [b]setup[/b](c: Dictionary, now: bool, tex: Texture2D) -> void[br]
+	## Sets the slot's portrait and whether it's the one acting now (bigger, gold).[br]
+	## [b]Inputs:[/b][br]
+	## - [param c] (Dictionary): the combatant[br]
+	## - [param now] (bool): whether they're acting now[br]
+	## - [param tex] (Texture2D): their portrait[br]
+	## [b]Outputs:[/b] none.
 	func setup(c: Dictionary, now: bool, tex: Texture2D) -> void:
 		_tex = tex
 		_now = now
@@ -387,6 +456,10 @@ class TurnSlot extends Control:
 		custom_minimum_size = Vector2(29, 29) if now else Vector2(24, 25)
 		mouse_filter = MOUSE_FILTER_STOP
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the portrait and its frame: gold for now, red for monsters, blue for heroes.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color("120f22"))
@@ -397,6 +470,12 @@ class TurnSlot extends Control:
 		draw_rect(r.grow(-w / 2.0), col, false, w)
 
 
+## [b]on_turn[/b](uid: int) -> void[br]
+## A hero's turn: shows the action menu for my heroes (autoplay plays it), or who we're waiting
+## for.[br]
+## [b]Inputs:[/b][br]
+## - [param uid] (int): the acting hero's combatant id[br]
+## [b]Outputs:[/b] none.
 func on_turn(uid: int) -> void:
 	var c := Rules.find(state, uid)
 	if c.is_empty():
@@ -413,6 +492,12 @@ func on_turn(uid: int) -> void:
 		_set_waiting("Waiting for %s (%s)..." % [c.name, owner_name])
 
 
+## [b]on_intent[/b](intent: Dictionary) -> void[br]
+## A monster winds up: lights the threatened heroes and queues the defense for mine.[br]
+## [b]Inputs:[/b][br]
+## - [param intent] (Dictionary): a monster's attack ({"serial", "attacker", "action", "targets",
+##   "beats", "force"})[br]
+## [b]Outputs:[/b] none.
 func on_intent(intent: Dictionary) -> void:
 	var attacker := Rules.find(state, intent.attacker)
 	var names: Array = intent.targets.map(func(uid): return Rules.find(state, uid).name)
@@ -431,6 +516,11 @@ func on_intent(intent: Dictionary) -> void:
 		_process_defense_queue()
 
 
+## [b]on_victory[/b](rewards: Dictionary) -> void[br]
+## Shows the victory panel with my heroes' loot to collect.[br]
+## [b]Inputs:[/b][br]
+## - [param rewards] (Dictionary): {hero id: their loot}[br]
+## [b]Outputs:[/b] none.
 func on_victory(rewards: Dictionary) -> void:
 	_set_waiting("")
 	_portrait.play("loot")
@@ -458,6 +548,12 @@ func on_victory(rewards: Dictionary) -> void:
 		box.add_child(Art.label("Waiting for the other players to collect their loot...", 9, Color("b0a8e0")))
 
 
+## [b]on_end[/b](won: bool) -> void[br]
+## Shows the run's end: the win (the floor's boss beaten) or the defeat, and the way back to the
+## menu.[br]
+## [b]Inputs:[/b][br]
+## - [param won] (bool): true for a win[br]
+## [b]Outputs:[/b] none.
 func on_end(won: bool) -> void:
 	_set_waiting("")
 	for c in _overlay_layer.get_children():
@@ -491,6 +587,12 @@ func on_end(won: bool) -> void:
 
 # ================================================================ event playback & animation
 
+## [b]_play_event[/b](e: Dictionary) -> void[br]
+## Plays one event: a log line, a pause, an action's wind-up or hit, damage, healing, Mana or
+## Stamina changes, guards, misses, revives, falls, statuses, summons and speech.[br]
+## [b]Inputs:[/b][br]
+## - [param e] (Dictionary): a playback event ({"type", "uid", ...})[br]
+## [b]Outputs:[/b] none.
 func _play_event(e: Dictionary) -> void:
 	var v: UnitView = _views.get(e.get("uid", -1))
 	match e.type:
@@ -576,8 +678,12 @@ func _play_event(e: Dictionary) -> void:
 				await _wait(0.3)
 
 
+## [b]_play_act[/b](e: Dictionary) -> void[br]
 ## The start of an action: wind-up for attacks, the whole effect for buffs, heals and debuffs.
-## Damaging actions then play one "strike" per hit.
+## Damaging actions then play one "strike" per hit.[br]
+## [b]Inputs:[/b][br]
+## - [param e] (Dictionary): a playback event ({"type", "uid", ...})[br]
+## [b]Outputs:[/b] none.
 func _play_act(e: Dictionary) -> void:
 	var actor: UnitView = _views.get(e.uid)
 	var fx: String = e.get("fx", "slash")
@@ -613,7 +719,11 @@ func _play_act(e: Dictionary) -> void:
 	await _wait(0.08)
 
 
-## One hit of an attack: a lunge (or shot) per hit, so 1, 2 or 3 hits look different.
+## [b]_play_strike[/b](e: Dictionary) -> void[br]
+## One hit of an attack: a lunge (or shot) per hit, so 1, 2 or 3 hits look different.[br]
+## [b]Inputs:[/b][br]
+## - [param e] (Dictionary): a playback event ({"type", "uid", ...})[br]
+## [b]Outputs:[/b] none.
 func _play_strike(e: Dictionary) -> void:
 	var actor: UnitView = _views.get(e.uid)
 	var fx: String = e.get("fx", "slash")
@@ -646,6 +756,11 @@ func _play_strike(e: Dictionary) -> void:
 		_shake(4.0 if heavy else 2.5)
 
 
+## [b]_shake[/b](amount: float) -> void[br]
+## Shakes the battlefield.[br]
+## [b]Inputs:[/b][br]
+## - [param amount] (float): how far, in pixels[br]
+## [b]Outputs:[/b] none.
 func _shake(amount: float) -> void:
 	var tw := _field.create_tween()
 	for i in 5:
@@ -655,19 +770,32 @@ func _shake(amount: float) -> void:
 
 # ================================================================ action menu
 
-## The line over the menu ("Click a target", the defense prompt...); hidden while empty, so the
-## HP / Mana / Stamina row sits right above the buttons.
+## [b]_set_title[/b](text: String) -> void[br]
+## The line over the menu ("Click a target", the defense prompt...); hidden while empty, so the HP /
+## Mana / Stamina row sits right above the buttons.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the line[br]
+## [b]Outputs:[/b] none.
 func _set_title(text: String) -> void:
 	_menu_title.text = text
 	_menu_title.visible = text != ""
 
 
+## [b]_set_waiting[/b](text: String) -> void[br]
+## Clears the menu and shows a waiting line instead.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the line ("" for none)[br]
+## [b]Outputs:[/b] none.
 func _set_waiting(text: String) -> void:
 	_clear_menu()
 	_set_title(text)
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
 
 
+## [b]_clear_menu[/b]() -> void[br]
+## Empties the menu and turns off every unit's targeting light.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _clear_menu() -> void:
 	for c in _menu_grid.get_children():
 		c.queue_free()
@@ -678,8 +806,20 @@ func _clear_menu() -> void:
 		v.lit = false
 
 
-## brief: one short line shown on hover; detail: the full card (RichTip markup) while Shift is held.
-## Both sit just above the button (see ShiftTip), never over it.
+## [b]_add_button[/b](text: String, cb: Callable, disabled: bool, brief: String, icon_id: String,
+## icon_tex: Texture2D, detail: String) -> Button[br]
+## A menu button with an icon and hover help. brief: one short line shown on hover; detail: the full
+## card (RichTip markup) while Shift is held. Both sit just above the button (see ShiftTip), never
+## over it.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the label[br]
+## - [param cb] (Callable): what pressing it does[br]
+## - [param disabled] (bool) (optional, default false): whether it's greyed out[br]
+## - [param brief] (String) (optional, default ""): the one-line help[br]
+## - [param icon_id] (String) (optional, default ""): the icon's sprite id ("" for none)[br]
+## - [param icon_tex] (Texture2D) (optional, default null): an icon texture instead[br]
+## - [param detail] (String) (optional, default ""): the full card ("" for none)[br]
+## [b]Outputs:[/b] Button: the button
 func _add_button(text: String, cb: Callable, disabled := false, brief := "", icon_id := "", icon_tex: Texture2D = null,
 		detail := "") -> Button:
 	var b := Button.new()
@@ -699,15 +839,22 @@ func _add_button(text: String, cb: Callable, disabled := false, brief := "", ico
 	return b
 
 
-## Guardrail: every captioned button in the menu grid gets the same width (its grid column) and
-## the same font, shrunk only if a caption wouldn't fit otherwise (see Art.fit_buttons).
+## [b]_fit_menu[/b]() -> void[br]
+## Guardrail: every captioned button in the menu grid gets the same width (its grid column) and the
+## same font, shrunk only if a caption wouldn't fit otherwise (see Art.fit_buttons).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _fit_menu() -> void:
 	var cols: int = _menu_grid.columns
 	var col_w := (MENU_W - 3.0 * (cols - 1)) / cols
 	Art.fit_buttons(_menu_grid.get_children().filter(func(b): return not b.is_queued_for_deletion()), col_w, true)
 
 
-## An icon-only back arrow (Esc does the same).
+## [b]_add_back_button[/b](cb: Callable) -> Button[br]
+## An icon-only back arrow (Esc does the same).[br]
+## [b]Inputs:[/b][br]
+## - [param cb] (Callable): what going back does[br]
+## [b]Outputs:[/b] Button: the button
 func _add_back_button(cb: Callable) -> Button:
 	var b := _add_button("", cb, false, "Back (Esc)", "i_back")
 	b.custom_minimum_size = Vector2(34, BUTTON_H)
@@ -717,7 +864,13 @@ func _add_back_button(cb: Callable) -> Button:
 
 
 
-## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble, and the number.
+## [b]_add_badge[/b](b: Button, icon_id: String, amount: int) -> void[br]
+## A cost on the right of a button: a blue (Mana) or green (Stamina) bauble, and the number.[br]
+## [b]Inputs:[/b][br]
+## - [param b] (Button): the button[br]
+## - [param icon_id] (String): the cost's bauble (i_mana or i_stamina)[br]
+## - [param amount] (int): the cost[br]
+## [b]Outputs:[/b] none.
 func _add_badge(b: Button, icon_id: String, amount: int) -> void:
 	var col: Color = {"i_stamina": Color("c8e86b")}.get(icon_id, Color("a8ccff"))
 	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, col)
@@ -732,6 +885,10 @@ func _add_badge(b: Button, icon_id: String, amount: int) -> void:
 	b.set_meta("badge_w", 28.0)
 
 
+## [b]_focus_first[/b]() -> void[br]
+## Gives keyboard focus to the first usable button in the menu.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _focus_first() -> void:
 	for c in _menu_grid.get_children():
 		if c is Button and not c.disabled and not c.is_queued_for_deletion():
@@ -739,12 +896,21 @@ func _focus_first() -> void:
 			return
 
 
+## [b]_menu_header[/b]() -> void[br]
+## The menu's title line (empty: the menu showing up says it's your turn).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _menu_header() -> void:
 	# No "Your turn": the menu showing up says so. The name is under the corner portrait.
 	_set_title("")
 
 
 
+## [b]_show_root_menu[/b]() -> void[br]
+## The top menu: Abilities, Cantrips, Items, plus Revive when an ally is down, or Wait when nothing
+## can be used.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _show_root_menu() -> void:
 	_clear_menu()
 	_menu_header()
@@ -769,6 +935,11 @@ func _show_root_menu() -> void:
 	_focus_first()
 
 
+## [b]_show_list[/b](kind: String) -> void[br]
+## A list of the hero's abilities, cantrips or items, each with its cost and hover help.[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): "ability", "cantrip" or "item"[br]
+## [b]Outputs:[/b] none.
 func _show_list(kind: String) -> void:
 	_clear_menu()
 	_menu_header()
@@ -805,6 +976,11 @@ func _show_list(kind: String) -> void:
 	_focus_first()
 
 
+## [b]_choose_action[/b](id: String) -> void[br]
+## An action was picked: choose a poison, choose a target, or use it right away.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## [b]Outputs:[/b] none.
 func _choose_action(id: String) -> void:
 	var a := Data.action(id)
 	if a.has("coat"):
@@ -815,7 +991,11 @@ func _choose_action(id: String) -> void:
 		_commit_action(-1, id)
 
 
-## Apply Poison: pick which poison to coat the weapon with.
+## [b]_show_coats[/b](id: String) -> void[br]
+## Apply Poison: pick which poison to coat the weapon with.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id (Apply Poison)[br]
+## [b]Outputs:[/b] none.
 func _show_coats(id: String) -> void:
 	_clear_menu()
 	_set_title("Choose a poison")
@@ -829,10 +1009,21 @@ func _show_coats(id: String) -> void:
 	_focus_first()
 
 
+## [b]_show_revive[/b]() -> void[br]
+## Pick a fallen ally to revive.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _show_revive() -> void:
 	_show_targets(Rules.valid_targets(state, _acting, "downed_ally"), _commit_revive, _show_root_menu)
 
 
+## [b]_show_targets[/b](uids: Array, on_pick: Callable, on_back: Callable) -> void[br]
+## Lights the targets to click (no buttons); the back arrow or Esc cancels.[br]
+## [b]Inputs:[/b][br]
+## - [param uids] (Array): who can be picked[br]
+## - [param on_pick] (Callable): called with the uid picked[br]
+## - [param on_back] (Callable): what going back does[br]
+## [b]Outputs:[/b] none.
 func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 	# No buttons: click a highlighted monster or hero (the back arrow or Esc cancels).
 	_clear_menu()
@@ -844,12 +1035,25 @@ func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 	_focus_first()
 
 
+## [b]_on_unit_clicked[/b](uid: int) -> void[br]
+## A unit was clicked: picks it if it's a lit target.[br]
+## [b]Inputs:[/b][br]
+## - [param uid] (int): the clicked combatant's id[br]
+## [b]Outputs:[/b] none.
 func _on_unit_clicked(uid: int) -> void:
 	var v: UnitView = _views.get(uid)
 	if v and v.targetable and _pending_target_pick.is_valid():
 		_pending_target_pick.call(uid)
 
 
+## [b]_commit_action[/b](target: int, id: String, variant: String) -> void[br]
+## Uses the action: the hero takes their pose, plays its QTE (abilities only) and the result goes to
+## the host.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (int): the target's id (-1 for none)[br]
+## - [param id] (String): the action id[br]
+## - [param variant] (String) (optional, default ""): the chosen poison (Apply Poison)[br]
+## [b]Outputs:[/b] none.
 func _commit_action(target: int, id: String, variant := "") -> void:
 	var a := Data.action(id)
 	var actor := _acting
@@ -872,7 +1076,11 @@ func _commit_action(target: int, id: String, variant := "") -> void:
 	action_chosen.emit({"uid": actor.uid, "action": "use", "use": id, "target": target, "quality": q, "variant": variant})
 
 
-## How a hero stands while playing an ability's QTE.
+## [b]_pose_for[/b](a: Dictionary) -> String[br]
+## How a hero stands while playing an ability's QTE.[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Dictionary): the action[br]
+## [b]Outputs:[/b] String: the pose (ready, cast, item, cantrip)
 func _pose_for(a: Dictionary) -> String:
 	match a.kind:
 		"item": return "item"
@@ -880,6 +1088,11 @@ func _pose_for(a: Dictionary) -> String:
 	return "cast" if a.get("stat", "") == "int" or a.get("fx", "") in ["magic", "fire", "frost"] else "ready"
 
 
+## [b]_commit_revive[/b](target: int) -> void[br]
+## Revives a fallen ally: a mash QTE, then the result goes to the host.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (int): the fallen ally's id[br]
+## [b]Outputs:[/b] none.
 func _commit_revive(target: int) -> void:
 	var actor := _acting
 	_pending_target_pick = Callable()
@@ -893,12 +1106,21 @@ func _commit_revive(target: int) -> void:
 	action_chosen.emit({"uid": actor.uid, "action": "revive", "target": target, "quality": q})
 
 
+## [b]_do_wait[/b]() -> void[br]
+## Skips the turn.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _do_wait() -> void:
 	var actor := _acting
 	_set_waiting("%s waits." % actor.name)
 	action_chosen.emit({"uid": actor.uid, "action": "wait", "quality": 1})
 
 
+## [b]_unhandled_input[/b](event: InputEvent) -> void[br]
+## I opens the Bag; Esc goes back to the top menu.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		_open_inventory()
@@ -909,6 +1131,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## [b]_autoplay_turn[/b]() -> void[br]
+## Autoplay tests: revives a fallen ally most of the time, otherwise uses something random (or
+## waits).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _autoplay_turn() -> void:
 	await get_tree().create_timer(0.3).timeout
 	var c := _acting
@@ -932,6 +1159,10 @@ func _autoplay_turn() -> void:
 
 # ================================================================ defense
 
+## [b]_process_defense_queue[/b]() -> void[br]
+## Plays my heroes' queued defenses one after another.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _process_defense_queue() -> void:
 	_defending = true
 	while not _defense_queue.is_empty():
@@ -942,6 +1173,14 @@ func _process_defense_queue() -> void:
 	_defending = false
 
 
+## [b]_defend[/b](intent: Dictionary, uid: int) -> void[br]
+## Plays one hero's defense: the Defend! prompt, then the rhythm minigame (the attacker and the hero
+## move on its beats), then sends the grades.[br]
+## [b]Inputs:[/b][br]
+## - [param intent] (Dictionary): a monster's attack ({"serial", "attacker", "action", "targets",
+##   "beats", "force"})[br]
+## - [param uid] (int): the defending hero's id[br]
+## [b]Outputs:[/b] none.
 func _defend(intent: Dictionary, uid: int) -> void:
 	var target := Rules.find(state, uid)
 	var attacker := Rules.find(state, intent.attacker)
@@ -1002,9 +1241,13 @@ func _defend(intent: Dictionary, uid: int) -> void:
 	_set_waiting("Bracing...")
 
 
+## [b]_defend_prompt[/b](target: Dictionary) -> void[br]
 ## The big Defend! button, so an attack's minigame never pops up unannounced: it starts when the
-## player clicks it or presses Space, or on its own when the countdown (Data.DEFENSE_COUNTDOWN,
-## the bar above it) runs out.
+## player clicks it or presses Space, or on its own when the countdown (Data.DEFENSE_COUNTDOWN, the
+## bar above it) runs out.[br]
+## [b]Inputs:[/b][br]
+## - [param target] (Dictionary): the defending hero[br]
+## [b]Outputs:[/b] none.
 func _defend_prompt(target: Dictionary) -> void:
 	_menu_grid.columns = 1
 	var b := Button.new()
@@ -1032,7 +1275,11 @@ func _defend_prompt(target: Dictionary) -> void:
 	countdown.queue_free()
 
 
-## Counts the Defend! button down, then starts the defense on its own.
+## [b]_DefendCountdown[/b]: Counts the Defend! button down, then starts the defense on its own.
+##
+## [b]Relationships:[/b] extends Node; made by the Defend! prompt; its started signal begins the
+## defense.[br]
+## [b]Functions:[/b] _process, go.
 class _DefendCountdown extends Node:
 	signal started
 	var bar: ProgressBar
@@ -1040,6 +1287,11 @@ class _DefendCountdown extends Node:
 	var _left := Data.DEFENSE_COUNTDOWN
 	var _done := false
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Counts down on the bar and the button, and starts the defense at zero.[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		if _done:
 			return
@@ -1051,6 +1303,10 @@ class _DefendCountdown extends Node:
 		if _left <= 0.0:
 			go()
 
+	## [b]go[/b]() -> void[br]
+	## Starts the defense (once).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func go() -> void:
 		if _done:
 			return
@@ -1060,6 +1316,13 @@ class _DefendCountdown extends Node:
 
 # ================================================================ rewards
 
+## [b]_reward_block[/b](h: Dictionary, r: Dictionary) -> Control[br]
+## One hero's loot: coins and items found, the elite's gear choice, a cantrip to learn (forgetting
+## one when full), the boss's evolution; the forward arrow collects it.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## - [param r] (Dictionary): their rewards[br]
+## [b]Outputs:[/b] Control: the block
 func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
@@ -1130,6 +1393,15 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	return box
 
 
+## [b]_auto_reward[/b](h: Dictionary, r: Dictionary, choice: Dictionary, done: BaseButton) ->
+## void[br]
+## Autoplay tests: makes the loot choices at random and collects.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## - [param r] (Dictionary): their rewards[br]
+## - [param choice] (Dictionary): the choices to fill in[br]
+## - [param done] (BaseButton): the button that collects[br]
+## [b]Outputs:[/b] none.
 func _auto_reward(h: Dictionary, r: Dictionary, choice: Dictionary, done: BaseButton) -> void:
 	await get_tree().create_timer(float(Net.args.get("auto_delay", 0.4))).timeout
 	if not is_instance_valid(done):
@@ -1145,6 +1417,11 @@ func _auto_reward(h: Dictionary, r: Dictionary, choice: Dictionary, done: BaseBu
 	done.pressed.emit()
 
 
+## [b]_disable_all[/b](n: Node) -> void[br]
+## Disables every button under a node.[br]
+## [b]Inputs:[/b][br]
+## - [param n] (Node): the node[br]
+## [b]Outputs:[/b] none.
 func _disable_all(n: Node) -> void:
 	if n is Button:
 		n.disabled = true
@@ -1152,7 +1429,15 @@ func _disable_all(n: Node) -> void:
 		_disable_all(c)
 
 
-## A row of toggle buttons; on_pick(id) runs when one is chosen. skippable adds a "Skip" button.
+## [b]_choice_row[/b](opts: Array, on_pick: Callable, skippable: bool, min_size: Vector2) ->
+## HBoxContainer[br]
+## A row of toggle buttons; on_pick(id) runs when one is chosen. skippable adds a "Skip" button.[br]
+## [b]Inputs:[/b][br]
+## - [param opts] (Array): the choices ({"id", "text", "icon", "tip"})[br]
+## - [param on_pick] (Callable): called with the picked id[br]
+## - [param skippable] (bool): whether there's a Skip button[br]
+## - [param min_size] (Vector2) (optional, default Vector2(140, 30)): each button's size[br]
+## [b]Outputs:[/b] HBoxContainer: the row
 func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Vector2(140, 30)) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
@@ -1187,9 +1472,17 @@ func _choice_row(opts: Array, on_pick: Callable, skippable: bool, min_size := Ve
 
 # ================================================================ helpers
 
-## The hero's own action QTE (ability, Revive). hero_uid: whose DEX and boons/curses
-## (Lucky Star, Jinxed) change the QTE speed.
-## lit: the units that stay bright over the darkened screen (the hero and their target).
+## [b]_run_qte[/b](kind: String, spd: float, caption: String, hero_uid: int, lit: Array) -> int[br]
+## The hero's own action QTE (ability, Revive). hero_uid: whose DEX and boons/curses (Lucky Star,
+## Jinxed) change the QTE speed. lit: the units that stay bright over the darkened screen (the hero
+## and their target).[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): which QTE[br]
+## - [param spd] (float): its speed[br]
+## - [param caption] (String): the text above it[br]
+## - [param hero_uid] (int): the hero playing it[br]
+## - [param lit] (Array) (optional, default []): units that stay lit over the dark backdrop[br]
+## [b]Outputs:[/b] int: the result: 0 Miss, 1 Good, 2 Perfect
 func _run_qte(kind: String, spd: float, caption: String, hero_uid: int, lit: Array = []) -> int:
 	var q: Control = QTE_SCRIPTS.get(kind, QTE_SCRIPTS.timing).new()
 	q.setup(spd * Run.qte_speed(hero_uid) * Run.dex_qte_speed(hero_uid), caption)
@@ -1199,8 +1492,13 @@ func _run_qte(kind: String, spd: float, caption: String, hero_uid: int, lit: Arr
 	return quality
 
 
+## [b]_stage_qte[/b](q: Control, lit: Array) -> void[br]
 ## Shows a QTE big and centered over a darkened screen; the units in `lit` (and the effects layer)
-## are raised over the dark backdrop so their animations stay visible, until the QTE goes away.
+## are raised over the dark backdrop so their animations stay visible, until the QTE goes away.[br]
+## [b]Inputs:[/b][br]
+## - [param q] (Control): the QTE[br]
+## - [param lit] (Array): the units that stay lit[br]
+## [b]Outputs:[/b] none.
 func _stage_qte(q: Control, lit: Array) -> void:
 	QTE.stage(q, _overlay_layer)
 	var raised: Array = []
@@ -1218,6 +1516,12 @@ func _stage_qte(q: Control, lit: Array) -> void:
 				raised[i].z_index = before[i])
 
 
+## [b]_make_overlay_panel[/b](min_size: Vector2, y: float) -> PanelContainer[br]
+## A panel over the fight, centred (victory, the end).[br]
+## [b]Inputs:[/b][br]
+## - [param min_size] (Vector2): its minimum size[br]
+## - [param y] (float) (optional, default -1.0): its top (-1 to centre it)[br]
+## [b]Outputs:[/b] PanelContainer: the panel (its first child is the box to fill)
 func _make_overlay_panel(min_size: Vector2, y := -1.0) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var box := VBoxContainer.new()
@@ -1235,6 +1539,11 @@ func _make_overlay_panel(min_size: Vector2, y := -1.0) -> PanelContainer:
 	return panel
 
 
+## [b]_update_hud[/b]() -> void[br]
+## Updates the floor line and progress circles, and points the strips and portrait at my acting
+## hero.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _update_hud() -> void:
 	for c in _hud.get_children():
 		c.queue_free()
@@ -1261,13 +1570,24 @@ func _update_hud() -> void:
 		_portrait.show_hero(shown.uid)
 
 
+## [b]_log_line[/b](bbcode: String) -> void[br]
+## Adds a line to the combat log (icons and keyword colours; printed in autoplay tests).[br]
+## [b]Inputs:[/b][br]
+## - [param bbcode] (String): the line[br]
+## [b]Outputs:[/b] none.
 func _log_line(bbcode: String) -> void:
 	_log.append_text(Art.rich(bbcode) + "\n")  # {mana}, {hp}, {s:poison}... as inline icons
 	if Net.autoplay:
 		print("[combat] ", Art.words(bbcode))
 
 
-## Floating text over a unit; {mana} / {sta} show as baubles.
+## [b]_float[/b](v: Control, text: String, color: Color) -> void[br]
+## Floating text over a unit; {mana} / {sta} show as baubles.[br]
+## [b]Inputs:[/b][br]
+## - [param v] (Control): the unit's view[br]
+## - [param text] (String): the text[br]
+## - [param color] (Color): its colour[br]
+## [b]Outputs:[/b] none.
 func _float(v: Control, text: String, color: Color) -> void:
 	if v == null:
 		return
@@ -1287,38 +1607,90 @@ func _float(v: Control, text: String, color: Color) -> void:
 
 # ================================================================ particles
 
-## Tiny pixel particle system for hit sparks, magic bursts, heals and smoke.
+## [b]FxLayer[/b]: Tiny pixel particle system for hit sparks, magic bursts, heals and smoke.
+##
+## [b]Relationships:[/b] extends Control; one per fight, over the units; the playback calls it for
+## sparks, projectiles and slashes.[br]
+## [b]Functions:[/b] burst, rise, puff, ring, slash, projectile, _process, _draw.
 class FxLayer extends Control:
 	var _parts: Array = []   # {"p", "v", "life", "max", "c", "s", "g"}
 	var _shots: Array = []   # {"a", "b", "t", "dur", "c", "kind"}
 	var _slashes: Array = [] # {"p", "t"}
 	var _rings: Array = []   # {"p", "t", "c"}
 
+	## [b]burst[/b](pos: Vector2, color: Color, count: int, spd: float, life: float) -> void[br]
+	## Sparks flying out from a point.[br]
+	## [b]Inputs:[/b][br]
+	## - [param pos] (Vector2): where[br]
+	## - [param color] (Color): their colour[br]
+	## - [param count] (int): how many[br]
+	## - [param spd] (float): how fast[br]
+	## - [param life] (float): how long they last, in seconds[br]
+	## [b]Outputs:[/b] none.
 	func burst(pos: Vector2, color: Color, count: int, spd: float, life: float) -> void:
 		for i in count:
 			var dir := Vector2.from_angle(randf() * TAU)
 			_parts.append({"p": pos, "v": dir * spd * randf_range(0.4, 1.0), "life": life, "max": life,
 				"c": color, "s": randf_range(1.5, 3.0), "g": 60.0})
 
+	## [b]rise[/b](pos: Vector2, color: Color, count: int) -> void[br]
+	## Sparkles rising (heals, buffs).[br]
+	## [b]Inputs:[/b][br]
+	## - [param pos] (Vector2): where[br]
+	## - [param color] (Color): their colour[br]
+	## - [param count] (int): how many[br]
+	## [b]Outputs:[/b] none.
 	func rise(pos: Vector2, color: Color, count: int) -> void:
 		for i in count:
 			_parts.append({"p": pos + Vector2(randf_range(-14, 14), randf_range(-4, 12)), "v": Vector2(0, -randf_range(20, 45)),
 				"life": 0.8, "max": 0.8, "c": color, "s": 2.0, "g": 0.0})
 
+	## [b]puff[/b](pos: Vector2, color: Color) -> void[br]
+	## A puff of smoke.[br]
+	## [b]Inputs:[/b][br]
+	## - [param pos] (Vector2): where[br]
+	## - [param color] (Color): its colour[br]
+	## [b]Outputs:[/b] none.
 	func puff(pos: Vector2, color: Color) -> void:
 		for i in 14:
 			_parts.append({"p": pos, "v": Vector2.from_angle(randf() * TAU) * randf_range(10, 35), "life": 0.7, "max": 0.7,
 				"c": color, "s": randf_range(3.0, 5.0), "g": -10.0})
 
+	## [b]ring[/b](pos: Vector2, color: Color) -> void[br]
+	## A ring that grows and fades (guards, shields).[br]
+	## [b]Inputs:[/b][br]
+	## - [param pos] (Vector2): where[br]
+	## - [param color] (Color): its colour[br]
+	## [b]Outputs:[/b] none.
 	func ring(pos: Vector2, color: Color) -> void:
 		_rings.append({"p": pos, "t": 0.0, "c": color})
 
+	## [b]slash[/b](pos: Vector2, variant: int) -> void[br]
+	## A slash mark.[br]
+	## [b]Inputs:[/b][br]
+	## - [param pos] (Vector2): where[br]
+	## - [param variant] (int) (optional, default 0): which way it slashes (odd numbers flip it)[br]
+	## [b]Outputs:[/b] none.
 	func slash(pos: Vector2, variant := 0) -> void:
 		_slashes.append({"p": pos, "t": 0.0, "flip": variant % 2 == 1})
 
+	## [b]projectile[/b](a: Vector2, b: Vector2, color: Color, dur: float, kind: String) -> void[br]
+	## Something flying from one point to another: an arrow (arcing), a bolt or a fireball.[br]
+	## [b]Inputs:[/b][br]
+	## - [param a] (Vector2): where it starts[br]
+	## - [param b] (Vector2): where it lands[br]
+	## - [param color] (Color): its colour[br]
+	## - [param dur] (float): how long it flies, in seconds[br]
+	## - [param kind] (String): arrow, magic or fire[br]
+	## [b]Outputs:[/b] none.
 	func projectile(a: Vector2, b: Vector2, color: Color, dur: float, kind: String) -> void:
 		_shots.append({"a": a, "b": b, "t": 0.0, "dur": dur, "c": color, "kind": kind})
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Moves and ages every particle, projectile, slash and ring, dropping the finished ones.[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		for p in _parts:
 			p.life -= delta
@@ -1338,6 +1710,10 @@ class FxLayer extends Control:
 		_rings = _rings.filter(func(r): return r.t < 0.4)
 		queue_redraw()
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws them all.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		for p in _parts:
 			var c: Color = p.c
@@ -1369,6 +1745,16 @@ class FxLayer extends Control:
 
 # ================================================================ unit view
 
+## [b]UnitView[/b]: One combatant on the battlefield: their sprite (posed, idling, lunging), HP bar,
+## name, statuses and passives, and a monster's intent icon; it shows hover, targeting and threat
+## lights.
+##
+## [b]Relationships:[/b] extends Control; one per combatant, made by _make_view; emits clicked when
+## it's picked as a target.[br]
+## [b]Functions:[/b] build, _body_rect, _has_point, _set_intent_glow, _make_bar, _set_hovered,
+## _set_bar, _outlined, center, refresh, face_dir, set_pose, clear_pose, react, feet_y, lunge,
+## windup, cast_glow, show_hp, hit_flash, die, revive_anim, appear, _process, _idle_step,
+## _reset_idle, _draw, _floor_ring, _gui_input.
 class UnitView extends Control:
 	signal clicked(uid: int)
 
@@ -1419,6 +1805,14 @@ class UnitView extends Control:
 	var _lock := 0.0  # seconds the idle leaves the sprite alone (a wind-up or entrance tween is running)
 	var _pose_icon: TextureRect
 
+	## [b]build[/b](c: Dictionary, tex: Texture2D, px: int) -> void[br]
+	## Builds the view: sprite, name, HP bar, status row, a monster's intent icon, the down label
+	## and its glows.[br]
+	## [b]Inputs:[/b][br]
+	## - [param c] (Dictionary): the combatant[br]
+	## - [param tex] (Texture2D): their sprite[br]
+	## - [param px] (int): how big the sprite is shown[br]
+	## [b]Outputs:[/b] none.
 	func build(c: Dictionary, tex: Texture2D, px: int) -> void:
 		uid = c.uid
 		_px = px
@@ -1489,8 +1883,12 @@ class UnitView extends Control:
 			_intent_box.add_child(_intent_value)
 		shown_hp = c.hp
 
+	## [b]_body_rect[/b](tex: Texture2D) -> Rect2[br]
 	## The sprite's visible pixels within the view (its texture is scaled into a _px square; short
-	## monsters like slimes have empty rows above them).
+	## monsters like slimes have empty rows above them).[br]
+	## [b]Inputs:[/b][br]
+	## - [param tex] (Texture2D): the sprite[br]
+	## [b]Outputs:[/b] Rect2: the rectangle
 	func _body_rect(tex: Texture2D) -> Rect2:
 		var full := Rect2((84 - _px) / 2.0, 0, _px, _px)
 		var img := Art.image(tex)
@@ -1501,8 +1899,12 @@ class UnitView extends Control:
 		var used := img.get_used_rect()
 		return Rect2(origin + Vector2(used.position) * k, Vector2(used.size) * k)
 
-	## Only the sprite itself (plus a small margin) can be hovered or clicked, never the empty
-	## space around it, and a fallen monster can't be at all (it fades out but stays in the tree).
+	## [b]_has_point[/b](point: Vector2) -> bool[br]
+	## Only the sprite itself (plus a small margin) can be hovered or clicked, never the empty space
+	## around it, and a fallen monster can't be at all (it fades out but stays in the tree).[br]
+	## [b]Inputs:[/b][br]
+	## - [param point] (Vector2): the point, in the view's coordinates[br]
+	## [b]Outputs:[/b] bool: true if it's over the sprite
 	func _has_point(point: Vector2) -> bool:
 		if _dead and _intent_box:
 			return false
@@ -1514,6 +1916,11 @@ class UnitView extends Control:
 			body = body.merge(Rect2(42 - r, feet_y() - 4, r * 2.0, 6))
 		return body.grow(3).has_point(point)
 
+	## [b]_set_intent_glow[/b](on: bool) -> void[br]
+	## Lights up the intent icon (while the monster acts on it).[br]
+	## [b]Inputs:[/b][br]
+	## - [param on] (bool): whether it's on[br]
+	## [b]Outputs:[/b] none.
 	func _set_intent_glow(on: bool) -> void:
 		_intent_glow = on
 		var tw := _intent_icon.create_tween().set_parallel()
@@ -1521,7 +1928,14 @@ class UnitView extends Control:
 		tw.tween_property(_intent_icon, "self_modulate", Color(1.7, 1.6, 1.2) if on else Color.WHITE, 0.1)
 		queue_redraw()
 
-	## A 60 px wide pixel-art bar under the sprite, ticked every 10, with its "X/Y" inside it.
+	## [b]_make_bar[/b](color: Color, y: float, h: int, font_size: int) -> PixelBar[br]
+	## A 60 px wide pixel-art bar under the sprite, ticked every 10, with its "X/Y" inside it.[br]
+	## [b]Inputs:[/b][br]
+	## - [param color] (Color): the fill colour[br]
+	## - [param y] (float): where it sits[br]
+	## - [param h] (int): its height[br]
+	## - [param font_size] (int): the size of its numbers[br]
+	## [b]Outputs:[/b] PixelBar: the bar
 	func _make_bar(color: Color, y: float, h: int, font_size: int) -> PixelBar:
 		var b := PixelBar.new()
 		b.color = color
@@ -1532,14 +1946,33 @@ class UnitView extends Control:
 		add_child(b)
 		return b
 
+	## [b]_set_hovered[/b](on: bool) -> void[br]
+	## Remembers the hover and lights the unit when it's a target.[br]
+	## [b]Inputs:[/b][br]
+	## - [param on] (bool): whether it's on[br]
+	## [b]Outputs:[/b] none.
 	func _set_hovered(on: bool) -> void:
 		_hovered = on
 		if targetable or not on:
 			lit = on  # spotlight the unit you're about to click as a target
 
+	## [b]_set_bar[/b](b: PixelBar, value: int, max_value: int) -> void[br]
+	## Sets a bar's value.[br]
+	## [b]Inputs:[/b][br]
+	## - [param b] (PixelBar): the bar[br]
+	## - [param value] (int): the current value[br]
+	## - [param max_value] (int): the maximum[br]
+	## [b]Outputs:[/b] none.
 	func _set_bar(b: PixelBar, value: int, max_value: int) -> void:
 		b.set_values(value, max_value)
 
+	## [b]_outlined[/b](text: String, sz: int, color: Color) -> Label[br]
+	## A centred label with a dark outline.[br]
+	## [b]Inputs:[/b][br]
+	## - [param text] (String): the text[br]
+	## - [param sz] (int): the font size[br]
+	## - [param color] (Color): its colour[br]
+	## [b]Outputs:[/b] Label: the label
 	func _outlined(text: String, sz: int, color: Color) -> Label:
 		var l := Art.label(text, sz, color)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1548,9 +1981,19 @@ class UnitView extends Control:
 		l.mouse_filter = MOUSE_FILTER_IGNORE
 		return l
 
+	## [b]center[/b]() -> Vector2[br]
+	## The middle of the unit's body, on the battlefield.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] Vector2: the point
 	func center() -> Vector2:
 		return position + Vector2(42, _px * 0.55)
 
+	## [b]refresh[/b](c: Dictionary) -> void[br]
+	## Updates the HP bar, the down label, the passive and status icons and a monster's intent from
+	## the combatant.[br]
+	## [b]Inputs:[/b][br]
+	## - [param c] (Dictionary): the combatant[br]
+	## [b]Outputs:[/b] none.
 	func refresh(c: Dictionary) -> void:
 		shown_hp = c.hp
 		_set_bar(_hp_bar, c.hp, c.max_hp)
@@ -1605,11 +2048,22 @@ class UnitView extends Control:
 		_sprite.modulate = Color.WHITE if c.alive else Color(0.35, 0.35, 0.45, 0.6)
 		threatened = false
 
-	## +1 = facing right (enemies), -1 = facing left (heroes).
+	## [b]face_dir[/b]() -> float[br]
+	## +1 = facing right (enemies), -1 = facing left (heroes).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] float: +1 or -1
 	func face_dir() -> float:
 		return -1.0 if position.x > 320.0 else 1.0
 
 	# ---- poses while a QTE is being played
+	## [b]set_pose[/b](p: String, icon: Texture2D, color: Color) -> void[br]
+	## Takes a pose while playing a QTE: weapon ready, a magic circle, an item held up, a cantrip
+	## sparkle.[br]
+	## [b]Inputs:[/b][br]
+	## - [param p] (String): the pose (ready, cast, item, cantrip)[br]
+	## - [param icon] (Texture2D) (optional, default null): the item held up (item pose)[br]
+	## - [param color] (Color) (optional, default Color.WHITE): the pose's glow colour[br]
+	## [b]Outputs:[/b] none.
 	func set_pose(p: String, icon: Texture2D = null, color := Color.WHITE) -> void:
 		clear_pose()
 		pose = p
@@ -1635,6 +2089,10 @@ class UnitView extends Control:
 			add_child(_pose_icon)
 		queue_redraw()
 
+	## [b]clear_pose[/b]() -> void[br]
+	## Back to standing normally.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func clear_pose() -> void:
 		pose = ""
 		_sprite.rotation = 0.0 if not _dead else _sprite.rotation
@@ -1645,8 +2103,12 @@ class UnitView extends Control:
 		_pose_icon = null
 		queue_redraw()
 
-	## React to one defended hit: a Miss flinches, a Hit gives a little, a Perfect barely moves
-	## and flashes.
+	## [b]react[/b](q: int) -> void[br]
+	## React to one defended hit: a Miss flinches, a Hit gives a little, a Perfect barely moves and
+	## flashes.[br]
+	## [b]Inputs:[/b][br]
+	## - [param q] (int): the hit's grade: 0 Miss, 1 Hit, 2 Perfect[br]
+	## [b]Outputs:[/b] none.
 	func react(q: int) -> void:
 		var base := (84 - _px) / 2.0
 		if q == 0:
@@ -1660,11 +2122,21 @@ class UnitView extends Control:
 			create_tween().tween_property(self, "_pose_color", Color.WHITE, 0.3)
 
 	# ---- animations
-	## y of the unit's feet within the view (where it stands on the floor; flyers hover above it).
+	## [b]feet_y[/b]() -> float[br]
+	## y of the unit's feet within the view (where it stands on the floor; flyers hover above
+	## it).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] float: the y position
 	func feet_y() -> float:
 		return _px + (FLY_HEIGHT if flying else 0.0)
 
-	## Lunges stay level along the floor; flyers swoop down to strike and fly back up.
+	## [b]lunge[/b](dx: float, heavy: bool) -> void[br]
+	## Lunges stay level along the floor; flyers swoop down to strike and fly back up.[br]
+	## [b]Inputs:[/b][br]
+	## - [param dx] (float): how far to lunge (negative for left)[br]
+	## - [param heavy] (bool) (optional, default false): whether it's a heavy blow (slower,
+	##   bigger)[br]
+	## [b]Outputs:[/b] none.
 	func lunge(dx: float, heavy := false) -> void:
 		_busy = true
 		_reset_idle()
@@ -1683,6 +2155,10 @@ class UnitView extends Control:
 		await get_tree().create_timer(out_t + (0.12 if heavy else 0.0)).timeout
 		_busy = false
 
+	## [b]windup[/b]() -> void[br]
+	## A short squash before an attack.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func windup() -> void:
 		_reset_idle()
 		_lock = 0.4
@@ -1690,14 +2166,26 @@ class UnitView extends Control:
 		tw.tween_property(_sprite, "scale", Vector2(1.08, 0.92), 0.15)
 		tw.tween_property(_sprite, "scale", Vector2.ONE, 0.2)
 
+	## [b]cast_glow[/b](color: Color) -> void[br]
+	## A brief glow in a colour (casting, reviving).[br]
+	## [b]Inputs:[/b][br]
+	## - [param color] (Color): the glow's colour[br]
+	## [b]Outputs:[/b] none.
 	func cast_glow(color: Color) -> void:
 		_sprite.self_modulate = color.lightened(0.5) * 1.6
 		create_tween().tween_property(_sprite, "self_modulate", Color.WHITE, 0.35)
 
-	## The HP bar follows shown_hp as hits and heals play out (a drop leaves a damage trail).
+	## [b]show_hp[/b]() -> void[br]
+	## The HP bar follows shown_hp as hits and heals play out (a drop leaves a damage trail).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func show_hp() -> void:
 		_hp_bar.set_values(shown_hp, _hp_bar.max_value)
 
+	## [b]hit_flash[/b]() -> void[br]
+	## Flashes red and shakes when hit.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func hit_flash() -> void:
 		show_hp()
 		var tw := _sprite.create_tween()
@@ -1709,6 +2197,10 @@ class UnitView extends Control:
 			shake.tween_property(_sprite, "position:x", base + randf_range(-3, 3), 0.04)
 		shake.tween_property(_sprite, "position:x", base, 0.04)
 
+	## [b]die[/b]() -> void[br]
+	## Falls over; a fallen monster fades and stops taking the mouse.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func die() -> void:
 		_dead = true
 		if _intent_box:
@@ -1728,12 +2220,20 @@ class UnitView extends Control:
 			# Fallen monsters fade away completely.
 			tw.tween_property(self, "modulate:a", 0.0, 0.8).set_delay(0.4)
 
+	## [b]revive_anim[/b]() -> void[br]
+	## Gets back up with a golden glow.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func revive_anim() -> void:
 		_dead = false
 		_sprite.rotation = 0.0
 		_sprite.modulate = Color.WHITE
 		cast_glow(Color("f1c40f"))
 
+	## [b]appear[/b]() -> void[br]
+	## Pops in (a summoned monster).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func appear() -> void:
 		_lock = 0.35
 		modulate.a = 0.0
@@ -1742,6 +2242,11 @@ class UnitView extends Control:
 		tw.tween_property(self, "modulate:a", 1.0, 0.3)
 		tw.tween_property(_sprite, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Counts time, runs the idle loop when free, and redraws while lit.[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _dead and not _busy:
@@ -1754,8 +2259,11 @@ class UnitView extends Control:
 		if is_instance_valid(_pose_icon) and pose == "item":
 			_pose_icon.position.y = -22.0 + sin(_t * 5.0) * 2.0
 
+	## [b]_idle_step[/b]() -> void[br]
 	## One frame of the unit's idle loop. Each unit starts at its own phase, so a group of the same
-	## monster never moves in sync.
+	## monster never moves in sync.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _idle_step() -> void:
 		var t := _t + _phase
 		match _idle:
@@ -1780,7 +2288,10 @@ class UnitView extends Control:
 			_:  # breathing bob (flyers bob more)
 				_sprite.position.y = sin(t * (5.0 if flying else 2.6)) * (3.0 if flying else 1.2)
 
-	## Back to the plain standing sprite (before an attack or wind-up).
+	## [b]_reset_idle[/b]() -> void[br]
+	## Back to the plain standing sprite (before an attack or wind-up).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _reset_idle() -> void:
 		if _idle == "":
 			return
@@ -1788,6 +2299,11 @@ class UnitView extends Control:
 		_sprite.rotation = 0.0
 		_sprite.scale = Vector2.ONE
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the floor shadow, the pose's effect (magic circle...) and the target, threat and active
+	## lights.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		if not (_dead and _intent_box):
 			# Shadow on the floor, under the feet (or under a flyer, smaller the higher it is).
@@ -1843,7 +2359,13 @@ class UnitView extends Control:
 		if threatened:
 			_floor_ring(Color(1, 0.3, 0.3), 0.6 + 0.3 * sin(_t * 8.0), false)
 
-	## An ellipse of light on the floor around the unit's feet (filled when brightly lit).
+	## [b]_floor_ring[/b](color: Color, alpha: float, filled: bool) -> void[br]
+	## An ellipse of light on the floor around the unit's feet (filled when brightly lit).[br]
+	## [b]Inputs:[/b][br]
+	## - [param color] (Color): the light's colour[br]
+	## - [param alpha] (float): how bright[br]
+	## - [param filled] (bool): whether it's filled[br]
+	## [b]Outputs:[/b] none.
 	func _floor_ring(color: Color, alpha: float, filled: bool) -> void:
 		draw_set_transform(Vector2(42, feet_y() - 1), 0.0, Vector2(1.0, 0.32))
 		if filled:
@@ -1851,6 +2373,11 @@ class UnitView extends Control:
 		draw_arc(Vector2.ZERO, _px * 0.5, 0, TAU, 32, Color(color, alpha), 3.0)
 		draw_set_transform(Vector2.ZERO)
 
+	## [b]_gui_input[/b](event: InputEvent) -> void[br]
+	## A left click picks the unit (clicked).[br]
+	## [b]Inputs:[/b][br]
+	## - [param event] (InputEvent): the input event[br]
+	## [b]Outputs:[/b] none.
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			clicked.emit(uid)

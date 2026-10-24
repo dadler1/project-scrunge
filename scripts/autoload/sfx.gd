@@ -1,6 +1,11 @@
 extends Node
-## Sound effects: Sfx.play("slash") plays res://assets/sounds/slash.wav. Add or replace a sound by
-## dropping in a WAV with that name (the current ones are retro bleeps, 16-bit 22 kHz mono).
+## [b]sfx.gd[/b]: Sound effects: Sfx.play("slash") plays res://assets/sounds/slash.wav. Add or
+## replace a sound by dropping in a WAV with that name (the current ones are retro bleeps, 16-bit 22
+## kHz mono).
+##
+## [b]Relationships:[/b] extends Node; autoload used wherever a sound plays (combat_ui.gd, the QTEs,
+## speech_text.gd, shop_event.gd...).[br]
+## [b]Functions:[/b] _ready, play, stream.
 
 const SOUND_DIR := "res://assets/sounds/"
 const VOICES := 8          # sounds that can overlap
@@ -11,6 +16,10 @@ var _players: Array = []
 var _next := 0
 
 
+## [b]_ready[/b]() -> void[br]
+## Creates the pool of audio players that sounds share.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
@@ -23,8 +32,13 @@ func _ready() -> void:
 			stream(f.get_basename())
 
 
-## Play a sound (slightly varied in pitch so repeats don't sound identical). An unknown or empty
-## id plays nothing.
+## [b]play[/b](id: String, pitch: float) -> void[br]
+## Play a sound (slightly varied in pitch so repeats don't sound identical). An unknown or empty id
+## plays nothing.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sound's name (its WAV file without .wav)[br]
+## - [param pitch] (float) (optional, default 1.0): the pitch multiplier[br]
+## [b]Outputs:[/b] none.
 func play(id: String, pitch := 1.0) -> void:
 	var s := stream(id)
 	if s == null:
@@ -36,6 +50,11 @@ func play(id: String, pitch := 1.0) -> void:
 	p.play()
 
 
+## [b]stream[/b](id: String) -> AudioStream[br]
+## The sound's audio, loaded once and kept.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sound's name[br]
+## [b]Outputs:[/b] AudioStream: the AudioStream, or null when there's no such file
 func stream(id: String) -> AudioStream:
 	if not _streams.has(id):
 		var path := SOUND_DIR + id + ".wav"

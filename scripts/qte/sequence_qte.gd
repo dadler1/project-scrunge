@@ -1,11 +1,20 @@
 extends "res://scripts/qte/qte.gd"
-## Enter a short sequence of arrow keys before time runs out. One mistake = Miss.
+## [b]sequence_qte.gd[/b]: Enter a short sequence of arrow keys before time runs out. One mistake =
+## Miss.
+##
+## [b]Relationships:[/b] extends res://scripts/qte/qte.gd; a QTE (extends qte.gd) for spells, hex
+## runes and curse resisting.[br]
+## [b]Functions:[/b] _begin, _tick, _qte_input, _draw_qte.
 
 var _seq: Array = []
 var _index := 0
 var _limit := 3.0
 
 
+## [b]_begin[/b]() -> void[br]
+## Rolls 4 arrows (5 when it's faster) and sets the time limit from the speed and the pace.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _begin() -> void:
 	hint = "Type the arrows (arrow keys / WASD) before time runs out"
 	var n := 4 if speed < 1.15 else 5
@@ -14,11 +23,22 @@ func _begin() -> void:
 	_limit = 3.2 / speed / Data.QTE_PACE
 
 
+## [b]_tick[/b](_delta: float) -> void[br]
+## Runs the clock: running out of time is a Miss.[br]
+## [b]Inputs:[/b][br]
+## - [param _delta] (float): seconds since the last frame (the clock uses elapsed)[br]
+## [b]Outputs:[/b] none.
 func _tick(_delta: float) -> void:
 	if elapsed >= _limit:
 		_finish(0)
 
 
+## [b]_qte_input[/b](event: InputEvent) -> bool[br]
+## An arrow key: the right one moves on (all done within half the time: Perfect, otherwise Good), a
+## wrong one is a Miss.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] bool: true when it was an arrow key
 func _qte_input(event: InputEvent) -> bool:
 	var d := dir_of(event)
 	if d == "":
@@ -32,6 +52,10 @@ func _qte_input(event: InputEvent) -> bool:
 	return true
 
 
+## [b]_draw_qte[/b]() -> void[br]
+## Draws the arrows (done ones green, the next one gold) and the time bar with its halfway mark.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _draw_qte() -> void:
 	var spacing := AREA.size.x / _seq.size()
 	for i in _seq.size():

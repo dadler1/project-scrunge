@@ -1,10 +1,18 @@
 extends Node
-## Sprites + UI theme.
-## Every sprite is a PNG in res://assets/sprites/<id>.png, named by convention: monsters and heroes by
-## id (slime.png, warrior.png), ab_<ability>, c_<cantrip>, it_<item>, w_<weapon look> (held),
-## wi_<weapon> / g_<gear> (icons), s_<status>, p_<passive>, i_<ui icon>, t_<intent>, icon_<room>.
-## Add or replace one by dropping in a PNG with that name. The PALETTE below is the placeholder
-## art's colours (heroes' armor recolours the torso by them, portraits find the face by skin).
+## [b]art.gd[/b]: Sprites + UI theme. Every sprite is a PNG in res://assets/sprites/<id>.png, named
+## by convention: monsters and heroes by id (slime.png, warrior.png), ab_<ability>, c_<cantrip>,
+## it_<item>, w_<weapon look> (held), wi_<weapon> / g_<gear> (icons), s_<status>, p_<passive>, i_<ui
+## icon>, t_<intent>, icon_<room>. Add or replace one by dropping in a PNG with that name. The
+## PALETTE below is the placeholder art's colours (heroes' armor recolours the torso by them,
+## portraits find the face by skin).
+##
+## [b]Relationships:[/b] extends Node; autoload; used by every UI script for sprites, icons, frames,
+## the theme, rich text (coins, keywords) and button fitting; holds the inner class HiRes.[br]
+## [b]Functions:[/b] _ready, sprite, _density, density, full_res, image, _textured, has_sprite,
+## recolor, shade, _same_color, _missing, hero_sprite, _image_at, icon, item_icon, action_icon,
+## backdrop, box, frame, _build_theme, node_icon, node_color, label, money, coins, keywords,
+## _color_words, _build_keywords, _regex_escape, _coin_bbcode, rich, iconize, has_icons, words,
+## _inline_path, button_need, fit_buttons, fit_button_groups, rich_label, icon_label, coin_row, bar.
 
 const SPRITE_DIR := "res://assets/sprites/"
 
@@ -65,43 +73,110 @@ var _cache := {}
 var theme: Theme
 
 
-## A 2x sprite: draws its full-resolution PNG at the original sprite's size, so it fits wherever the
-## original did (buttons, labels, draw calls, layouts all see the original size).
+## [b]HiRes[/b]: A 2x sprite: draws its full-resolution PNG at the original sprite's size, so it
+## fits wherever the original did (buttons, labels, draw calls, layouts all see the original size).
+##
+## [b]Relationships:[/b] extends Texture2D; made by sprite() for every 2x PNG.[br]
+## [b]Functions:[/b] _init, _get_width, _get_height, _has_alpha, _is_pixel_opaque, _draw,
+## _draw_rect, _draw_rect_region.
 class HiRes extends Texture2D:
 	var source: Texture2D
 	var density: int
 
+	## [b]_init[/b](src: Texture2D, d: int) -> void[br]
+	## Wraps a 2x PNG.[br]
+	## [b]Inputs:[/b][br]
+	## - [param src] (Texture2D) (optional, default null): the PNG's texture[br]
+	## - [param d] (int) (optional, default 2): its density (2 for 2x)[br]
+	## [b]Outputs:[/b] none.
 	func _init(src: Texture2D = null, d := 2) -> void:
 		source = src
 		density = d
 
+	## [b]_get_width[/b]() -> int[br]
+	## The width it's shown at.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] int: the original art's width
 	func _get_width() -> int:
 		return source.get_width() / density
 
+	## [b]_get_height[/b]() -> int[br]
+	## The height it's shown at.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] int: the original art's height
 	func _get_height() -> int:
 		return source.get_height() / density
 
+	## [b]_has_alpha[/b]() -> bool[br]
+	## Whether it has transparency.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] bool: the PNG's answer
 	func _has_alpha() -> bool:
 		return source.has_alpha()
 
+	## [b]_is_pixel_opaque[/b](_x: int, _y: int) -> bool[br]
+	## Whether a pixel is opaque (for clicks): treated as opaque.[br]
+	## [b]Inputs:[/b][br]
+	## - [param _x] (int): the pixel's x (unused)[br]
+	## - [param _y] (int): the pixel's y (unused)[br]
+	## [b]Outputs:[/b] bool: true
 	func _is_pixel_opaque(_x: int, _y: int) -> bool:
 		return true
 
+	## [b]_draw[/b](to: RID, pos: Vector2, modulate: Color, transpose: bool) -> void[br]
+	## Draws the PNG at the shown size.[br]
+	## [b]Inputs:[/b][br]
+	## - [param to] (RID): the canvas item[br]
+	## - [param pos] (Vector2): where[br]
+	## - [param modulate] (Color): the tint[br]
+	## - [param transpose] (bool): whether to swap x and y[br]
+	## [b]Outputs:[/b] none.
 	func _draw(to: RID, pos: Vector2, modulate: Color, transpose: bool) -> void:
 		source.draw_rect(to, Rect2(pos, get_size()), false, modulate, transpose)
 
+	## [b]_draw_rect[/b](to: RID, rect: Rect2, tile: bool, modulate: Color, transpose: bool) ->
+	## void[br]
+	## Draws the PNG stretched over a rectangle.[br]
+	## [b]Inputs:[/b][br]
+	## - [param to] (RID): the canvas item[br]
+	## - [param rect] (Rect2): where[br]
+	## - [param tile] (bool): whether to tile it[br]
+	## - [param modulate] (Color): the tint[br]
+	## - [param transpose] (bool): whether to swap x and y[br]
+	## [b]Outputs:[/b] none.
 	func _draw_rect(to: RID, rect: Rect2, tile: bool, modulate: Color, transpose: bool) -> void:
 		source.draw_rect(to, rect, tile, modulate, transpose)
 
+	## [b]_draw_rect_region[/b](to: RID, rect: Rect2, src: Rect2, modulate: Color, transpose: bool,
+	## clip_uv: bool) -> void[br]
+	## Draws part of the PNG over a rectangle (the region given at the shown size).[br]
+	## [b]Inputs:[/b][br]
+	## - [param to] (RID): the canvas item[br]
+	## - [param rect] (Rect2): where[br]
+	## - [param src] (Rect2): the part, in shown pixels[br]
+	## - [param modulate] (Color): the tint[br]
+	## - [param transpose] (bool): whether to swap x and y[br]
+	## - [param clip_uv] (bool): whether to clip the UVs[br]
+	## [b]Outputs:[/b] none.
 	func _draw_rect_region(to: RID, rect: Rect2, src: Rect2, modulate: Color, transpose: bool, clip_uv: bool) -> void:
 		source.draw_rect_region(to, rect, Rect2(src.position * density, src.size * density), modulate, transpose, clip_uv)
 
 
+## [b]_ready[/b]() -> void[br]
+## Builds the game's UI theme and makes it the default.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	theme = _build_theme()
 	get_tree().root.theme = theme
 
 
+## [b]sprite[/b](id: String) -> Texture2D[br]
+## A sprite by id: its PNG (shown at its original size if it's 2x), a recolour of another, or a
+## magenta checker when missing. Kept once made.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sprite id[br]
+## [b]Outputs:[/b] Texture2D: the texture
 func sprite(id: String) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
@@ -122,7 +197,12 @@ func sprite(id: String) -> Texture2D:
 	return tex
 
 
-## 2 for a double-resolution sprite of this id and pixel size, else 1.
+## [b]_density[/b](id: String, px: Vector2) -> int[br]
+## 2 for a double-resolution sprite of this id and pixel size, else 1.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sprite id[br]
+## - [param px] (Vector2): the PNG's pixel size[br]
+## [b]Outputs:[/b] int: 1 or 2
 func _density(id: String, px: Vector2) -> int:
 	var size_1x: int = SIZE_1X.get(id, SIZE_1X_DEFAULT)
 	for k: String in SIZE_1X:
@@ -131,36 +211,64 @@ func _density(id: String, px: Vector2) -> int:
 	return 2 if maxf(px.x, px.y) > size_1x else 1
 
 
-## How many PNG pixels a sprite has per on-screen pixel of the original art (1, or 2 for 2x sprites).
+## [b]density[/b](tex: Texture2D) -> int[br]
+## How many PNG pixels a sprite has per on-screen pixel of the original art (1, or 2 for 2x
+## sprites).[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the sprite[br]
+## [b]Outputs:[/b] int: 1, or 2 for a 2x sprite
 func density(tex: Texture2D) -> int:
 	return tex.density if tex is HiRes else 1
 
 
-## A sprite at full resolution: a 2x sprite's own PNG, at its pixel size, not its shown size.
+## [b]full_res[/b](tex: Texture2D) -> Texture2D[br]
+## A sprite at full resolution: a 2x sprite's own PNG, at its pixel size, not its shown size.[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the sprite[br]
+## [b]Outputs:[/b] Texture2D: the full-resolution texture
 func full_res(tex: Texture2D) -> Texture2D:
 	return tex.source if tex is HiRes else tex
 
 
-## A sprite's pixels at full resolution.
+## [b]image[/b](tex: Texture2D) -> Image[br]
+## A sprite's pixels at full resolution.[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the sprite[br]
+## [b]Outputs:[/b] Image: its pixels (null if it has none)
 func image(tex: Texture2D) -> Image:
 	return full_res(tex).get_image()
 
 
-## A texture of these pixels, shown at 1/d size.
+## [b]_textured[/b](img: Image, d: int) -> Texture2D[br]
+## A texture of these pixels, shown at 1/d size.[br]
+## [b]Inputs:[/b][br]
+## - [param img] (Image): the pixels[br]
+## - [param d] (int): their density[br]
+## [b]Outputs:[/b] Texture2D: the texture
 func _textured(img: Image, d: int) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	return HiRes.new(tex, d) if d > 1 else tex
 
 
-## Whether there's a sprite for this id: its own PNG, or a recolour of one.
+## [b]has_sprite[/b](id: String) -> bool[br]
+## Whether there's a sprite for this id: its own PNG, or a recolour of one.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sprite id[br]
+## [b]Outputs:[/b] bool: true if there is one
 func has_sprite(id: String) -> bool:
 	return ResourceLoader.exists(SPRITE_DIR + id + ".png") or (RECOLORS.has(id) and has_sprite(RECOLORS[id].base))
 
 
+## [b]recolor[/b](src: Image, swap: Dictionary, rows: Array) -> Image[br]
 ## A copy of `src` with palette colours swapped: `swap` maps PALETTE letters to letters ({"g": "O"}:
 ## light grey becomes orange), along with their SHADES (a lit edge of light grey becomes a lit edge
 ## of orange). rows = [first, last] limits it to those rows (a hero's torso); every pixel is swapped
-## at most once.
+## at most once.[br]
+## [b]Inputs:[/b][br]
+## - [param src] (Image): the pixels[br]
+## - [param swap] (Dictionary): {from letter: to letter}[br]
+## - [param rows] (Array) (optional, default []): [first, last] rows to change ([] for all)[br]
+## [b]Outputs:[/b] Image: the recoloured copy
 func recolor(src: Image, swap: Dictionary, rows: Array = []) -> Image:
 	var img: Image = src.duplicate()
 	img.convert(Image.FORMAT_RGBA8)
@@ -183,18 +291,31 @@ func recolor(src: Image, swap: Dictionary, rows: Array = []) -> Image:
 	return img
 
 
+## [b]shade[/b](c: Color, f: float) -> Color[br]
 ## A palette colour's shade: f > 0 lightens it by f (the lit top-left edge), f < 0 darkens it by -f
-## (the half-shade toward the bottom-right), 0 is the colour itself.
+## (the half-shade toward the bottom-right), 0 is the colour itself.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Color): the palette colour[br]
+## - [param f] (float): how much to lighten (> 0) or darken (< 0)[br]
+## [b]Outputs:[/b] Color: the shade
 func shade(c: Color, f: float) -> Color:
 	return c.lightened(f) if f > 0.0 else c.darkened(-f)
 
 
-## Equal once stored in a PNG (8 bits per channel).
+## [b]_same_color[/b](a: Color, b: Color) -> bool[br]
+## Equal once stored in a PNG (8 bits per channel).[br]
+## [b]Inputs:[/b][br]
+## - [param a] (Color): a colour[br]
+## - [param b] (Color): another colour[br]
+## [b]Outputs:[/b] bool: true if they're the same once stored
 func _same_color(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) < 0.003 and absf(a.g - b.g) < 0.003 and absf(a.b - b.b) < 0.003
 
 
-## A loud magenta checker for a sprite id with no PNG, so it's easy to spot.
+## [b]_missing[/b]() -> Texture2D[br]
+## A loud magenta checker for a sprite id with no PNG, so it's easy to spot.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Texture2D: the checker texture
 func _missing() -> Texture2D:
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	for y in 8:
@@ -203,10 +324,16 @@ func _missing() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-## A hero wearing their gear: weapon in hand, armor recoloring the torso (trinkets don't show).
-## gear = {"weapon": equipment id or "", "armor": equipment id or ""}. Built from the class's PNG:
-## armor swaps the torso's palette colours (CLASS_TORSO) for the armor's, and the weapon's PNG is
-## drawn with its grip (WEAPON_GRIPS) on the hand (CLASS_HAND).
+## [b]hero_sprite[/b](cls: String, gear: Dictionary) -> Texture2D[br]
+## A hero wearing their gear: weapon in hand, armor recoloring the torso (trinkets don't show). gear
+## = {"weapon": equipment id or "", "armor": equipment id or ""}. Built from the class's PNG: armor
+## swaps the torso's palette colours (CLASS_TORSO) for the armor's, and the weapon's PNG is drawn
+## with its grip (WEAPON_GRIPS) on the hand (CLASS_HAND).[br]
+## [b]Inputs:[/b][br]
+## - [param cls] (String): the class id[br]
+## - [param gear] (Dictionary) (optional, default {}): {slot: gear id} (only weapon and armor
+##   show)[br]
+## [b]Outputs:[/b] Texture2D: the sprite
 func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 	var weapon_id: String = gear.get("weapon", "")
 	var armor_id: String = gear.get("armor", "")
@@ -250,7 +377,12 @@ func hero_sprite(cls: String, gear: Dictionary = {}) -> Texture2D:
 	return tex
 
 
-## A sprite's pixels at density d (a 1x sprite is scaled up, pixel for pixel).
+## [b]_image_at[/b](tex: Texture2D, d: int) -> Image[br]
+## A sprite's pixels at density d (a 1x sprite is scaled up, pixel for pixel).[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the sprite[br]
+## - [param d] (int): the density wanted[br]
+## [b]Outputs:[/b] Image: its pixels
 func _image_at(tex: Texture2D, d: int) -> Image:
 	var img: Image = image(tex).duplicate()
 	var k := d / density(tex)
@@ -259,6 +391,11 @@ func _image_at(tex: Texture2D, d: int) -> Image:
 	return img
 
 
+## [b]icon[/b](id: String) -> Texture2D[br]
+## A UI icon by name (i_<name>).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the icon's name[br]
+## [b]Outputs:[/b] Texture2D: the texture
 func icon(id: String) -> Texture2D:
 	return sprite("i_" + id)
 
@@ -268,7 +405,11 @@ const FX_ICONS := {"slash": "a_slash", "smash": "a_smash", "arrow": "a_arrow", "
 	"smoke": "s_evade", "mana": "i_mana", "debuff": "t_debuff"}
 
 
-## Icon for a bag entry: a consumable item or a piece of gear.
+## [b]item_icon[/b](id: String) -> Texture2D[br]
+## Icon for a bag entry: a consumable item or a piece of gear.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): an item or gear id[br]
+## [b]Outputs:[/b] Texture2D: the icon
 func item_icon(id: String) -> Texture2D:
 	if Data.EQUIPMENT.has(id):
 		var e: Dictionary = Data.EQUIPMENT[id]
@@ -280,7 +421,12 @@ func item_icon(id: String) -> Texture2D:
 	return sprite("i_item")
 
 
-## Icon for an ability, cantrip or item. Cantrips and most abilities have their own; the rest show their effect.
+## [b]action_icon[/b](id: String) -> Texture2D[br]
+## Icon for an ability, cantrip or item. Cantrips and most abilities have their own; the rest show
+## their effect.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the action id[br]
+## [b]Outputs:[/b] Texture2D: the icon
 func action_icon(id: String) -> Texture2D:
 	var a: Dictionary = Data.action(id)
 	if a.get("kind", "") == "item":
@@ -292,8 +438,12 @@ func action_icon(id: String) -> Texture2D:
 	return sprite(FX_ICONS.get(a.get("fx", ""), "i_ability"))
 
 
+## [b]backdrop[/b](floor_num: int) -> Texture2D[br]
 ## The dungeon behind combat, the path, menus and event rooms: backdrop_<floor>.png (640x360, one
-## pixel per screen pixel of the 640x360 view); a floor without its own shows backdrop_1.png.
+## pixel per screen pixel of the 640x360 view); a floor without its own shows backdrop_1.png.[br]
+## [b]Inputs:[/b][br]
+## - [param floor_num] (int) (optional, default 1): the floor[br]
+## [b]Outputs:[/b] Texture2D: the backdrop
 func backdrop(floor_num: int = 1) -> Texture2D:
 	var path := SPRITE_DIR + "backdrop_%d.png" % floor_num
 	if not ResourceLoader.exists(path):
@@ -301,6 +451,14 @@ func backdrop(floor_num: int = 1) -> Texture2D:
 	return load(path)
 
 
+## [b]box[/b](bg: Color, border: Color, border_w: int, margin: int) -> StyleBoxFlat[br]
+## A flat panel style with a border.[br]
+## [b]Inputs:[/b][br]
+## - [param bg] (Color): the fill colour[br]
+## - [param border] (Color): the border colour[br]
+## - [param border_w] (int) (optional, default 1): the border's width[br]
+## - [param margin] (int) (optional, default 4): the inner padding[br]
+## [b]Outputs:[/b] StyleBoxFlat: the style
 func box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -313,8 +471,14 @@ func box(bg: Color, border: Color, border_w := 1, margin := 4) -> StyleBoxFlat:
 	return sb
 
 
+## [b]frame[/b](id: String, margin: int, patch: int) -> StyleBoxTexture[br]
 ## A UI frame: ui_<name>.png drawn as a 9-slice (its outer `patch` pixels stay put, the middle
-## stretches), with the same inner spacing as box() (content `margin`, one less top and bottom).
+## stretches), with the same inner spacing as box() (content `margin`, one less top and bottom).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the frame's name (ui_<name>.png)[br]
+## - [param margin] (int) (optional, default 4): the inner padding[br]
+## - [param patch] (int) (optional, default 2): the pixels at each edge that stay put[br]
+## [b]Outputs:[/b] StyleBoxTexture: the style
 func frame(id: String, margin := 4, patch := 2) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
 	sb.texture = load(SPRITE_DIR + id + ".png")
@@ -325,6 +489,10 @@ func frame(id: String, margin := 4, patch := 2) -> StyleBoxTexture:
 	return sb
 
 
+## [b]_build_theme[/b]() -> Theme[br]
+## The game's theme: fonts, pixel frames for panels and buttons, tooltips and fields.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Theme: the theme
 func _build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 10
@@ -361,17 +529,34 @@ const NODE_COLORS := {
 const BOSS_SPRITES := {1: "mire_king"}
 
 
+## [b]node_icon[/b](type: String, floor_num: int) -> Texture2D[br]
+## A door kind's icon.[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the door kind[br]
+## - [param floor_num] (int) (optional, default 1): the floor (for the boss's)[br]
+## [b]Outputs:[/b] Texture2D: the icon
 func node_icon(type: String, floor_num := 1) -> Texture2D:
 	if type == "boss":
 		return sprite(BOSS_SPRITES.get(floor_num, "mire_king"))
 	return sprite("icon_" + type)
 
 
+## [b]node_color[/b](type: String) -> Color[br]
+## A door kind's colour (its light and accents).[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the door kind[br]
+## [b]Outputs:[/b] Color: the colour
 func node_color(type: String) -> Color:
 	return NODE_COLORS.get(type, Color.WHITE)
 
 
-## Small helpers for building UI in code.
+## [b]label[/b](text: String, size: int, color: Color) -> Label[br]
+## Small helpers for building UI in code.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text (tokens spelled out)[br]
+## - [param size] (int) (optional, default 10): the font size[br]
+## - [param color] (Color) (optional, default Color("eeeaff")): the text colour[br]
+## [b]Outputs:[/b] Label: the label
 func label(text: String, size := 10, color := Color("eeeaff")) -> Label:
 	var l := Label.new()
 	l.text = words(text)
@@ -399,15 +584,23 @@ var _stat_word := RegEx.create_from_string("\\b(INT|Intellect|ATK|DEX|DEF|PRES|M
 var _coins_token := RegEx.create_from_string("\\{coins:(-?\\d+)\\}")
 
 
+## [b]money[/b](copper: int) -> String[br]
 ## An amount of money (in copper) as a text token: rich() shows it as coins ("1[gold] 4[silver]"),
-## words() as "1 gold 4 silver".
+## words() as "1 gold 4 silver".[br]
+## [b]Inputs:[/b][br]
+## - [param copper] (int): the amount[br]
+## [b]Outputs:[/b] String: the token text
 func money(copper: int) -> String:
 	return "{coins:%d}" % copper
 
 
-## Money split into coins, biggest first, converted up as far as it goes: 142 copper ->
-## [["gold", 1], ["silver", 4], ["copper", 2]]. Coins with a count of 0 are left out (all of
-## them for 0, which is [["copper", 0]]).
+## [b]coins[/b](copper: int) -> Array[br]
+## Money split into coins, biggest first, converted up as far as it goes: 142 copper -> [["gold",
+## 1], ["silver", 4], ["copper", 2]]. Coins with a count of 0 are left out (all of them for 0, which
+## is [["copper", 0]]).[br]
+## [b]Inputs:[/b][br]
+## - [param copper] (int): the amount[br]
+## [b]Outputs:[/b] Array: [[coin, count], ...]
 func coins(copper: int) -> Array:
 	var out: Array = []
 	var left := absi(copper)
@@ -448,10 +641,14 @@ var _quality_re := RegEx.create_from_string("\\b(Perfect|Good|Miss)\\b")  # case
 var _markup_re := RegEx.create_from_string("\\[[^\\]]*\\]|\\{[^}]*\\}")
 
 
+## [b]keywords[/b](text: String) -> String[br]
 ## Text with its keywords coloured as BBCode: stats, resources, coins, enemies (dark red), you and
-## your allies (green), damage types, statuses (buffs green, debuffs purple) and QTE results.
-## BBCode tags are left alone; {hp}-style tokens are wrapped so the stat name after the icon is
-## coloured too.
+## your allies (green), damage types, statuses (buffs green, debuffs purple) and QTE results. BBCode
+## tags are left alone; {hp}-style tokens are wrapped so the stat name after the icon is coloured
+## too.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text (BBCode and tokens allowed)[br]
+## [b]Outputs:[/b] String: the coloured BBCode
 func keywords(text: String) -> String:
 	if _keyword_re == null:
 		_build_keywords()
@@ -465,6 +662,11 @@ func keywords(text: String) -> String:
 	return out + _color_words(text.substr(at))
 
 
+## [b]_color_words[/b](s: String) -> String[br]
+## Colours the keywords in a stretch of plain text (no tags or tokens in it).[br]
+## [b]Inputs:[/b][br]
+## - [param s] (String): the text[br]
+## [b]Outputs:[/b] String: the coloured BBCode
 func _color_words(s: String) -> String:
 	if s == "":
 		return s
@@ -482,6 +684,10 @@ func _color_words(s: String) -> String:
 	return s
 
 
+## [b]_build_keywords[/b]() -> void[br]
+## Builds the keyword regex and lookup from KEYWORD_WORDS plus every status's name.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build_keywords() -> void:
 	var words_by_kind := KEYWORD_WORDS.duplicate(true)
 	for id in Data.STATUSES:
@@ -497,6 +703,11 @@ func _build_keywords() -> void:
 	_keyword_re = RegEx.create_from_string("(?i)\\b(%s)\\b" % "|".join(alts))
 
 
+## [b]_regex_escape[/b](s: String) -> String[br]
+## Escapes a word for use in a regex.[br]
+## [b]Inputs:[/b][br]
+## - [param s] (String): the word[br]
+## [b]Outputs:[/b] String: the escaped word
 static func _regex_escape(s: String) -> String:
 	var out := ""
 	for ch in s:
@@ -504,17 +715,27 @@ static func _regex_escape(s: String) -> String:
 	return out
 
 
-## One coin of coins() as BBCode: its count (in the coin's colour when colored) and its icon.
+## [b]_coin_bbcode[/b](c: Array, colored: bool) -> String[br]
+## One coin of coins() as BBCode: its count (in the coin's colour when colored) and its icon.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Array): [coin, count][br]
+## - [param colored] (bool): whether the count is coloured[br]
+## [b]Outputs:[/b] String: the BBCode
 func _coin_bbcode(c: Array, colored: bool) -> String:
 	var count := "[color=#%s]%d[/color]" % [COIN_COLORS[c[0]].to_html(false), c[1]] if colored else str(c[1])
 	return count + "[img=8x8]%s[/img]" % _inline_path(COIN_ICONS[c[0]])
 
 
-## Text with resources and stats as inline icons, as BBCode (for RichTextLabels such as the
-## combat log and event text): {mana} / {sta} / {hp} and the word HP become icons; {coins:N}
-## becomes coins; {atk} / {dex}... and the words ATK, DEX... become an icon followed by the short
-## name; {s:<status>} becomes the status's icon. colored: keyword colours (see keywords()); off for
-## buttons and floating numbers.
+## [b]rich[/b](text: String, colored: bool) -> String[br]
+## Text with resources and stats as inline icons, as BBCode (for RichTextLabels such as the combat
+## log and event text): {mana} / {sta} / {hp} and the word HP become icons; {coins:N} becomes coins;
+## {atk} / {dex}... and the words ATK, DEX... become an icon followed by the short name;
+## {s:<status>} becomes the status's icon. colored: keyword colours (see keywords()); off for
+## buttons and floating numbers.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text with tokens[br]
+## - [param colored] (bool) (optional, default true): whether keywords get their colours[br]
+## [b]Outputs:[/b] String: the BBCode
 func rich(text: String, colored := true) -> String:
 	text = iconize(text)
 	if colored:
@@ -534,7 +755,11 @@ func rich(text: String, colored := true) -> String:
 	return text
 
 
-## Plain stat words ("HP", "DEX", "INT"...) as their tokens, so rich() draws them as icons.
+## [b]iconize[/b](text: String) -> String[br]
+## Plain stat words ("HP", "DEX", "INT"...) as their tokens, so rich() draws them as icons.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text[br]
+## [b]Outputs:[/b] String: the text with stat words as tokens
 func iconize(text: String) -> String:
 	var matches := _stat_word.search_all(text)
 	matches.reverse()  # replace from the end so earlier offsets stay valid
@@ -544,12 +769,20 @@ func iconize(text: String) -> String:
 	return text
 
 
-## Whether rich() would draw any icon in this text (otherwise a plain Label is enough).
+## [b]has_icons[/b](text: String) -> bool[br]
+## Whether rich() would draw any icon in this text (otherwise a plain Label is enough).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text[br]
+## [b]Outputs:[/b] bool: true if it has any
 func has_icons(text: String) -> bool:
 	return iconize(text).contains("{")
 
 
-## The same text with the tokens spelled out (tooltips and plain labels).
+## [b]words[/b](text: String) -> String[br]
+## The same text with the tokens spelled out (tooltips and plain labels).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text with tokens[br]
+## [b]Outputs:[/b] String: the plain text
 func words(text: String) -> String:
 	for t in STAT_TOKENS:
 		text = text.replace(t, STAT_TOKENS[t][1])
@@ -564,7 +797,11 @@ func words(text: String) -> String:
 	return text.replace("  ", " ")
 
 
-## A path BBCode [img] can load a sprite from (generated sprites are registered under one).
+## [b]_inline_path[/b](id: String) -> String[br]
+## A path BBCode [img] can load a sprite from (generated sprites are registered under one).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (String): the sprite id[br]
+## [b]Outputs:[/b] String: the path
 func _inline_path(id: String) -> String:
 	var tex := sprite(id)
 	if tex.resource_path == "":
@@ -572,8 +809,13 @@ func _inline_path(id: String) -> String:
 	return tex.resource_path
 
 
-## Width a button needs to show its caption (and a side icon, and any badge on its right whose
-## width the caller stored in the "badge_w" meta) at this font size, so nothing gets cut.
+## [b]button_need[/b](b: Button, font_size: int) -> float[br]
+## Width a button needs to show its caption (and a side icon, and any badge on its right whose width
+## the caller stored in the "badge_w" meta) at this font size, so nothing gets cut.[br]
+## [b]Inputs:[/b][br]
+## - [param b] (Button): the button[br]
+## - [param font_size] (int): the font size to measure at[br]
+## [b]Outputs:[/b] float: the width in pixels
 func button_need(b: Button, font_size: int) -> float:
 	if b.autowrap_mode != TextServer.AUTOWRAP_OFF:
 		return b.custom_minimum_size.x  # wraps instead of growing
@@ -593,10 +835,17 @@ func button_need(b: Button, font_size: int) -> float:
 	return ceilf(w + float(b.get_meta("badge_w", 0.0))) + 2.0
 
 
+## [b]fit_buttons[/b](buttons: Array, max_width: float, exact: bool, min_font: int) -> void[br]
 ## Guardrail for a group of buttons that should look alike (a menu, a row of choices): they all get
 ## the same font size and width, and no caption is ever cut. They widen to fit the longest caption
 ## (up to max_width, if given); only if that isn't enough does the font shrink, never below
-## min_font. exact: every button takes exactly max_width (e.g. a grid column).
+## min_font. exact: every button takes exactly max_width (e.g. a grid column).[br]
+## [b]Inputs:[/b][br]
+## - [param buttons] (Array): the buttons[br]
+## - [param max_width] (float) (optional, default 0.0): the room each button may take[br]
+## - [param exact] (bool) (optional, default false): whether they all get exactly max_width[br]
+## - [param min_font] (int) (optional, default 6): the smallest font size allowed[br]
+## [b]Outputs:[/b] none.
 func fit_buttons(buttons: Array, max_width := 0.0, exact := false, min_font := 6) -> void:
 	buttons = buttons.filter(func(b): return is_instance_valid(b) and b is Button and b.text != "")
 	if buttons.is_empty():
@@ -624,8 +873,13 @@ func fit_buttons(buttons: Array, max_width := 0.0, exact := false, min_font := 6
 		b.custom_minimum_size.x = width
 
 
+## [b]fit_button_groups[/b](root: Node, width: float) -> void[br]
 ## Applies fit_buttons to every row or grid under `root` that holds two or more buttons, keeping
-## each row within `width` (the space the rows have, e.g. an event room's body).
+## each row within `width` (the space the rows have, e.g. an event room's body).[br]
+## [b]Inputs:[/b][br]
+## - [param root] (Node): where to look[br]
+## - [param width] (float) (optional, default 600.0): the room the rows have[br]
+## [b]Outputs:[/b] none.
 func fit_button_groups(root: Node, width := 600.0) -> void:
 	if not is_instance_valid(root):
 		return
@@ -645,7 +899,14 @@ func fit_button_groups(root: Node, width := 600.0) -> void:
 		fit_button_groups(c, width)
 
 
-## A one-line label that shows {mana} / {sta} as baubles. colored: keyword colours (see rich()).
+## [b]rich_label[/b](text: String, size: int, color: Color, colored: bool) -> RichTextLabel[br]
+## A one-line label that shows {mana} / {sta} as baubles. colored: keyword colours (see rich()).[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): the text with tokens[br]
+## - [param size] (int) (optional, default 10): the font size[br]
+## - [param color] (Color) (optional, default Color("eeeaff")): the text colour[br]
+## - [param colored] (bool) (optional, default true): whether keywords get their colours[br]
+## [b]Outputs:[/b] RichTextLabel: the label
 func rich_label(text: String, size := 10, color := Color("eeeaff"), colored := true) -> RichTextLabel:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true
@@ -659,7 +920,14 @@ func rich_label(text: String, size := 10, color := Color("eeeaff"), colored := t
 	return l
 
 
-## A small icon next to a label, e.g. a heart then "40/60".
+## [b]icon_label[/b](icon_id: String, text: String, size: int, color: Color) -> HBoxContainer[br]
+## A small icon next to a label, e.g. a heart then "40/60".[br]
+## [b]Inputs:[/b][br]
+## - [param icon_id] (String): the icon's sprite id[br]
+## - [param text] (String): the text[br]
+## - [param size] (int) (optional, default 8): the font size[br]
+## - [param color] (Color) (optional, default Color("eeeaff")): the text colour[br]
+## [b]Outputs:[/b] HBoxContainer: the row
 func icon_label(icon_id: String, text: String, size := 8, color := Color("eeeaff")) -> HBoxContainer:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 2)
@@ -672,7 +940,12 @@ func icon_label(icon_id: String, text: String, size := 8, color := Color("eeeaff
 	return hb
 
 
-## Money as a row of coins, each icon followed by its count (biggest coin first, see coins()).
+## [b]coin_row[/b](copper: int, size: int) -> HBoxContainer[br]
+## Money as a row of coins, each icon followed by its count (biggest coin first, see coins()).[br]
+## [b]Inputs:[/b][br]
+## - [param copper] (int): the amount[br]
+## - [param size] (int) (optional, default 8): the font size[br]
+## [b]Outputs:[/b] HBoxContainer: the row
 func coin_row(copper: int, size := 8) -> HBoxContainer:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
@@ -683,6 +956,12 @@ func coin_row(copper: int, size := 8) -> HBoxContainer:
 	return hb
 
 
+## [b]bar[/b](fill: Color, h: int) -> ProgressBar[br]
+## A plain progress bar with a coloured fill.[br]
+## [b]Inputs:[/b][br]
+## - [param fill] (Color): the fill colour[br]
+## - [param h] (int) (optional, default 4): its height[br]
+## [b]Outputs:[/b] ProgressBar: the bar
 func bar(fill: Color, h := 4) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false

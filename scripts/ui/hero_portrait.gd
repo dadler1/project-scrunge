@@ -1,9 +1,13 @@
 extends Panel
-## The controlled hero's portrait in the bottom-left corner of every screen of a run (no name: the
-## hero's name only shows in text). It reacts to what happens to them:
+## [b]hero_portrait.gd[/b]: The controlled hero's portrait in the bottom-left corner of every screen
+## of a run (no name: the hero's name only shows in text). It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
-## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop.
-## In combat, combat_ui calls play() as the fight's events play out.
+## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop. In
+## combat, combat_ui calls play() as the fight's events play out.
+##
+## [b]Relationships:[/b] extends Panel; added by event_base.gd, path.gd and combat_ui.gd; combat_ui
+## calls play() during fights; watches Run.changed out of combat.[br]
+## [b]Functions:[/b] _ready, show_hero, play, _refresh, _face, _snapshot, _on_run_changed.
 
 const SIZE := Vector2(72, 72)
 const CORNER := Vector2(4, 284)  # the same bottom-left spot on every screen, 4 px from both edges
@@ -16,6 +20,10 @@ var _sprite: TextureRect  # the face fills the window; the shoulders below are c
 var _last := {}  # hp / coins / items of the shown hero, to spot changes
 
 
+## [b]_ready[/b]() -> void[br]
+## Places the portrait in its corner, builds its clipped window and starts watching the run.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	position = CORNER
 	size = SIZE
@@ -39,6 +47,11 @@ func _ready() -> void:
 	_refresh()
 
 
+## [b]show_hero[/b](id: int) -> void[br]
+## Switches the portrait to another hero (no reaction for the switch itself).[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the hero's id[br]
+## [b]Outputs:[/b] none.
 func show_hero(id: int) -> void:
 	if id == hero_id:
 		return
@@ -47,6 +60,12 @@ func show_hero(id: int) -> void:
 	_last = _snapshot(Run.hero(id))
 
 
+## [b]play[/b](kind: String) -> void[br]
+## Plays a reaction: "hit" flashes red and shakes, "act" pulses, "heal" and "mana" glow, "loot"
+## hops.[br]
+## [b]Inputs:[/b][br]
+## - [param kind] (String): which reaction[br]
+## [b]Outputs:[/b] none.
 func play(kind: String) -> void:
 	if _sprite == null:
 		return
@@ -71,6 +90,10 @@ func play(kind: String) -> void:
 			tw.tween_property(_sprite, "position:y", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
+## [b]_refresh[/b]() -> void[br]
+## Shows the hero's face (with their gear), or hides the portrait when there's no hero.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _refresh() -> void:
 	var h := Run.hero(hero_id)
 	visible = not h.is_empty()
@@ -83,9 +106,14 @@ func _refresh() -> void:
 	_sprite.size = Vector2(w, w * tex.get_height() / float(tex.get_width()))
 
 
-## The hero's head: a square around the skin pixels of the face (the top rows only, so the
-## hands don't count), with room for hair or helmet, plus the shoulders below it (shown only
-## when the portrait hops).
+## [b]_face[/b](tex: Texture2D) -> Texture2D[br]
+## The hero's head: a square around the skin pixels of the face (the top rows only, so the hands
+## don't count), with room for hair or helmet, plus the shoulders below it (shown only when the
+## portrait hops).[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the hero's full sprite[br]
+## [b]Outputs:[/b] Texture2D: the face part of it (an AtlasTexture), or the sprite itself when no
+## face is found
 static func _face(tex: Texture2D) -> Texture2D:
 	var img := Art.image(tex)
 	if img == null:
@@ -114,12 +142,22 @@ static func _face(tex: Texture2D) -> Texture2D:
 	return atlas
 
 
+## [b]_snapshot[/b](h: Dictionary) -> Dictionary[br]
+## The shown hero's HP, coins and item count, to spot what changed.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] Dictionary: {"hp", "coins", "items"}, empty for no hero
 func _snapshot(h: Dictionary) -> Dictionary:
 	if h.is_empty():
 		return {}
 	return {"hp": h.hp, "coins": h.coins, "items": h.bag.filter(func(i): return i != "").size() + h.cantrips.size()}
 
 
+## [b]_on_run_changed[/b]() -> void[br]
+## Refreshes the portrait and, out of combat, reacts to what changed: hurt, healed or got
+## something.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _on_run_changed() -> void:
 	var h := Run.hero(hero_id)
 	if h.is_empty():

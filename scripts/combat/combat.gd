@@ -1,13 +1,19 @@
 extends Control
-## Combat controller. The host runs the turn loop and all rules; every peer (host included)
-## renders from the state snapshots the host broadcasts. Players only send their choices
-## and QTE results to the host.
+## [b]combat.gd[/b]: Combat controller. The host runs the turn loop and all rules; every peer (host
+## included) renders from the state snapshots the host broadcasts. Players only send their choices
+## and QTE results to the host. Every monster always shows its next action (its intent) so players
+## can plan. Each targeted hero defends against an attack with a minigame and sends back a grade for
+## each hit. Host -> all : _c_state, _c_turn, _c_intent, _c_victory, _c_end Peer -> host :
+## _h_action, _h_defense, _h_reward.
 ##
-## Every monster always shows its next action (its intent) so players can plan. Each targeted
-## hero defends against an attack with a minigame and sends back a grade for each hit.
-##
-## Host -> all  : _c_state, _c_turn, _c_intent, _c_victory, _c_end
-## Peer -> host : _h_action, _h_defense, _h_reward
+## [b]Relationships:[/b] extends Control; the combat scene's root (combat.tscn); owns a combat_ui.gd
+## that renders it; rules in combat_rules.gd; reads and changes Run (heroes, loot) and Progress;
+## RPCs to every peer through Net.[br]
+## [b]Functions:[/b] _ready, _on_peer_ready, _owner_connected, _sleep, _send_host, _host_setup,
+## _make_enemy, _next_turn, _auto_act, _enemy_act, _self_effects, _summon, _maybe_resolve_intent,
+## _check_end, _host_victory, _auto_reward, _h_action, _h_defense, _h_reward,
+## _advance_after_victory, _c_state, _c_turn, _c_intent, _c_victory, _c_end, _on_local_action,
+## _on_local_defense, _on_local_reward.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
@@ -29,6 +35,11 @@ var _next_enemy_uid := 100
 var _perfects := 0
 
 
+## [b]_ready[/b]() -> void[br]
+## Creates the combat UI and hooks up its choices; the host waits for every player before setting
+## the fight up.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	ui = CombatUI.new()
@@ -43,21 +54,42 @@ func _ready() -> void:
 	Net.report_scene_ready()
 
 
+## [b]_on_peer_ready[/b](_id: int) -> void[br]
+## Host: once every player has loaded the fight, sets it up.[br]
+## [b]Inputs:[/b][br]
+## - [param _id] (int): the player who just arrived (unused)[br]
+## [b]Outputs:[/b] none.
 func _on_peer_ready(_id: int) -> void:
 	if not _started and Net.all_peers_ready():
 		_started = true
 		_host_setup()
 
 
+## [b]_owner_connected[/b](c: Dictionary) -> bool[br]
+## Whether the combatant's player is still connected (otherwise the host plays them).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the combatant[br]
+## [b]Outputs:[/b] bool: true if they are
 func _owner_connected(c: Dictionary) -> bool:
 	return Net.connected_peers().has(c.get("owner", -1))
 
 
+## [b]_sleep[/b](seconds: float) -> bool[br]
+## Waits, then says whether the fight is still on screen.[br]
+## [b]Inputs:[/b][br]
+## - [param seconds] (float): how long to wait[br]
+## [b]Outputs:[/b] bool: true if the scene is still there
 func _sleep(seconds: float) -> bool:
 	await get_tree().create_timer(seconds).timeout
 	return is_inside_tree()
 
 
+## [b]_send_host[/b](method: StringName, payload: Dictionary) -> void[br]
+## Calls a host method: directly on the host, as an RPC from clients.[br]
+## [b]Inputs:[/b][br]
+## - [param method] (StringName): the host method's name[br]
+## - [param payload] (Dictionary): what to send it[br]
+## [b]Outputs:[/b] none.
 func _send_host(method: StringName, payload: Dictionary) -> void:
 	if Net.is_host():
 		call(method, payload)
@@ -67,6 +99,11 @@ func _send_host(method: StringName, payload: Dictionary) -> void:
 
 # ================================================================ host: setup & turn loop
 
+## [b]_host_setup[/b]() -> void[br]
+## Host: builds the fight: the heroes as combatants, the floor's encounter (one more monster for 3-4
+## heroes), their first intents; then starts the turns.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _host_setup() -> void:
 	var cs: Array = []
 	for h in Run.heroes:
@@ -99,6 +136,11 @@ func _host_setup() -> void:
 		_next_turn()
 
 
+## [b]_make_enemy[/b](m: String) -> Dictionary[br]
+## Host: a monster combatant, its HP scaled up by party size.[br]
+## [b]Inputs:[/b][br]
+## - [param m] (String): the monster id (a Data.MONSTERS key)[br]
+## [b]Outputs:[/b] Dictionary: the combatant
 func _make_enemy(m: String) -> Dictionary:
 	var md: Dictionary = Data.MONSTERS[m]
 	var hp := int(round(md.stats.hp * (1.0 + 0.5 * (Run.heroes.size() - 1))))
@@ -114,6 +156,11 @@ func _make_enemy(m: String) -> Dictionary:
 	return e
 
 
+## [b]_next_turn[/b]() -> void[br]
+## Host: picks the next combatant by speed (starting a new round when everyone has acted), ticks
+## their statuses, then gives a hero their turn or makes a monster act.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _next_turn() -> void:
 	if _check_end():
 		return
@@ -149,7 +196,11 @@ func _next_turn() -> void:
 			_enemy_act(c)
 
 
-## Hero whose player disconnected: basic attack on a random enemy.
+## [b]_auto_act[/b](c: Dictionary) -> void[br]
+## Hero whose player disconnected: basic attack on a random enemy.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the hero's combatant[br]
+## [b]Outputs:[/b] none.
 func _auto_act(c: Dictionary) -> void:
 	var targets := Rules.valid_targets(state, c, "enemy")
 	if targets.is_empty():
@@ -157,6 +208,12 @@ func _auto_act(c: Dictionary) -> void:
 	_h_action({"uid": c.uid, "action": "use", "use": c.abilities[0], "target": targets.pick_random(), "quality": 1})
 
 
+## [b]_enemy_act[/b](c: Dictionary) -> void[br]
+## Host: a monster acts: buffs, debuffs and summons happen at once; attacks wait for every targeted
+## hero to play their defense.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the monster[br]
+## [b]Outputs:[/b] none.
 func _enemy_act(c: Dictionary) -> void:
 	var action := Data.monster_action(c.kind, c.intent.get("action", ""))
 	var events: Array = []
@@ -212,12 +269,25 @@ func _enemy_act(c: Dictionary) -> void:
 		_maybe_resolve_intent()
 
 
-## Buffs a monster gives itself as part of an action (e.g. the Goblin Brute's Rage).
+## [b]_self_effects[/b](c: Dictionary, action: Dictionary, events: Array) -> void[br]
+## Buffs a monster gives itself as part of an action (e.g. the Goblin Brute's Rage).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the monster[br]
+## - [param action] (Dictionary): the action it used[br]
+## - [param events] (Array): the event list to append to[br]
+## [b]Outputs:[/b] none.
 func _self_effects(c: Dictionary, action: Dictionary, events: Array) -> void:
 	for eff in action.get("self_effects", []):
 		Rules.add_status(c, eff, c, 1, events)
 
 
+## [b]_summon[/b](c: Dictionary, action: Dictionary, events: Array) -> void[br]
+## Host: a summoned monster joins (at half HP), unless the field or the summon limit is full.[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the summoner[br]
+## - [param action] (Dictionary): its summon action[br]
+## - [param events] (Array): the event list to append to[br]
+## [b]Outputs:[/b] none.
 func _summon(c: Dictionary, action: Dictionary, events: Array) -> void:
 	if Rules.team(state, "enemy").size() >= Data.MAX_ENEMIES or state.get("summons", 0) >= Data.MAX_SUMMONS:
 		Rules.log_event(events, "...but nothing answers.")
@@ -234,6 +304,11 @@ func _summon(c: Dictionary, action: Dictionary, events: Array) -> void:
 	Rules.log_event(events, "A %s joins the fight!" % e.name)
 
 
+## [b]_maybe_resolve_intent[/b]() -> void[br]
+## Host: once every targeted hero has sent their defense, resolves the attack hit by hit and moves
+## on.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _maybe_resolve_intent() -> void:
 	if _intent.is_empty():
 		return
@@ -262,6 +337,10 @@ func _maybe_resolve_intent() -> void:
 		_next_turn()
 
 
+## [b]_check_end[/b]() -> bool[br]
+## Host: ends the fight when one side is gone (victory or defeat).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] bool: true if it ended
 func _check_end() -> bool:
 	if Rules.team(state, "enemy").is_empty():
 		_host_victory()
@@ -277,6 +356,11 @@ func _check_end() -> bool:
 	return false
 
 
+## [b]_host_victory[/b]() -> void[br]
+## Host: the fight is won: heroes who fell get up at 1 HP, coins and loot tables are rolled for each
+## hero, lifetime counters go up (and may unlock things).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _host_victory() -> void:
 	state.phase = "victory"
 	var kind: String = state.encounter
@@ -325,6 +409,11 @@ func _host_victory() -> void:
 			_h_reward(_auto_reward(h.id))
 
 
+## [b]_auto_reward[/b](hero_id: int) -> Dictionary[br]
+## Host: loot choices for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param hero_id] (int): the hero's id[br]
+## [b]Outputs:[/b] Dictionary: the reward choice (see _h_reward)
 func _auto_reward(hero_id: int) -> Dictionary:
 	var r: Dictionary = _rewards[hero_id]
 	var full: bool = Run.hero(hero_id).cantrips.size() >= Data.MAX_CANTRIPS
@@ -334,6 +423,13 @@ func _auto_reward(hero_id: int) -> Dictionary:
 
 # ================================================================ peer -> host
 
+## [b]_h_action[/b](p: Dictionary) -> void[br]
+## Host: a hero's action (an ability, cantrip, item, Revive or Wait); cantrips and items leave the
+## turn open.[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the action ({"uid", "action", "use", "target", "quality",
+##   "variant"})[br]
+## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_action(p: Dictionary) -> void:
 	if not Net.is_host() or state.get("phase") != "player_turn":
@@ -365,6 +461,11 @@ func _h_action(p: Dictionary) -> void:
 			_next_turn()
 
 
+## [b]_h_defense[/b](p: Dictionary) -> void[br]
+## Host: a hero's defense grades for the attack coming at them.[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): {"serial", "uid", "grades"}[br]
+## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_defense(p: Dictionary) -> void:
 	if not Net.is_host() or _intent.is_empty() or int(p.get("serial", -1)) != _intent.serial:
@@ -380,7 +481,12 @@ func _h_defense(p: Dictionary) -> void:
 	_maybe_resolve_intent()
 
 
-## p: {"hero", "gear": id or "", "cantrip": "take"|"skip", "replace": cantrip to forget, "evolve": id}
+## [b]_h_reward[/b](p: Dictionary) -> void[br]
+## p: {"hero", "gear": id or "", "cantrip": "take"|"skip", "replace": cantrip to forget, "evolve":
+## id}.[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the payload sent with the choice[br]
+## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_reward(p: Dictionary) -> void:
 	if not Net.is_host():
@@ -408,6 +514,11 @@ func _h_reward(p: Dictionary) -> void:
 		_advance_after_victory()
 
 
+## [b]_advance_after_victory[/b]() -> void[br]
+## Host: once every hero has collected their loot, goes back to the doors (beating the boss wins the
+## run for now).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _advance_after_victory() -> void:
 	if not await _sleep(0.6):
 		return
@@ -423,27 +534,53 @@ func _advance_after_victory() -> void:
 
 # ================================================================ host -> all
 
+## [b]_c_state[/b](s: Dictionary, events: Array) -> void[br]
+## Everyone: the latest state and the events to play.[br]
+## [b]Inputs:[/b][br]
+## - [param s] (Dictionary): the state[br]
+## - [param events] (Array): the events to play back[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _c_state(s: Dictionary, events: Array) -> void:
 	state = s
 	ui.push("on_state", [s, events])
 
 
+## [b]_c_turn[/b](uid: int) -> void[br]
+## Everyone: whose turn it is.[br]
+## [b]Inputs:[/b][br]
+## - [param uid] (int): the acting hero's combatant id[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _c_turn(uid: int) -> void:
 	ui.push("on_turn", [uid])
 
 
+## [b]_c_intent[/b](intent: Dictionary) -> void[br]
+## Everyone: a monster's attack is coming: targeted heroes defend.[br]
+## [b]Inputs:[/b][br]
+## - [param intent] (Dictionary): {"serial", "attacker", "action", "targets", "beats", "force"}[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _c_intent(intent: Dictionary) -> void:
 	ui.push("on_intent", [intent])
 
 
+## [b]_c_victory[/b](rewards: Dictionary) -> void[br]
+## Everyone: the fight is won; shows the loot.[br]
+## [b]Inputs:[/b][br]
+## - [param rewards] (Dictionary): {hero id: their loot}[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _c_victory(rewards: Dictionary) -> void:
 	ui.push("on_victory", [rewards])
 
 
+## [b]_c_end[/b](won: bool) -> void[br]
+## Everyone: the run is over.[br]
+## [b]Inputs:[/b][br]
+## - [param won] (bool): true for a win, false for a defeat[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _c_end(won: bool) -> void:
 	ui.push("on_end", [won])
@@ -451,13 +588,28 @@ func _c_end(won: bool) -> void:
 
 # ================================================================ local UI -> host
 
+## [b]_on_local_action[/b](payload: Dictionary) -> void[br]
+## Sends this player's action to the host.[br]
+## [b]Inputs:[/b][br]
+## - [param payload] (Dictionary): the choice the local UI made[br]
+## [b]Outputs:[/b] none.
 func _on_local_action(payload: Dictionary) -> void:
 	_send_host(&"_h_action", payload)
 
 
+## [b]_on_local_defense[/b](payload: Dictionary) -> void[br]
+## Sends this player's defense grades to the host.[br]
+## [b]Inputs:[/b][br]
+## - [param payload] (Dictionary): the choice the local UI made[br]
+## [b]Outputs:[/b] none.
 func _on_local_defense(payload: Dictionary) -> void:
 	_send_host(&"_h_defense", payload)
 
 
+## [b]_on_local_reward[/b](payload: Dictionary) -> void[br]
+## Sends this player's loot choices to the host.[br]
+## [b]Inputs:[/b][br]
+## - [param payload] (Dictionary): the choice the local UI made[br]
+## [b]Outputs:[/b] none.
 func _on_local_reward(payload: Dictionary) -> void:
 	_send_host(&"_h_reward", payload)

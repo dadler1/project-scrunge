@@ -1,8 +1,14 @@
 extends Node
-## Hover help for a button: one short line, and the full card while Shift is held (it swaps live
-## as Shift goes down and up). It sits just above the button (below it when there's no room), so
-## it never covers the button. ShiftTip.attach(button, brief, detail) replaces the built-in tooltip.
-## brief: plain words ({mana} / {sta} / {hp} become icons). detail: RichTip markup, or "" for none.
+## [b]shift_tip.gd[/b]: Hover help for a button: one short line, and the full card while Shift is
+## held (it swaps live as Shift goes down and up). It sits just above the button (below it when
+## there's no room), so it never covers the button. ShiftTip.attach(button, brief, detail) replaces
+## the built-in tooltip. brief: plain words ({mana} / {sta} / {hp} become icons). detail: RichTip
+## markup, or "" for none.
+##
+## [b]Relationships:[/b] extends Node; attached to combat_ui.gd's action buttons; shows RichTip
+## cards.[br]
+## [b]Functions:[/b] attach, _ready, _exit_tree, _show, _shift_held, _input, _hide, _build,
+## _shift_key, _process.
 
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const GAP := 3.0
@@ -16,6 +22,14 @@ var _shift := false
 static var _shift_from_events := false  # shared by every tip: Shift as seen in input events
 
 
+## [b]attach[/b](c: Control, brief_text: String, detail_text: String) -> void[br]
+## Gives a button a ShiftTip (replacing its built-in tooltip).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Control): the button[br]
+## - [param brief_text] (String): the one-line help (plain words, icons allowed)[br]
+## - [param detail_text] (String) (optional, default ""): the full card (RichTip markup), or "" for
+##   none[br]
+## [b]Outputs:[/b] none.
 static func attach(c: Control, brief_text: String, detail_text := "") -> void:
 	c.tooltip_text = ""
 	var t: Node = load("res://scripts/ui/shift_tip.gd").new()
@@ -24,6 +38,10 @@ static func attach(c: Control, brief_text: String, detail_text := "") -> void:
 	c.add_child(t)
 
 
+## [b]_ready[/b]() -> void[br]
+## Starts watching its button's hover.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	_button = get_parent()
 	_button.mouse_entered.connect(_show)
@@ -31,10 +49,19 @@ func _ready() -> void:
 	set_process(false)
 
 
+## [b]_exit_tree[/b]() -> void[br]
+## Hides the tip when its button goes away.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _exit_tree() -> void:
 	_hide()
 
 
+## [b]_show[/b]() -> void[br]
+## Shows the tip above its button (or below when there's no room) and keeps it in sync with
+## Shift.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _show() -> void:
 	if brief == "" and detail == "":
 		return
@@ -47,12 +74,21 @@ func _show() -> void:
 	set_process(true)
 
 
+## [b]_shift_held[/b]() -> bool[br]
 ## Whether Shift is held. Asked three ways, since any one of them can miss it on some setups: the
-## key events this tip has seen, the Shift flag on mouse events, and Input's key state.
+## key events this tip has seen, the Shift flag on mouse events, and Input's key state.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] bool: true while Shift is down
 func _shift_held() -> bool:
 	return _shift_from_events or Input.is_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SHIFT)
 
 
+## [b]_input[/b](event: InputEvent) -> void[br]
+## Tracks Shift from key events (and modifiers on other events) and swaps the tip when it
+## changes.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_SHIFT or event is InputEventKey and event.physical_keycode == KEY_SHIFT:
 		_shift_from_events = event.pressed
@@ -60,6 +96,10 @@ func _input(event: InputEvent) -> void:
 		_shift_from_events = event.shift_pressed
 
 
+## [b]_hide[/b]() -> void[br]
+## Removes the tip.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _hide() -> void:
 	set_process(false)
 	if is_instance_valid(_layer):
@@ -68,6 +108,11 @@ func _hide() -> void:
 	_box = null
 
 
+## [b]_build[/b]() -> void[br]
+## Builds the tip's panel: the brief line, or the full card while Shift is held, plus the Shift
+## keycap.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build() -> void:
 	if is_instance_valid(_box):
 		_box.queue_free()
@@ -94,7 +139,10 @@ func _build() -> void:
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE  # never steals the hover from the button
 
 
-## A tiny "Shift" keycap: there's more to see while Shift is held.
+## [b]_shift_key[/b]() -> Control[br]
+## A tiny "Shift" keycap: there's more to see while Shift is held.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Control: the keycap control
 func _shift_key() -> Control:
 	var key := PanelContainer.new()
 	var sb := Art.box(Color("2c2850"), Color("8a80c0"), 1, 2)
@@ -106,6 +154,11 @@ func _shift_key() -> Control:
 	return key
 
 
+## [b]_process[/b](_delta: float) -> void[br]
+## Hides the tip if its button vanished, and swaps it when Shift changes.[br]
+## [b]Inputs:[/b][br]
+## - [param _delta] (float): seconds since the last frame (unused)[br]
+## [b]Outputs:[/b] none.
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_button) or not _button.is_visible_in_tree():
 		_hide()

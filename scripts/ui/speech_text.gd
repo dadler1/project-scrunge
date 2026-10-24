@@ -1,9 +1,14 @@
 extends RichTextLabel
-## Words a creature says, written beside it (no bubble): the letters type out with a little voice
-## blip, move in the speaker's style while shown, then fade. Add it next to the speaker and call
-## say(). Styles (Data's "voice" on a speaker): "goo", gross and wiggly (slimes, goblins, the Mire
-## King): wobbly letters that droop and drip. More styles (a robot's vibrating text...) slot into
-## STYLES later; a style that isn't there yet speaks as "goo".
+## [b]speech_text.gd[/b]: Words a creature says, written beside it (no bubble): the letters type out
+## with a little voice blip, move in the speaker's style while shown, then fade. Add it next to the
+## speaker and call say(). Styles (Data's "voice" on a speaker): "goo", gross and wiggly (slimes,
+## goblins, the Mire King): wobbly letters that droop and drip. More styles (a robot's vibrating
+## text...) slot into STYLES later; a style that isn't there yet speaks as "goo".
+##
+## [b]Relationships:[/b] extends RichTextLabel; used by event_base.gd (event speakers), combat_ui.gd
+## (talking monsters) and shop_event.gd (the merchant); plays Sfx blips; holds the inner class
+## _Goo.[br]
+## [b]Functions:[/b] _init, say, _process.
 
 const STYLES := {
 	"goo": {"color": Color("c6ee86"), "outline": Color("1a2a10"), "cps": 26.0, "blip": "talk_goo", "every": 2},
@@ -16,6 +21,11 @@ var _left := 0.0       # seconds before it fades (after typing); < 0: stays
 var _blips := 0
 
 
+## [b]_init[/b]() -> void[br]
+## Sets the label up for animated speech (BBCode, sized to its text, ignores the mouse) and installs
+## the goo effect.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _init() -> void:
 	bbcode_enabled = true
 	fit_content = true
@@ -26,8 +36,17 @@ func _init() -> void:
 	install_effect(_Goo.new())
 
 
-## Say text in a style for `hold` seconds after it's typed out (0 or less: until freed).
-## width: where the words wrap.
+## [b]say[/b](text: String, style: String, hold: float, width: float) -> void[br]
+## Say text in a style for `hold` seconds after it's typed out (0 or less: until freed). width:
+## where the words wrap.[br]
+## [b]Inputs:[/b][br]
+## - [param text] (String): what's said[br]
+## - [param style] (String) (optional, default "goo"): the speaker's voice (a STYLES key; unknown
+##   ones use goo)[br]
+## - [param hold] (float) (optional, default 3.5): seconds it stays after typing out (0 or less:
+##   until freed)[br]
+## - [param width] (float) (optional, default 150.0): where the words wrap[br]
+## [b]Outputs:[/b] none.
 func say(text: String, style := "goo", hold := 3.5, width := 150.0) -> void:
 	_style = STYLES.get(style, STYLES.goo)
 	custom_minimum_size.x = width
@@ -44,6 +63,12 @@ func say(text: String, style := "goo", hold := 3.5, width := 150.0) -> void:
 	modulate.a = 1.0
 
 
+## [b]_process[/b](delta: float) -> void[br]
+## Types the line out letter by letter with a voice blip every few letters, then counts down and
+## fades it out.[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _process(delta: float) -> void:
 	var total := get_total_character_count()
 	if visible_characters >= 0 and visible_characters < total:
@@ -65,11 +90,19 @@ func _process(delta: float) -> void:
 			queue_free()
 
 
-## [goo]: each letter wobbles on its own beat, now and then sags and drips down, and its colour
-## sloshes between sickly greens.
+## [b]_Goo[/b]: The [goo] text effect: each letter wobbles on its own beat, now and then sags and
+## drips down, and its colour sloshes between sickly greens.
+##
+## [b]Relationships:[/b] extends RichTextEffect; installed by the script on every SpeechText.[br]
+## [b]Functions:[/b] _process_custom_fx.
 class _Goo extends RichTextEffect:
 	var bbcode := "goo"
 
+	## [b]_process_custom_fx[/b](fx: CharFXTransform) -> bool[br]
+	## Moves and tints one letter for this frame.[br]
+	## [b]Inputs:[/b][br]
+	## - [param fx] (CharFXTransform): the letter being drawn (its offset, colour and timing)[br]
+	## [b]Outputs:[/b] bool: true, so the letter is drawn
 	func _process_custom_fx(fx: CharFXTransform) -> bool:
 		var t := fx.elapsed_time
 		var i := float(fx.relative_index)

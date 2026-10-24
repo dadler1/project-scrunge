@@ -1,6 +1,12 @@
 extends "res://scripts/events/event_base.gd"
-## Rest site: each hero makes one choice: rest (heal a share of max HP), cleanse their oldest
-## curse, or train (pick one of their basic abilities and evolve it, the same choice the boss gives).
+## [b]rest_event.gd[/b]: Rest site: each hero makes one choice: rest (heal a share of max HP),
+## cleanse their oldest curse, or train (pick one of their basic abilities and evolve it, the same
+## choice the boss gives).
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## behind Rest Site doors.[br]
+## [b]Functions:[/b] host_build, host_choice, host_auto, can_continue, render, _render_training,
+## _rerender, autoplay.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -9,11 +15,21 @@ var _training := -1   # local: my hero picking an ability to train
 var _train_ability := ""  # local: the ability whose two evolutions are shown
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: the campfire.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	return {"title": "Campfire", "art": "icon_rest", "choices": {},
 		"desc": "A quiet alcove with a crackling fire. The monsters keep their distance. Each hero can rest, purge a curse or train."}
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: a hero rests (heals), cleanses a curse or trains an ability.[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if it was a valid choice
 func host_choice(sender: int, p: Dictionary) -> bool:
 	var h := Run.hero(int(p.get("hero", -1)))
 	if not may_act(sender, h) or state.choices.has(h.id):
@@ -38,15 +54,29 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return true
 
 
+## [b]host_auto[/b](h: Dictionary) -> void[br]
+## Host: rests for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## [b]Outputs:[/b] none.
 func host_auto(h: Dictionary) -> void:
 	if not state.choices.has(h.id):
 		state.choices[h.id] = "Rested and recovered %d HP." % Run.heal(h, Data.REST_HEAL)
 
 
+## [b]can_continue[/b](peer: int) -> bool[br]
+## Whether this player's heroes have all chosen.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): the player's peer id[br]
+## [b]Outputs:[/b] bool: true when they may move on
 func can_continue(peer: int) -> bool:
 	return heroes_of(peer).all(func(h): return state.get("choices", {}).has(h.id))
 
 
+## [b]render[/b]() -> void[br]
+## Shows each hero's choices (Rest, Cleanse, Train) or what they chose.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	for h in Run.heroes:
 		var row := HBoxContainer.new()
@@ -76,7 +106,12 @@ func render() -> void:
 			row.add_child(train)
 
 
-## Train, step 1: which ability (tiles with their tooltips); step 2: which of its two evolutions.
+## [b]_render_training[/b](h: Dictionary) -> void[br]
+## Train, step 1: which ability (tiles with their tooltips); step 2: which of its two
+## evolutions.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero training[br]
+## [b]Outputs:[/b] none.
 func _render_training(h: Dictionary) -> void:
 	var user := Run.stats(h)
 	user.max_hp = user.hp
@@ -111,11 +146,19 @@ func _render_training(h: Dictionary) -> void:
 	row.add_child(back)
 
 
+## [b]_rerender[/b]() -> void[br]
+## Rebuilds the room's content.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _rerender() -> void:
 	clear_body()
 	render()
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: cleanses, trains or rests depending on the hero's HP and curses.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.choices.has(h.id):

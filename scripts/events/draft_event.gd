@@ -1,11 +1,22 @@
 extends "res://scripts/events/event_base.gd"
-## Start of a run: each hero picks one starting cantrip from a few drawn out of the unlocked
-## pool. Locked cantrips are listed with what unlocks them.
+## [b]draft_event.gd[/b]: Start of a run: each hero picks one starting cantrip from a few drawn out
+## of the unlocked pool. Locked cantrips are listed with what unlocks them.
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; the run's first room (extends
+## event_base.gd); reads Progress for the cantrip pool and unlock goals; holds the inner class
+## Pedestal.[br]
+## [b]Functions:[/b] host_build, host_choice, host_auto, can_continue, render, _render_pedestals,
+## autoplay.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: offers each hero Data.DRAFT_CHOICES random unlocked cantrips and lists the locked ones with
+## their goals.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var offers := {}
 	for h in Run.heroes:
@@ -21,6 +32,12 @@ func host_build() -> Dictionary:
 		"desc": "Before you descend, each hero picks one cantrip to start with. Cantrips are free and usable once per fight. A hero can hold up to %d; more turn up as loot and in shops." % Data.MAX_CANTRIPS}
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: a hero takes one of their offered cantrips.[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent it[br]
+## - [param p] (Dictionary): the payload sent with the choice[br]
+## [b]Outputs:[/b] bool: true if it was a valid pick
 func host_choice(sender: int, p: Dictionary) -> bool:
 	var h := Run.hero(int(p.get("hero", -1)))
 	var id: String = p.get("cantrip", "")
@@ -32,6 +49,11 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return true
 
 
+## [b]host_auto[/b](h: Dictionary) -> void[br]
+## Host: picks the first offered cantrip for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func host_auto(h: Dictionary) -> void:
 	if not state.picks.has(h.id):
 		var id: String = state.offers[h.id][0]
@@ -39,10 +61,19 @@ func host_auto(h: Dictionary) -> void:
 		state.picks[h.id] = id
 
 
+## [b]can_continue[/b](peer: int) -> bool[br]
+## Whether this player's heroes have all picked.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): the player's peer id[br]
+## [b]Outputs:[/b] bool: true when they may move on
 func can_continue(peer: int) -> bool:
 	return heroes_of(peer).all(func(h): return state.get("picks", {}).has(h.id))
 
 
+## [b]render[/b]() -> void[br]
+## Shows your hero's cantrips on pedestals and how far the others are.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	# Your hero's three cantrips on pedestals, centered; the other heroes' progress as one line.
 	for h in my_heroes():
@@ -58,6 +89,11 @@ func render() -> void:
 		add_text("Locked: " + ";  ".join(state.locked), 7, Color("8a80c0"))
 
 
+## [b]_render_pedestals[/b](h: Dictionary) -> void[br]
+## A row of pedestals with the hero's offered cantrips (the chosen one lit, the rest dimmed).[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] none.
 func _render_pedestals(h: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -79,9 +115,14 @@ func _render_pedestals(h: Dictionary) -> void:
 		row.add_child(p)
 
 
-## One cantrip on its stone pedestal (assets/sprites/pedestal.png): the icon floats above it, the
-## name sits under it. Hover lights it up and shows the cantrip's card beside the pedestal (never
-## over the icon); click takes it. Once a cantrip is taken, it glows and the others dim.
+## [b]Pedestal[/b]: One cantrip on its stone pedestal (assets/sprites/pedestal.png): the icon floats
+## above it, the name sits under it. Hover lights it up and shows the cantrip's card beside the
+## pedestal (never over the icon); click takes it. Once a cantrip is taken, it glows and the others
+## dim.
+##
+## [b]Relationships:[/b] extends Control; made by the draft for each cantrip on offer; its picked
+## signal sends the pick.[br]
+## [b]Functions:[/b] _ready, _exit_tree, _set_hovered, _place_card, _gui_input, _process, _draw.
 class Pedestal extends Control:
 	signal picked
 
@@ -101,6 +142,10 @@ class Pedestal extends Control:
 	var _t := randf() * TAU  # each icon bobs at its own phase
 	var _layer: CanvasLayer
 
+	## [b]_ready[/b]() -> void[br]
+	## Sizes the pedestal and starts watching hover.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		var ped := Vector2(Art.sprite("pedestal").get_size()) * SCALE
 		custom_minimum_size = Vector2(WIDTH, GLOW_PAD + 16 * SCALE + 4 + ped.y + 4 + NAME_H)
@@ -116,9 +161,18 @@ class Pedestal extends Control:
 		add_child(name_l)
 		modulate = Color(1, 1, 1, 0.4) if dimmed else Color.WHITE
 
+	## [b]_exit_tree[/b]() -> void[br]
+	## Removes its card when it goes away.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _exit_tree() -> void:
 		_set_hovered(false)
 
+	## [b]_set_hovered[/b](on: bool) -> void[br]
+	## Shows or hides the cantrip's card beside the pedestal.[br]
+	## [b]Inputs:[/b][br]
+	## - [param on] (bool): whether the mouse is over it[br]
+	## [b]Outputs:[/b] none.
 	func _set_hovered(on: bool) -> void:
 		_hovered = on
 		if is_instance_valid(_layer):
@@ -137,7 +191,11 @@ class Pedestal extends Control:
 			box.add_child(RichTip.build(card))
 			_layer.add_child(box)
 
-	## Beside the pedestal: to its right, or to its left when there's no room, level with the icon.
+	## [b]_place_card[/b]() -> void[br]
+	## Beside the pedestal: to its right, or to its left when there's no room, level with the
+	## icon.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _place_card() -> void:
 		if not is_instance_valid(_layer) or _layer.get_child_count() == 0:
 			return
@@ -152,16 +210,30 @@ class Pedestal extends Control:
 		box.position = Vector2(x, y)
 		box.modulate.a = 1.0
 
+	## [b]_gui_input[/b](event: InputEvent) -> void[br]
+	## A left click picks this cantrip.[br]
+	## [b]Inputs:[/b][br]
+	## - [param event] (InputEvent): the input event[br]
+	## [b]Outputs:[/b] none.
 	func _gui_input(event: InputEvent) -> void:
 		if enabled and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			picked.emit()
 			accept_event()
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Counts time, keeps the card placed and redraws (the bob and glow).[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		_t += delta
 		_place_card()
 		queue_redraw()
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the halo, the floating icon, the pedestal and the name.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var w := size.x
 		var base := Art.sprite("pedestal")
@@ -189,6 +261,10 @@ class Pedestal extends Control:
 		draw_texture_rect(Art.action_icon(cantrip), Rect2(icon_pos, icon), false)
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: picks a random offered cantrip.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.picks.has(h.id):

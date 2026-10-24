@@ -1,23 +1,42 @@
 extends "res://scripts/events/event_base.gd"
-## Trap: every hero either reacts (the trap's QTE: damage depends on the result, never below
-## 1 HP; a Perfect turns up a few coins; some traps curse heroes who Miss) or tries to disarm
-## it. Disarming is the same kind of QTE, easier the higher the trap's stat (e.g. DEX for the
-## spike pit) and the hero's DEX: Good or Perfect is safe and keeps the loot, a Miss takes the
-## trap's Miss damage. Nothing is ever locked behind a stat.
+## [b]trap_event.gd[/b]: Trap: every hero either reacts (the trap's QTE: damage depends on the
+## result, never below 1 HP; a Perfect turns up a few coins; some traps curse heroes who Miss) or
+## tries to disarm it. Disarming is the same kind of QTE, easier the higher the trap's stat (e.g.
+## DEX for the spike pit) and the hero's DEX: Good or Perfect is safe and keeps the loot, a Miss
+## takes the trap's Miss damage. Nothing is ever locked behind a stat.
+##
+## [b]Relationships:[/b] extends res://scripts/events/event_base.gd; a room (extends event_base.gd)
+## for Unknown doors; traps in Data.TRAPS.[br]
+## [b]Functions:[/b] host_build, _trap, host_choice, host_auto, _resolve, can_continue, _odds,
+## render, _play, autoplay, _auto_play.
 
 var _pending := {}  # local: hero ids whose QTE is running or queued
 
 
+## [b]host_build[/b]() -> Dictionary[br]
+## Host: picks a trap.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: the room's first state
 func host_build() -> Dictionary:
 	var id: String = Data.TRAPS.keys().pick_random()
 	var t: Dictionary = Data.TRAPS[id]
 	return {"title": t.name, "desc": t.desc, "art": t.get("art", "icon_trap"), "trap": id, "results": {}}
 
 
+## [b]_trap[/b]() -> Dictionary[br]
+## The room's trap.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Dictionary: its Data.TRAPS entry
 func _trap() -> Dictionary:
 	return Data.TRAPS[state.trap]
 
 
+## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
+## Host: a hero's reaction or disarm result.[br]
+## [b]Inputs:[/b][br]
+## - [param sender] (int): the peer id of the player who sent the choice[br]
+## - [param p] (Dictionary): the choice ({"action", ...})[br]
+## [b]Outputs:[/b] bool: true if it was a new result
 func host_choice(sender: int, p: Dictionary) -> bool:
 	var h := Run.hero(int(p.get("hero", -1)))
 	if not may_act(sender, h) or state.results.has(h.id):
@@ -41,11 +60,23 @@ func host_choice(sender: int, p: Dictionary) -> bool:
 	return false
 
 
+## [b]host_auto[/b](h: Dictionary) -> void[br]
+## Host: a Good reaction for a hero whose player left.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## [b]Outputs:[/b] none.
 func host_auto(h: Dictionary) -> void:
 	if not state.results.has(h.id):
 		_resolve(h, 1)
 
 
+## [b]_resolve[/b](h: Dictionary, q: int) -> void[br]
+## Host: a hero reacted: they take the trap's damage for the result; a Perfect finds coins, a Miss
+## may curse them.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero (a Run.heroes entry)[br]
+## - [param q] (int): the QTE result[br]
+## [b]Outputs:[/b] none.
 func _resolve(h: Dictionary, q: int) -> void:
 	var t := _trap()
 	var lost := Run.hurt(h, t.damage[q])
@@ -60,11 +91,20 @@ func _resolve(h: Dictionary, q: int) -> void:
 	log_auto("%s: %s, -%d HP" % [h.name, Data.QUALITY_NAMES[q], lost])
 
 
+## [b]can_continue[/b](_peer: int) -> bool[br]
+## Whether every hero has dealt with the trap.[br]
+## [b]Inputs:[/b][br]
+## - [param _peer] (int): the player's peer id (unused)[br]
+## [b]Outputs:[/b] bool: true once all have
 func can_continue(_peer: int) -> bool:
 	return state.get("results", {}).size() >= Run.heroes.size()
 
 
-## How a hero's stat compares with the disarm check, in words.
+## [b]_odds[/b](h: Dictionary) -> String[br]
+## How a hero's stat compares with the disarm check, in words.[br]
+## [b]Inputs:[/b][br]
+## - [param h] (Dictionary): the hero[br]
+## [b]Outputs:[/b] String: "easy", "fair" or "hard"
 func _odds(h: Dictionary) -> String:
 	var d: Dictionary = _trap().disarm
 	var diff: int = Run.stats(h)[d.stat] - d.min
@@ -77,6 +117,10 @@ func _odds(h: Dictionary) -> String:
 	return "very hard"
 
 
+## [b]render[/b]() -> void[br]
+## Shows the trap's rules and, per hero, React and Disarm buttons or their result.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func render() -> void:
 	var t := _trap()
 	var dmg: Array = t.damage.map(func(d): return "%d%%" % int(d * 100))
@@ -119,6 +163,12 @@ func render() -> void:
 			row.add_child(Art.label("Waiting for %s..." % Net.players.get(h.owner, {}).get("name", "their player"), 9, Color("b0a8e0")))
 
 
+## [b]_play[/b](hero_id: int, disarm: bool) -> void[br]
+## Plays a hero's reaction or disarm QTE and sends the result.[br]
+## [b]Inputs:[/b][br]
+## - [param hero_id] (int): the hero's id[br]
+## - [param disarm] (bool): true to disarm, false to react[br]
+## [b]Outputs:[/b] none.
 func _play(hero_id: int, disarm: bool) -> void:
 	if _qte_busy or _pending.has(hero_id):
 		return
@@ -135,12 +185,21 @@ func _play(hero_id: int, disarm: bool) -> void:
 	send_choice({"action": "disarm" if disarm else "qte", "hero": hero_id, "quality": q})
 
 
+## [b]autoplay[/b]() -> void[br]
+## Autoplay tests: plays each of my heroes' turns.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func autoplay() -> void:
 	for h in my_heroes():
 		if not state.results.has(h.id):
 			auto_once("qte_%d" % h.id, func(): _auto_play(h.id), 0.4)
 
 
+## [b]_auto_play[/b](hero_id: int) -> void[br]
+## Autoplay tests: once no QTE is running, reacts or disarms at random.[br]
+## [b]Inputs:[/b][br]
+## - [param hero_id] (int): the hero's id[br]
+## [b]Outputs:[/b] none.
 func _auto_play(hero_id: int) -> void:
 	while _qte_busy:
 		await get_tree().create_timer(0.2).timeout

@@ -1,12 +1,17 @@
 extends Control
-## Between rooms the party picks one of 2-3 doors. Doors only show the kind of room
-## (Monsters, Elite, Shop, Rest Site or Unknown); nothing further ahead is revealed, and an
-## Unknown door only becomes a trap, curse, boon or riddle once the party steps through.
-## Every connected player votes; once all have voted the host opens the winning door.
-## Most votes wins; a tie goes to the host's pick when it is one of the tied doors.
+## [b]path.gd[/b]: Between rooms the party picks one of 2-3 doors. Doors only show the kind of room
+## (Monsters, Elite, Shop, Rest Site or Unknown); nothing further ahead is revealed, and an Unknown
+## door only becomes a trap, curse, boon or riddle once the party steps through. Every connected
+## player votes; once all have voted the host opens the winning door. Most votes wins; a tie goes to
+## the host's pick when it is one of the tied doors. Host -> all : _p_votes, _p_open Peer -> host :
+## _h_vote.
 ##
-## Host -> all  : _p_votes, _p_open
-## Peer -> host : _h_vote
+## [b]Relationships:[/b] extends Control; the door screen between rooms; reads Run (doors, floor
+## step) and Net; the host collects votes and opens the chosen room (Net.goto_scene); uses
+## HeroStrip, HeroPortrait, RoomDots, BagButton and Inventory; holds the inner class DoorCard.[br]
+## [b]Functions:[/b] _ready, _build, _open_inventory, _input, _unhandled_input, _peer_color,
+## _refresh, _build_cards, _process, _on_door_pressed, _autoplay_vote, _on_peer_ready,
+## _on_peer_left, _h_vote, _try_resolve, _p_votes, _p_open.
 
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
@@ -37,6 +42,10 @@ var _started := false
 var _opening := false
 
 
+## [b]_ready[/b]() -> void[br]
+## Builds the screen and, on the host, waits for every player to arrive before opening the vote.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_build()
@@ -49,6 +58,11 @@ func _ready() -> void:
 		_open_inventory.call_deferred()  # debug: screenshot the Bag
 
 
+## [b]_build[/b]() -> void[br]
+## Builds the backdrop, the hero strip and portrait, the floor title and progress, the doors row,
+## the Bag and the votes line.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build() -> void:
 	var bg := TextureRect.new()
 	bg.texture = Art.backdrop(Run.floor_num)
@@ -111,6 +125,10 @@ func _build() -> void:
 	_refresh()
 
 
+## [b]_open_inventory[/b]() -> void[br]
+## Opens the Bag (once).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _open_inventory() -> void:
 	if find_child("Inventory", false, false) == null:
 		var inv := Inventory.new()
@@ -118,6 +136,11 @@ func _open_inventory() -> void:
 		add_child(inv)
 
 
+## [b]_input[/b](event: InputEvent) -> void[br]
+## Notes whether the keyboard is being used (doors light up on focus only then).[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_keys_used = false
@@ -125,16 +148,30 @@ func _input(event: InputEvent) -> void:
 		_keys_used = true
 
 
+## [b]_unhandled_input[/b](event: InputEvent) -> void[br]
+## I opens the Bag.[br]
+## [b]Inputs:[/b][br]
+## - [param event] (InputEvent): the input event[br]
+## [b]Outputs:[/b] none.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		_open_inventory()
 		get_viewport().set_input_as_handled()
 
 
+## [b]_peer_color[/b](peer: int) -> Color[br]
+## A player's colour for their vote marks.[br]
+## [b]Inputs:[/b][br]
+## - [param peer] (int): a player's peer id[br]
+## [b]Outputs:[/b] Color: the colour (see Net.peer_color)
 func _peer_color(peer: int) -> Color:
 	return Net.peer_color(peer)
 
 
+## [b]_refresh[/b]() -> void[br]
+## Updates progress, the boss warning, the door cards and the votes line.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _refresh() -> void:
 	if not is_inside_tree():
 		return
@@ -167,6 +204,10 @@ func _refresh() -> void:
 	_votes_label.text = "   ".join(lines)
 
 
+## [b]_build_cards[/b]() -> void[br]
+## Makes a door card for each door on offer.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _build_cards() -> void:
 	for c in _cards:
 		c.queue_free()
@@ -183,12 +224,22 @@ func _build_cards() -> void:
 		_cards[0].grab_focus.call_deferred()
 
 
+## [b]_process[/b](delta: float) -> void[br]
+## Counts time and redraws the doors (their glow).[br]
+## [b]Inputs:[/b][br]
+## - [param delta] (float): seconds since the last frame[br]
+## [b]Outputs:[/b] none.
 func _process(delta: float) -> void:
 	_t += delta
 	for c in _cards:
 		c.queue_redraw()
 
 
+## [b]_on_door_pressed[/b](i: int) -> void[br]
+## Votes for a door (sent to the host).[br]
+## [b]Inputs:[/b][br]
+## - [param i] (int): the door's index[br]
+## [b]Outputs:[/b] none.
 func _on_door_pressed(i: int) -> void:
 	if not _voting_open or _chosen >= 0:
 		return
@@ -198,6 +249,10 @@ func _on_door_pressed(i: int) -> void:
 		_h_vote.rpc_id(1, i)
 
 
+## [b]_autoplay_vote[/b]() -> void[br]
+## Autoplay tests: votes for a random door after a moment.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _autoplay_vote() -> void:
 	_auto_voted = true
 	await get_tree().create_timer(0.6).timeout
@@ -207,12 +262,22 @@ func _autoplay_vote() -> void:
 
 # ================================================================ host
 
+## [b]_on_peer_ready[/b](_id: int) -> void[br]
+## Host: once every player is on the screen, opens the vote.[br]
+## [b]Inputs:[/b][br]
+## - [param _id] (int): a peer id (unused)[br]
+## [b]Outputs:[/b] none.
 func _on_peer_ready(_id: int) -> void:
 	if not _started and Net.all_peers_ready():
 		_started = true
 		_p_votes.rpc({})
 
 
+## [b]_on_peer_left[/b](id: int) -> void[br]
+## Host: forgets a leaving player's vote and checks if the rest have all voted.[br]
+## [b]Inputs:[/b][br]
+## - [param id] (int): the player's peer id[br]
+## [b]Outputs:[/b] none.
 func _on_peer_left(id: int) -> void:
 	votes.erase(id)
 	if _started and not _opening:
@@ -220,6 +285,11 @@ func _on_peer_left(id: int) -> void:
 		_try_resolve()
 
 
+## [b]_h_vote[/b](i: int) -> void[br]
+## Host: records a player's vote and checks if everyone has voted.[br]
+## [b]Inputs:[/b][br]
+## - [param i] (int): the door's index[br]
+## [b]Outputs:[/b] none.
 @rpc("any_peer", "reliable")
 func _h_vote(i: int) -> void:
 	if not Net.is_host() or not _started or _opening or i < 0 or i >= Run.doors.size():
@@ -229,6 +299,11 @@ func _h_vote(i: int) -> void:
 	_try_resolve()
 
 
+## [b]_try_resolve[/b]() -> void[br]
+## Host: once everyone has voted, picks the door with the most votes (a tie goes to the host's pick)
+## and opens it.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
 func _try_resolve() -> void:
 	for p in Net.connected_peers():
 		if not votes.has(p):
@@ -258,6 +333,11 @@ func _try_resolve() -> void:
 
 # ================================================================ host -> all
 
+## [b]_p_votes[/b](v: Dictionary) -> void[br]
+## Everyone: the latest votes; opens voting.[br]
+## [b]Inputs:[/b][br]
+## - [param v] (Dictionary): {peer id: door index}[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _p_votes(v: Dictionary) -> void:
 	votes = v
@@ -267,19 +347,32 @@ func _p_votes(v: Dictionary) -> void:
 		_autoplay_vote()
 
 
+## [b]_p_open[/b](i: int) -> void[br]
+## Everyone: the chosen door, lit while the room loads.[br]
+## [b]Inputs:[/b][br]
+## - [param i] (int): the door's index[br]
+## [b]Outputs:[/b] none.
 @rpc("authority", "call_local", "reliable")
 func _p_open(i: int) -> void:
 	_chosen = i
 	_refresh()
 
 
-## One door: an arch with the room icon, its name and what it means.
+## [b]DoorCard[/b]: One door: an arch with the room icon, its name and what it means.
+##
+## [b]Relationships:[/b] extends Button; made by the door screen for each door; reads the screen's
+## time, choice and key state when drawing.[br]
+## [b]Functions:[/b] _ready, _process, _draw.
 class DoorCard extends Button:
 	var view: Control
 	var index := 0
 	var kind := "combat"
 	var _lit := 0.0  # 0..1: how far the hover light has spilled out of the doorway
 
+	## [b]_ready[/b]() -> void[br]
+	## Sizes the card and sets its tooltip (the room's name and meaning).[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _ready() -> void:
 		custom_minimum_size = Vector2(150, 190)
 		flat = true
@@ -301,11 +394,21 @@ class DoorCard extends Button:
 		desc.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(desc)
 
+	## [b]_process[/b](delta: float) -> void[br]
+	## Fades its light in when hovered, focused or chosen, and out otherwise.[br]
+	## [b]Inputs:[/b][br]
+	## - [param delta] (float): seconds since the last frame[br]
+	## [b]Outputs:[/b] none.
 	func _process(delta: float) -> void:
 		var lit_now: bool = is_hovered() or (has_focus() and view._keys_used)
 		var want := 1.0 if view._chosen == index or (lit_now and not disabled) else 0.0
 		_lit = move_toward(_lit, want, delta * 5.0)
 
+	## [b]_draw[/b]() -> void[br]
+	## Draws the door: its light on the floor, the arch, the room icon, name, votes and the chosen
+	## glow.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
 	func _draw() -> void:
 		var t: float = view._t
 		var col: Color = Art.node_color(kind)
