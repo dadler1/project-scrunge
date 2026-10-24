@@ -47,10 +47,10 @@ const DEFENSE_KINDS := {"rhythm": "rhythm", "mash": "brace", "direction": "sides
 	"timing": "block"}
 # What each defense minigame asks, worded for taking a blow (Rules.defense_qte picks the kind).
 const DEFENSE_HINTS := {
-	"mash": "BRACE for the blow! Mash SPACE",
+	"mash": "BRACE for the blow! Click as fast as you can",
 	"direction": "Sidestep! Press the arrow the moment it appears",
 	"sequence": "Counter the spell: type the arrows (arrow keys / WASD)",
-	"timing": "Block it! Press SPACE / click when the marker is in the zone",
+	"timing": "Block it! Click when the marker is in the zone",
 }
 const MENU_X := 82.0  # the action menu (and QTEs) start right of the corner portrait (HeroPortrait.CORNER + SIZE)
 const MENU_W := 266.0  # width of the action menu (left of the combat log)
