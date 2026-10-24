@@ -8,7 +8,7 @@ extends Control
 ## syncs it.
 ##
 ## [b]Relationships:[/b] extends Control; opened by event_base.gd, path.gd and combat_ui.gd (the Bag
-## button or I); changes go through Run.request_bag; uses Rules tooltips and RichTip; holds the
+## button or I); changes go through Run.request_bag; uses Rules tooltips, RichTip and CloseX; holds the
 ## inner classes Slot and HeroTab.[br]
 ## [b]Functions:[/b] _ready, _unhandled_input, editable, _refresh, _build_left, _stat_row, _icon,
 ## _build_mid, select, _selected_id, _show_details, _btn, item_name, item_tooltip, drop_action,
@@ -16,6 +16,7 @@ extends Control
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
+const CloseX = preload("res://scripts/ui/close_x.gd")
 const SLOT_SIZE := Vector2(30, 30)
 
 ## The Bag spells stats out in full (elsewhere they keep their short forms).
@@ -54,9 +55,8 @@ func _ready() -> void:
 	_tabs.position = Vector2(66, 5)
 	_tabs.add_theme_constant_override("separation", 3)
 	panel.add_child(_tabs)
-	var close := Button.new()
-	close.text = "Close"
-	close.position = Vector2(556, 5)
+	var close := CloseX.new()
+	close.position = Vector2(panel.size.x - CloseX.SIZE.x - 6, 4)
 	close.pressed.connect(queue_free)
 	panel.add_child(close)
 	_left = VBoxContainer.new()
