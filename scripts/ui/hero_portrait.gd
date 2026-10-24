@@ -1,19 +1,24 @@
 extends Panel
 ## [b]hero_portrait.gd[/b]: The controlled hero's portrait in the bottom-left corner of every screen
-## of a run (no name: the hero's name only shows in text). It reacts to what happens to them:
+## of a run (no name: the hero's name only shows in text): their face out of combat, and (`bust`)
+## from the waist up in the combat HUD. It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
 ## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop. In
 ## combat, combat_ui calls play() as the fight's events play out.
 ##
 ## [b]Relationships:[/b] extends Panel; added by event_base.gd, path.gd and combat_ui.gd; combat_ui
 ## calls play() during fights; watches Run.changed out of combat.[br]
-## [b]Functions:[/b] _ready, show_hero, play, _refresh, _face, _snapshot, _on_run_changed.
+## [b]Functions:[/b] _ready, show_hero, play, _refresh, _face, _bust, _snapshot, _on_run_changed.
 
 const SIZE := Vector2(72, 72)
-const CORNER := Vector2(4, 284)  # the same bottom-left spot on every screen, 4 px from both edges
+const CORNER := Vector2(8, 280)  # the same bottom-left spot on every screen, 8 px from both edges
 const FACE_ROWS := 7  # in original (16x16) pixels; the face is above the hands
+const BUST_W := 13.0  # columns of the 16x16 hero shown in a bust (from the waist up)
 
 var track_run := true
+var bust := false  # from the waist up, filling the frame (the combat HUD), instead of the face
+var corner := CORNER  # where it sits (set before adding it)
+var frame_size := SIZE
 var hero_id := -1
 var _clip: Control       # the portrait window: clips the art so it never spills out
 var _sprite: TextureRect  # the face fills the window; the shoulders below are clipped, and show on a hop
@@ -25,13 +30,13 @@ var _last := {}  # hp / coins / items of the shown hero, to spot changes
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _ready() -> void:
-	position = CORNER
-	size = SIZE
-	custom_minimum_size = SIZE
+	position = corner
+	size = frame_size
+	custom_minimum_size = frame_size
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_clip = Control.new()
 	_clip.position = Vector2(2, 2)
-	_clip.size = SIZE - Vector2(4, 4)
+	_clip.size = frame_size - Vector2(4, 4)
 	_clip.clip_contents = true
 	_clip.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_clip)
@@ -99,7 +104,8 @@ func _refresh() -> void:
 	visible = not h.is_empty()
 	if h.is_empty() or _sprite == null:
 		return
-	var tex := _face(Art.hero_sprite(h["class"], h.equipment))
+	var full := Art.hero_sprite(h["class"], h.equipment)
+	var tex := _bust(full, _clip.size) if bust else _face(full)
 	_sprite.texture = tex
 	# Width fills the window; the extra rows under the face hang below it, clipped.
 	var w: float = _clip.size.x
@@ -139,6 +145,32 @@ static func _face(tex: Texture2D) -> Texture2D:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = Art.full_res(tex)
 	atlas.region = Rect2(region.position * d, region.size * d)
+	return atlas
+
+
+## [b]_bust[/b](tex: Texture2D, box: Vector2) -> Texture2D[br]
+## The hero from the top of their head down to about the waist, cut to the frame's shape (so it fills
+## it without squeezing): BUST_W columns around the middle of their drawn pixels.[br]
+## [b]Inputs:[/b][br]
+## - [param tex] (Texture2D): the hero's full sprite[br]
+## - [param box] (Vector2): the frame it fills[br]
+## [b]Outputs:[/b] Texture2D: that part of it (an AtlasTexture), or the sprite itself when it has no
+## pixels to measure
+static func _bust(tex: Texture2D, box: Vector2) -> Texture2D:
+	var img := Art.image(tex)
+	if img == null:
+		return tex
+	var d := float(Art.density(tex))
+	var full := Vector2(img.get_size()) / d
+	var used := Rect2(img.get_used_rect())
+	used = Rect2(used.position / d, used.size / d)
+	var w := minf(BUST_W, full.x)
+	var h := minf(full.y, w * box.y / box.x)
+	var x := clampf(used.get_center().x - w / 2.0, 0.0, full.x - w)
+	var y := clampf(used.position.y - 0.5, 0.0, full.y - h)
+	var atlas := AtlasTexture.new()
+	atlas.atlas = Art.full_res(tex)
+	atlas.region = Rect2(Vector2(x, y) * d, Vector2(w, h) * d)
 	return atlas
 
 

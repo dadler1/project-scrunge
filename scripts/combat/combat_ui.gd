@@ -52,15 +52,27 @@ const DEFENSE_HINTS := {
 	"sequence": "Counter the spell: type the arrows (arrow keys / WASD)",
 	"timing": "Block it! Click when the marker is in the zone",
 }
-const MENU_X := 82.0  # the action menu (and QTEs) start right of the corner portrait (HeroPortrait.CORNER + SIZE)
-const MENU_W := 266.0  # width of the action menu (left of the combat log)
+# The bottom HUD: four widgets, each the panel's full height, left to right: the hero from the
+# waist up, their HP / Stamina / Mana, the action buttons and the combat history.
+const HUD_PAD := 4.0
+const HUD_H := 360.0 - PANEL_Y - 2.0 * HUD_PAD
+const PORTRAIT_RECT := Rect2(HUD_PAD, PANEL_Y + HUD_PAD, 84, HUD_H)
+const RES_RECT := Rect2(PORTRAIT_RECT.end.x + HUD_PAD, PANEL_Y + HUD_PAD, 88, HUD_H)
+const BUTTONS_RECT := Rect2(RES_RECT.end.x + HUD_PAD, PANEL_Y + HUD_PAD, 220, HUD_H)
+const LOG_RECT := Rect2(BUTTONS_RECT.end.x + HUD_PAD, PANEL_Y + HUD_PAD, 640.0 - HUD_PAD - (BUTTONS_RECT.end.x + HUD_PAD), HUD_H)
+const MENU_COLS := 2
+const MENU_ROWS := 4
+const MENU_GAP := 3.0
+const BACK_SLOT := 2  # the back button sits under the first row's first button
+const BUTTON_H := floorf((HUD_H - MENU_GAP * (MENU_ROWS - 1)) / MENU_ROWS)
+const BUTTON_W := floorf((220 - MENU_GAP * (MENU_COLS - 1)) / MENU_COLS)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
-const BUTTON_H := 26.0  # action and defense buttons
 # What each of the Rogue's poisons does, for the Apply Poison choice.
 const COAT_BRIEFS := {"subtle": "Bursts for 3 per stack, 3 turns after the first stack.",
 	"disorient": "-10% damage dealt per stack (max 5), 3 turns.", "cripple": "At 10 stacks, stunned for a turn."}
-const BUTTON_FONT := 11
-const BUTTON_ICON := 16
+const BUTTON_FONT := 9
+const BUTTON_ICON := 12  # an action's own icon on its button
+const COST_ICON := 9     # the Stamina / Mana bauble beside a cost: as tall as the cost's digits
 const UNIT_W := 84.0
 # Everyone stands on the floor in two staggered rows: the y where a unit's feet touch the floor.
 const BACK_FEET := 152.0
@@ -99,15 +111,16 @@ var _units_layer: Control
 var _fx: FxLayer
 var _banner: Label
 var _hud: VBoxContainer  # top-right: "Floor 1" (+ ELITE / BOSS) over the room circles
-var _coin_strip: HeroStrip      # top-left: HP and coins
+var _coin_strip: HeroStrip      # top-left: coins
 var _cantrip_strip: HeroStrip   # top-right, left of the room circles
-var _resource_strip: HeroStrip  # HP / Mana / Stamina, large, above the action buttons
+var _res_bars := {}  # "hp" / "stamina" / "mana" -> PixelBar: the resource widget
 var _portrait: HeroPortrait
 var _shown_hero := -1  # uid of my hero the top strip and corner portrait follow
 var _turn_bar: HBoxContainer
 var _log: RichTextLabel
-var _menu_title: Label
+var _menu_title: Label  # the prompt over the buttons ("Click a target", the defense alert...)
 var _menu_grid: GridContainer
+var _menu_back := Callable()  # what the menu's back button does (none on the top menu)
 
 var _menu_timer: ProgressBar
 var _overlay_layer: Control
@@ -149,11 +162,10 @@ func _ready() -> void:
 	_fx.mouse_filter = MOUSE_FILTER_IGNORE
 	_field.add_child(_fx)
 
-	# The controlled hero's HP and coins top-left and cantrips top-right (left of the floor and room);
-	# HP / Mana / Stamina sit above the action buttons, their portrait in the bottom-left corner
-	# over the action panel (both added with it, below).
+	# The controlled hero's coins top-left and cantrips top-right (left of the floor and room); their
+	# portrait and HP / Stamina / Mana are in the bottom HUD (added with it, below).
 	_coin_strip = HeroStrip.new()
-	_coin_strip.parts = ["hp", "coins"]
+	_coin_strip.parts = ["coins"]
 	_coin_strip.position = Vector2(4, 4)
 	add_child(_coin_strip)
 	_cantrip_strip = HeroStrip.new()
@@ -191,46 +203,44 @@ func _ready() -> void:
 	panel.position = Vector2(0, PANEL_Y)
 	panel.size = Vector2(640, 360 - PANEL_Y)
 	add_child(panel)
-	# The menu starts right of the corner portrait.
-	var menu := VBoxContainer.new()
-	menu.position = Vector2(MENU_X, 5)
-	menu.size = Vector2(MENU_W, 88)
-	menu.add_theme_constant_override("separation", 3)
-	panel.add_child(menu)
-	_resource_strip = HeroStrip.new()
-	_resource_strip.parts = ["bars"]
-	_resource_strip.big = true
-	_resource_strip.alignment = BoxContainer.ALIGNMENT_CENTER  # centered over the action buttons
-	_resource_strip.custom_minimum_size.x = MENU_W
-	menu.add_child(_resource_strip)
-	_menu_title = Art.label("", 9, Color("f1c40f"))
-	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # never spill into the log
-	_menu_title.custom_minimum_size = Vector2(MENU_W, 0)
-	_menu_title.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	menu.add_child(_menu_title)
-	_menu_timer = Art.bar(Color("f1c40f"), 4)
-	_menu_timer.custom_minimum_size = Vector2(MENU_W, 4)
-	_menu_timer.visible = false
-	menu.add_child(_menu_timer)
+	# The bottom HUD's four widgets, left to right, each the panel's full height.
+	_portrait = HeroPortrait.new()
+	_portrait.track_run = false  # combat events drive it
+	_portrait.bust = true
+	_portrait.corner = PORTRAIT_RECT.position
+	_portrait.frame_size = PORTRAIT_RECT.size
+	add_child(_portrait)
+	_build_resources()
 	_menu_grid = GridContainer.new()
-	_menu_grid.columns = 3
-	_menu_grid.add_theme_constant_override("h_separation", 3)
-	_menu_grid.add_theme_constant_override("v_separation", 3)
-	menu.add_child(_menu_grid)
-
-
+	_menu_grid.position = BUTTONS_RECT.position
+	_menu_grid.size = BUTTONS_RECT.size
+	_menu_grid.columns = MENU_COLS
+	_menu_grid.add_theme_constant_override("h_separation", int(MENU_GAP))
+	_menu_grid.add_theme_constant_override("v_separation", int(MENU_GAP))
+	add_child(_menu_grid)
+	# The prompt sits on the floor just above the buttons, outlined so it reads over the battlefield.
+	_menu_title = Art.label("", 9, Color("f1c40f"))
+	_menu_title.position = Vector2(BUTTONS_RECT.position.x - 40, PANEL_Y - 15)
+	_menu_title.size = Vector2(BUTTONS_RECT.size.x + 80, 13)
+	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_menu_title.add_theme_color_override("font_outline_color", Color.BLACK)
+	_menu_title.add_theme_constant_override("outline_size", 3)
+	_menu_title.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_menu_title)
+	_menu_timer = Art.bar(Color("f1c40f"), 4)
+	_menu_timer.visible = false
+	# The combat history: every line of the fight, scrollable.
+	var history := _inset(LOG_RECT)
 	_log = RichTextLabel.new()
-	_log.position = Vector2(354, 6)
-	_log.size = Vector2(NextArrow.RECT.position.x - 360, 86)  # clear of the forward arrow's corner
+	_log.position = Vector2(4, 3)
+	_log.size = LOG_RECT.size - Vector2(6, 6)
 	_log.bbcode_enabled = true
+	_log.scroll_active = true
 	_log.scroll_following = true
 	_log.add_theme_font_size_override("normal_font_size", 8)
 	_log.add_theme_color_override("default_color", Color("d0c8f0"))
-	panel.add_child(_log)
-	# What the hovered button does, as a few short rows; it covers the log while it shows.
-	_portrait = HeroPortrait.new()
-	_portrait.track_run = false  # combat events drive it
-	add_child(_portrait)
+	history.add_child(_log)
 
 	_overlay_layer = Control.new()
 	_overlay_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -240,6 +250,75 @@ func _ready() -> void:
 
 	_update_hud()
 	_set_waiting("Waiting for all players..." if Net.is_online() else "")
+
+
+## [b]_inset[/b](r: Rect2) -> Panel[br]
+## A recessed box in the bottom HUD that holds one of its widgets.[br]
+## [b]Inputs:[/b][br]
+## - [param r] (Rect2): where it goes, on screen[br]
+## [b]Outputs:[/b] Panel: the box
+func _inset(r: Rect2) -> Panel:
+	var box := Panel.new()
+	box.position = r.position
+	box.size = r.size
+	box.add_theme_stylebox_override("panel", Art.box(Color("120f22"), Color("3a3560"), 1, 3))
+	box.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(box)
+	return box
+
+
+## [b]_build_resources[/b]() -> void[br]
+## The resource widget: HP, Stamina and Mana stacked top to bottom, each an icon and a bar with its
+## numbers inside, filling the widget.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
+func _build_resources() -> void:
+	var box := _inset(RES_RECT)
+	var rows := VBoxContainer.new()
+	rows.position = Vector2(4, 4)
+	rows.size = RES_RECT.size - Vector2(8, 8)
+	rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_theme_constant_override("separation", 6)
+	box.add_child(rows)
+	var bar_h := floorf((rows.size.y - 2 * 6.0) / 3.0) - 6.0
+	var icons := {"hp": "i_hp", "stamina": "i_stamina", "mana": "i_mana"}
+	var colors := {"hp": Art.HP_COLOR, "stamina": Color("6fbf3a"), "mana": Art.MANA_COLOR}
+	for key in ["hp", "stamina", "mana"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		row.tooltip_text = Data.STAT_DESCS[key]
+		row.mouse_filter = MOUSE_FILTER_STOP
+		row.size_flags_vertical = SIZE_EXPAND_FILL
+		var icon := TextureRect.new()
+		icon.texture = Art.sprite(icons[key])
+		icon.custom_minimum_size = Vector2(12, 12)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = SIZE_SHRINK_CENTER
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		row.add_child(icon)
+		var b := PixelBar.new()
+		b.color = colors[key]
+		b.tick_step = 10
+		b.font_size = 9
+		b.custom_minimum_size = Vector2(0, bar_h)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(b)
+		rows.add_child(row)
+		_res_bars[key] = b
+
+
+## [b]_refresh_resources[/b](c: Dictionary) -> void[br]
+## Points the resource widget at a hero's combatant (its bars keep a damage trail on drops).[br]
+## [b]Inputs:[/b][br]
+## - [param c] (Dictionary): the hero's combatant[br]
+## [b]Outputs:[/b] none.
+func _refresh_resources(c: Dictionary) -> void:
+	var v: UnitView = _views.get(c.uid)
+	_res_bars.hp.set_values(v.shown_hp if v else int(c.hp), int(c.max_hp))
+	_res_bars.stamina.set_values(int(c.stamina), int(c.max_stamina))
+	_res_bars.mana.set_values(int(c.mana), int(c.max_mana))
 
 
 ## [b]_open_inventory[/b]() -> void[br]
@@ -637,6 +716,8 @@ func _play_event(e: Dictionary) -> void:
 			if v:
 				v.shown_hp -= e.amount
 				v.hit_flash()
+				if e.uid == _shown_hero:
+					_res_bars.hp.set_values(v.shown_hp, _res_bars.hp.max_value)
 				_float(v, "-%d" % e.amount, Color("ff6b6b"))
 				_fx.burst(v.center(), Color("ff6b6b"), 6, 50.0, 0.35)
 				if e.amount >= 12:
@@ -647,6 +728,8 @@ func _play_event(e: Dictionary) -> void:
 			if v:
 				v.shown_hp += e.amount
 				v.show_hp()
+				if e.uid == _shown_hero:
+					_res_bars.hp.set_values(v.shown_hp, _res_bars.hp.max_value)
 				_float(v, "+%d" % e.amount, Color("7ee081"))
 				_fx.rise(v.center(), Color("7ee081"), 8)
 		"mana":
@@ -798,8 +881,7 @@ func _shake(amount: float) -> void:
 # ================================================================ action menu
 
 ## [b]_set_title[/b](text: String) -> void[br]
-## The line over the menu ("Click a target", the defense prompt...); hidden while empty, so the HP /
-## Mana / Stamina row sits right above the buttons.[br]
+## The prompt over the buttons ("Click a target", the defense alert...); hidden while empty.[br]
 ## [b]Inputs:[/b][br]
 ## - [param text] (String): the line[br]
 ## [b]Outputs:[/b] none.
@@ -815,6 +897,7 @@ func _set_title(text: String) -> void:
 ## [b]Outputs:[/b] none.
 func _set_waiting(text: String) -> void:
 	_clear_menu()
+	_fit_menu()  # all eight slots empty
 	_set_title(text)
 	_menu_title.add_theme_color_override("font_color", Color("f1c40f"))
 
@@ -824,9 +907,13 @@ func _set_waiting(text: String) -> void:
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _clear_menu() -> void:
+	if _menu_timer.get_parent():
+		_menu_timer.get_parent().remove_child(_menu_timer)  # it may sit on the Defend! button
 	for c in _menu_grid.get_children():
+		_menu_grid.remove_child(c)
 		c.queue_free()
-	_menu_grid.columns = 3
+	_menu_grid.columns = MENU_COLS
+	_menu_back = Callable()
 	_menu_timer.visible = false
 	for v in _views.values():
 		v.targetable = false
@@ -852,7 +939,7 @@ func _add_button(text: String, cb: Callable, disabled := false, brief := "", ico
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.custom_minimum_size = Vector2(94, BUTTON_H)  # _fit_menu() sizes the menu's buttons so captions are never cut
+	b.custom_minimum_size = Vector2(BUTTON_W, BUTTON_H)  # _fit_menu() lays the grid out and keeps captions whole
 	b.add_theme_font_size_override("font_size", BUTTON_FONT)
 	if icon_tex:
 		b.icon = icon_tex
@@ -867,14 +954,41 @@ func _add_button(text: String, cb: Callable, disabled := false, brief := "", ico
 
 
 ## [b]_fit_menu[/b]() -> void[br]
-## Guardrail: every captioned button in the menu grid gets the same width (its grid column) and the
-## same font, shrunk only if a caption wouldn't fit otherwise (see Art.fit_buttons).[br]
+## Lays the menu out as its 4 rows of 2: the buttons in order, the back button (if any) under the
+## first one (BACK_SLOT), and the slots left over as greyed-out empty boxes. Every captioned button
+## gets the same width and font, shrunk only if a caption wouldn't fit otherwise (see
+## Art.fit_buttons).[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _fit_menu() -> void:
-	var cols: int = _menu_grid.columns
-	var col_w := (MENU_W - 3.0 * (cols - 1)) / cols
-	Art.fit_buttons(_menu_grid.get_children().filter(func(b): return not b.is_queued_for_deletion()), col_w, true)
+	var buttons: Array = _menu_grid.get_children().filter(func(b): return not b.is_queued_for_deletion())
+	var back: Array = buttons.filter(func(b): return b.has_meta("back"))
+	buttons = buttons.filter(func(b): return not b.has_meta("back"))
+	for b in _menu_grid.get_children():
+		_menu_grid.remove_child(b)
+	var slots := maxi(MENU_COLS * MENU_ROWS, buttons.size() + back.size())
+	for i in slots:
+		var b: Control
+		if not back.is_empty() and i == BACK_SLOT:
+			b = back[0]
+		elif not buttons.is_empty():
+			b = buttons.pop_front()
+		else:
+			b = _empty_slot()
+		_menu_grid.add_child(b)
+	Art.fit_buttons(_menu_grid.get_children(), BUTTON_W, true)
+
+
+## [b]_empty_slot[/b]() -> Control[br]
+## A slot of the menu with nothing in it: a greyed-out empty box.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Control: the box
+func _empty_slot() -> Control:
+	var p := Panel.new()
+	p.custom_minimum_size = Vector2(BUTTON_W, BUTTON_H)
+	p.add_theme_stylebox_override("panel", Art.box(Color("17142a"), Color("2a2645"), 1, 0))
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	return p
 
 
 ## [b]_add_back_button[/b](cb: Callable) -> Button[br]
@@ -883,10 +997,11 @@ func _fit_menu() -> void:
 ## - [param cb] (Callable): what going back does[br]
 ## [b]Outputs:[/b] Button: the button
 func _add_back_button(cb: Callable) -> Button:
-	var b := _add_button("", cb, false, "Back (Esc)", "i_back")
-	b.custom_minimum_size = Vector2(34, BUTTON_H)
+	var b := _add_button("", cb, false, "Back (Esc)", "hud_back")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.size_flags_horizontal = SIZE_SHRINK_BEGIN  # don't stretch to the grid column
+	b.add_theme_constant_override("icon_max_width", 20)
+	b.set_meta("back", true)
+	_menu_back = cb
 	return b
 
 
@@ -900,7 +1015,13 @@ func _add_back_button(cb: Callable) -> Button:
 ## [b]Outputs:[/b] none.
 func _add_badge(b: Button, icon_id: String, amount: int) -> void:
 	var col: Color = {"i_stamina": Color("c8e86b")}.get(icon_id, Color("a8ccff"))
-	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT - 2, col)
+	# The bauble is as tall as the cost's digits, and the digits are the size of the action's name.
+	var badge := Art.icon_label(icon_id, str(amount), BUTTON_FONT, col)
+	var bauble: TextureRect = badge.get_child(0)
+	bauble.custom_minimum_size = Vector2(COST_ICON, COST_ICON)
+	bauble.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bauble.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bauble.size_flags_vertical = SIZE_SHRINK_CENTER
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.alignment = BoxContainer.ALIGNMENT_END
 	badge.anchor_left = 1.0
@@ -991,9 +1112,8 @@ func _show_list(kind: String) -> void:
 			brief = "Not enough %s." % ("{sta}" if Data.cost_res(a) == "stamina" else "{mana}")
 		var b := _add_button(label, _choose_action.bind(id), not Rules.can_use(c, id), brief, "", Art.action_icon(id),
 			Rules.action_tooltip(id, c))
-		# Icon, name on the left, cost badge on the right.
+		# Icon, name on the left, cost badge on the right (the name is the cost's size).
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", BUTTON_FONT - 1)
 		if a.cost > 0:
 			_add_badge(b, "i_stamina" if Data.cost_res(a) == "stamina" else "i_mana", a.cost)
 	_add_back_button(_show_root_menu)
@@ -1058,6 +1178,7 @@ func _show_targets(uids: Array, on_pick: Callable, on_back: Callable) -> void:
 	for uid in uids:
 		_views[uid].targetable = true
 	_add_back_button(on_back)
+	_fit_menu()
 	_pending_target_pick = on_pick
 	_focus_first()
 
@@ -1152,7 +1273,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		_open_inventory()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel") and not _acting.is_empty() and _menu_grid.get_child_count() > 0:
+	elif event.is_action_pressed("ui_cancel") and not _acting.is_empty() and _menu_back.is_valid():
 		_pending_target_pick = Callable()
 		_show_root_menu()
 		get_viewport().set_input_as_handled()
@@ -1276,6 +1397,7 @@ func _defend(intent: Dictionary, uid: int) -> void:
 ## - [param target] (Dictionary): the defending hero[br]
 ## [b]Outputs:[/b] none.
 func _defend_prompt(target: Dictionary) -> void:
+	# One big button over the whole button widget, its countdown bar along its bottom.
 	_menu_grid.columns = 1
 	var b := Button.new()
 	b.text = "DEFEND!"
@@ -1284,9 +1406,14 @@ func _defend_prompt(target: Dictionary) -> void:
 	b.add_theme_constant_override("icon_max_width", 22)
 	b.add_theme_font_size_override("font_size", 18)
 	b.add_theme_color_override("font_color", Color("f1c40f"))
-	b.custom_minimum_size = Vector2(MENU_W, 40)
+	b.custom_minimum_size = BUTTONS_RECT.size
 	ShiftTip.attach(b, "%s braces: click or press Space to start." % target.name, "")
 	_menu_grid.add_child(b)
+	if _menu_timer.get_parent():
+		_menu_timer.get_parent().remove_child(_menu_timer)
+	_menu_timer.position = Vector2(8, BUTTONS_RECT.size.y - 10)
+	_menu_timer.size = Vector2(BUTTONS_RECT.size.x - 16, 4)
+	b.add_child(_menu_timer)
 	_menu_timer.max_value = Data.DEFENSE_COUNTDOWN
 	_menu_timer.value = Data.DEFENSE_COUNTDOWN
 	_menu_timer.visible = true
@@ -1370,9 +1497,12 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 	if r.items.is_empty():
 		head.add_child(Art.label("No item dropped.", 8, Color("8a80c0")))
 	box.add_child(head)
-	# The forward arrow collects the loot; it sits in the screen's corner, not in this block.
+	# The forward arrow collects the loot: on the victory panel, at the bottom-right of this block.
 	var done := NextArrow.new()
-	_overlay_layer.add_child(done)
+	done.home = Rect2(Vector2.ZERO, NextArrow.SIZE)
+	var holder := Control.new()  # the arrow nudges within this when hovered
+	holder.custom_minimum_size = NextArrow.SIZE
+	holder.add_child(done)
 	var needs := []  # choices that must be made before moving on
 	if not r.gear.is_empty():
 		box.add_child(Art.label("Gear drop - pick one (or skip):", 8, Color("b0a8e0")))
@@ -1408,6 +1538,12 @@ func _reward_block(h: Dictionary, r: Dictionary) -> Control:
 				choice.evolve = id
 				done.set_enabled(true), false, Vector2(96, 46)))
 		needs.append("evolve")
+	var footer := HBoxContainer.new()
+	var gap := Control.new()
+	gap.size_flags_horizontal = SIZE_EXPAND_FILL
+	footer.add_child(gap)
+	footer.add_child(holder)
+	box.add_child(footer)
 	done.set_enabled(needs.is_empty())
 	done.pressed.connect(func():
 		done.set_enabled(false)
@@ -1592,8 +1728,9 @@ func _update_hud() -> void:
 			shown = mine[0]
 			_shown_hero = shown.uid
 	if not shown.is_empty():
-		for strip in [_coin_strip, _cantrip_strip, _resource_strip]:
+		for strip in [_coin_strip, _cantrip_strip]:
 			strip.show_hero(shown.uid, shown)
+		_refresh_resources(shown)
 		_portrait.show_hero(shown.uid)
 
 
