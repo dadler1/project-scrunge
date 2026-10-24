@@ -16,7 +16,7 @@ extends RefCounted
 ## passive_damage_mult, intent_kind, action_beats, action_force, action_stat, roll_intent,
 ## pick_targets, live_targets, restore_stamina, defense_qte, defense_speed, resolve_enemy_attack,
 ## roll_rewards, _add_loot, loot_conditions_met, killed_by, _in_range, pct, status_text,
-## status_tooltip, describe_action, _effect_line, action_tooltip, outcome_text, _effect_words,
+## status_tooltip, describe_action, _effect_line, applies_text, action_tooltip, outcome_text, _effect_words,
 ## action_rows, gear_tooltip, describe_intent.
 
 const STATUS_ORDER := ["coated", "atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "wound", "weak", "disorient",
@@ -1182,12 +1182,27 @@ static func _effect_line(eff: Dictionary, user: Dictionary, who: String, qte := 
 		var base: float = amount * user.get(eff.scale, 0)
 		amount = maxf(1.0, round(base))
 		amount_txt = " (Perfect %d)" % maxf(1.0, round(base * 1.5)) if qte else ""
-	var text := status_text(eff.type, amount, eff.get("turns", 1))
 	var bonus := ""
 	if qte and eff.type in PERFECT_BONUS_TURN and eff.get("min_quality", 0) < 2:
 		bonus = ", +1 turn on Perfect"
-	var target := who.left(1).to_upper() + who.substr(1) if when == "" else who
-	return "%s%s: %s%s%s." % [when, target, text, amount_txt, bonus]
+	return "%s%s%s." % [when, applies_text(eff.type, amount, eff.get("turns", 1), who, amount_txt), bonus]
+
+
+## [b]applies_text[/b](type: String, amount: float, turns: int, who: String, extra: String) -> String[br]
+## A status an action puts on someone, as "Applies <effect> to <target> for <duration>", e.g.
+## "Applies Vulnerable (+30% damage taken) to an enemy for 3 turns".[br]
+## [b]Inputs:[/b][br]
+## - [param type] (String): the status id[br]
+## - [param amount] (float): its amount[br]
+## - [param turns] (int): how long (90+: until used or the whole fight)[br]
+## - [param who] (String): who gets it ("an enemy", "yourself"...)[br]
+## - [param extra] (String) (optional, default ""): text right after the effect (its Perfect amount)[br]
+## [b]Outputs:[/b] String: the text
+static func applies_text(type: String, amount: float, turns: int, who: String, extra := "") -> String:
+	var t := ""
+	if turns < 90:
+		t = " for %d turn%s" % [turns, "" if turns == 1 else "s"]
+	return "Applies %s%s to %s%s" % [status_text(type, amount, 99), extra, who, t]
 
 
 # ================================================================ organized tooltips
@@ -1281,32 +1296,34 @@ static func outcome_text(id: String, user: Dictionary, q: int, short := false) -
 	if a.has("use_coat"):
 		parts.append("Applies %d stacks of your coated poison\n Removes coat from your weapon.\n" % a.use_coat)
 	if a.has("coat"):
-		parts.append("Coats your weapon with Subtle, Disorienting or Crippling poison (your choice)")
+		parts.append("Coats your weapon with Subtle, Disorienting or Crippling poison (your choice)\n")
 	for eff in a.get("effects", []):
 		if q >= eff.get("min_quality", 0) and q <= eff.get("max_quality", 2):
-			parts.append("%s: %s" % [who, _effect_words(eff, user, q, short)])
+			parts.append(_effect_words(eff, user, q, short, who) + "\n")
 	for eff in a.get("self_effects", []):
-		parts.append("Applies Status Effects: %s" % _effect_words(eff, user, q, short))
+		parts.append(_effect_words(eff, user, q, short, "yourself") + "\n")
 	if parts.is_empty():
 		return "No effect."
-	var text: String = "".join(parts)
+	var text: String = "".join(parts).strip_edges(false, true)
 	return text.left(1).to_upper() + text.substr(1)
 
 
-## [b]_effect_words[/b](eff: Dictionary, user: Dictionary, q: int, short: bool) -> String[br]
+## [b]_effect_words[/b](eff: Dictionary, user: Dictionary, q: int, short: bool, who: String) -> String[br]
 ## One status an action applies on a QTE result, in words.[br]
 ## [b]Inputs:[/b][br]
 ## - [param eff] (Dictionary): the effect[br]
 ## - [param user] (Dictionary): the user's stats[br]
 ## - [param q] (int): the QTE result[br]
-## - [param short] (bool): true for the compact form[br]
-## [b]Outputs:[/b] String: the words
-static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool) -> String:
+## - [param short] (bool): true for the compact form (the status's name, no description)[br]
+## - [param who] (String) (optional, default "the target"): who gets it[br]
+## [b]Outputs:[/b] String: the words, "Applies <effect> to <who> for <duration>"
+static func _effect_words(eff: Dictionary, user: Dictionary, q: int, short: bool, who := "the target") -> String:
 	var amount := effect_amount(eff, user, q)
 	var turns := effect_turns(eff, q)
 	if not short:
-		return status_text(eff.type, amount, turns)
-	return Data.status_name(eff.type, amount) + (", %d turn%s" % [turns, "" if turns == 1 else "s"] if turns < 90 else "")
+		return applies_text(eff.type, amount, turns, who)
+	var t := " for %d turn%s" % [turns, "" if turns == 1 else "s"] if turns < 90 else ""
+	return "Applies %s to %s%s" % [Data.status_name(eff.type, amount), who, t]
 
 
 ## [b]action_rows[/b](id: String, user: Dictionary) -> Array[br]
@@ -1418,14 +1435,13 @@ static func describe_intent(state: Dictionary, m: Dictionary, viewer_uid := -1) 
 		value = str(per) if hits == 1 else "%dx%d" % [per, hits]
 		var who := "every hero" if action.target == "all" else ("you" if victim.get("uid", -2) == viewer_uid else target_text)
 		desc.append("Hits %s for %d damage%s." % [who, per, "" if hits == 1 else ", %d times" % hits])
+	var eff_who := "itself" if action.target == "self" else ("every hero" if action.target == "all" else target_text)
+	if targets.size() == 1 and targets[0].get("uid", -2) == viewer_uid and action.target != "self":
+		eff_who = "you"
 	for eff in action.get("effects", []):
-		var what := status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1))
-		if action.target == "self":
-			desc.append("Gains %s." % what)
-		else:
-			desc.append("%s %s." % ["Then applies" if action.has("power") else "Applies", what])
+		desc.append(applies_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1), eff_who) + ".")
 	for eff in action.get("self_effects", []):
-		desc.append("Then gains %s." % status_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1)))
+		desc.append(applies_text(eff.type, effect_amount(eff, m, 1), eff.get("turns", 1), "itself") + ".")
 	if action.has("summon"):
 		desc.append("Calls a %s into the fight." % Data.MONSTERS[action.summon].name)
 	if not desc.is_empty():
