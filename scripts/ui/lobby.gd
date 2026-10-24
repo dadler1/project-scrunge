@@ -1,16 +1,18 @@
 extends Control
 ## [b]lobby.gd[/b]: Party Setup (single player) / Co-op Lobby. A row of class icons on top: clicking
 ## one picks it for your hero and outlines it in your colour (other players' picks show in theirs).
-## The big panel below shows your hero's class: resources (HP, Mana, Stamina), stats, its two class
-## abilities and passive, and the starting items you take, worth up to Data.KIT_BUDGET points (see
-## Data.kit_problem). The back arrow (bottom-left) leaves; the host's forward arrow starts the run.
+## The big panel below shows your hero's class: the hero wearing the starting gear with HP, Mana and
+## Stamina under them, the stats, its two class abilities and passive, and the starting items you
+## take, worth up to Data.KIT_BUDGET points (see Data.kit_problem). Every stat is a bar measured
+## against the highest any class has, so clicking between classes shows how they compare (gear
+## bonuses in green). The back arrow (bottom-left) leaves; the host's forward arrow starts the run.
 ##
 ## [b]Relationships:[/b] extends Control; the lobby scene, opened by main_menu.gd; reads and changes
 ## Net's roster (request_class, request_kit, start_run); reads Progress (unlocked items) and Data
-## (classes, kit points); uses NextArrow and RichTip; holds the inner classes _ClassIcon and
-## _Pips.[br]
+## (classes, kit points); uses NextArrow and RichTip; holds the inner classes _ClassIcon, _Pips
+## and _StatBar.[br]
 ## [b]Functions:[/b] _ready, _autostart, _mine, _refresh, _build_party, _worn, _build_panel,
-## _build_items, _item_tile, _toggle_item, _pick_class, _stat_label, _tile.
+## _build_items, _item_tile, _toggle_item, _pick_class, _stat_row, _class_max, _tile.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
@@ -23,8 +25,12 @@ const STATS := ["dex", "int", "def", "pres", "mres", "spd"]
 const STAT_FULL := {"dex": "Dexterity", "int": "Intellect", "def": "Defense", "pres": "Phys. Resist", "mres": "Magic Resist",
 	"spd": "Speed"}
 const ICON := Vector2(52, 52)
+const HERO := Vector2(72, 72)  # the hero in the class panel
+const BAR := Vector2(60, 6)  # a stat's bar
 const ITEM_TILE := Vector2(36, 34)
 const MUTED := Color("8a80c0")
+const STAT_COLORS := {"hp": Color("d83a3a"), "mana": Color("3d7cf0"), "stamina": Color("6fbf3a"), "dex": Color("ff9a3c"),
+	"int": Color("b267d6"), "def": Color("7fd8e8"), "pres": Color("c8d0dc"), "mres": Color("a58cff"), "spd": Color("f1c40f")}
 
 var _classes: HBoxContainer
 var _panel: Panel
@@ -197,8 +203,8 @@ static func _worn(kit: Array) -> Dictionary:
 
 
 ## [b]_build_panel[/b](h: Dictionary) -> void[br]
-## Fills the class panel for my hero: name and blurb, the resource strip, the hero wearing the kit,
-## stats, abilities and passive, then the item picker.[br]
+## Fills the class panel for my hero: name and blurb, the hero wearing the kit with HP, Mana and
+## Stamina bars under them, the stat bars, abilities and passive, then the item picker.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): my hero's roster entry[br]
 ## [b]Outputs:[/b] none.
@@ -222,42 +228,35 @@ func _build_panel(h: Dictionary) -> void:
 	desc.position = Vector2(110, 10)
 	_panel.add_child(desc)
 
-	# Resource panel: a narrow strip with the class's HP, Mana and Stamina.
-	var res := PanelContainer.new()
-	res.position = Vector2(8, 28)
-	res.size = Vector2(608, 20)
-	_panel.add_child(res)
-	var res_row := HBoxContainer.new()
-	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	res_row.add_theme_constant_override("separation", 40)
-	res.add_child(res_row)
-	for k in RESOURCES:
-		res_row.add_child(_stat_label(k, cls.stats[k], bonus.get(k, 0), Data.STAT_NAMES[k]))
-
-	# The hero as they'd start, wearing the kit's gear.
+	# The hero as they'd start, wearing the kit's gear, with HP, Mana and Stamina stacked under them.
 	var hero := TextureRect.new()
 	hero.texture = Art.hero_sprite(h["class"], worn)
-	hero.position = Vector2(8, 60)
-	hero.size = Vector2(72, 72)
+	hero.position = Vector2(14, 30)
+	hero.size = HERO
 	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hero.flip_h = true
 	_panel.add_child(hero)
+	var res := VBoxContainer.new()
+	res.position = Vector2(10, hero.position.y + HERO.y + 6)
+	res.add_theme_constant_override("separation", 4)
+	_panel.add_child(res)
+	for k in RESOURCES:
+		res.add_child(_stat_row(k, cls.stats[k], bonus.get(k, 0), ""))
 
-	# Stat panel: one stat per row.
+	# The stats, one bar each (names beside them).
 	var stats := VBoxContainer.new()
-	stats.position = Vector2(88, 56)
-	stats.custom_minimum_size = Vector2(118, 0)
-	stats.add_theme_constant_override("separation", 3)
+	stats.position = Vector2(104, 30)
+	stats.add_theme_constant_override("separation", 5)
 	_panel.add_child(stats)
 	stats.add_child(Art.label("Stats", 9, Color("f1c40f")))
 	for k in STATS:
-		stats.add_child(_stat_label(k, cls.stats[k], bonus.get(k, 0), STAT_FULL[k]))
+		stats.add_child(_stat_row(k, cls.stats[k], bonus.get(k, 0), STAT_FULL[k]))
 
 	# Ability panel: basic, special, passive.
 	var abilities := VBoxContainer.new()
-	abilities.position = Vector2(214, 56)
-	abilities.custom_minimum_size = Vector2(144, 0)
+	abilities.position = Vector2(250, 30)
+	abilities.custom_minimum_size = Vector2(118, 0)
 	abilities.add_theme_constant_override("separation", 4)
 	_panel.add_child(abilities)
 	abilities.add_child(Art.label("Abilities", 9, Color("f1c40f")))
@@ -284,8 +283,8 @@ func _build_panel(h: Dictionary) -> void:
 ## [b]Outputs:[/b] none.
 func _build_items(h: Dictionary, kit: Array) -> void:
 	var box := VBoxContainer.new()
-	box.position = Vector2(366, 56)
-	box.custom_minimum_size = Vector2(250, 0)
+	box.position = Vector2(374, 30)
+	box.custom_minimum_size = Vector2(242, 0)
 	box.add_theme_constant_override("separation", 3)
 	_panel.add_child(box)
 	var head := HBoxContainer.new()
@@ -389,33 +388,55 @@ func _pick_class(cls: String) -> void:
 		Net.request_class(h.id, cls)
 
 
-## [b]_stat_label[/b](k: String, value: int, bonus: int, label: String) -> Control[br]
-## A stat as icon, name and value, with any bonus from the starting gear in green.[br]
+## [b]_stat_row[/b](k: String, value: int, bonus: int, label: String) -> Control[br]
+## A stat as its icon, name (if given) and a bar measured against the highest any class has (see
+## _class_max), with any bonus from the starting gear in green; the numbers are in the tooltip.[br]
 ## [b]Inputs:[/b][br]
 ## - [param k] (String): the stat key[br]
 ## - [param value] (int): the class's base value[br]
 ## - [param bonus] (int): what the starting gear adds[br]
-## - [param label] (String): the stat's name as shown[br]
+## - [param label] (String): the stat's name as shown ("" for none: HP, Mana, Stamina)[br]
 ## [b]Outputs:[/b] Control: the row
-func _stat_label(k: String, value: int, bonus: int, label: String) -> Control:
+func _stat_row(k: String, value: int, bonus: int, label: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = MOUSE_FILTER_STOP
-	row.tooltip_text = Data.STAT_DESCS[k]
+	row.tooltip_text = "%s: %d%s\n%s" % [Data.STAT_NAMES.get(k, label), value + bonus,
+		" (%d %+d from gear)" % [value, bonus] if bonus != 0 else "", Data.STAT_DESCS[k]]
 	var icon := TextureRect.new()
 	icon.texture = Art.sprite(STAT_ICONS[k])
 	icon.custom_minimum_size = Vector2(10, 10)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	var name := Art.label(label, 8, Color("d0c8f0"))
-	if not k in RESOURCES:
-		name.custom_minimum_size.x = 70
-	row.add_child(name)
-	row.add_child(Art.label(str(value), 8, Color("eeeaff")))
-	if bonus != 0:
-		row.add_child(Art.label("%+d" % bonus, 8, Color("7ee081") if bonus > 0 else Color("ff8a80")))
+	if label != "":
+		var name := Art.label(label, 8, Color("d0c8f0"))
+		name.custom_minimum_size.x = 66
+		name.mouse_filter = MOUSE_FILTER_IGNORE
+		row.add_child(name)
+	var bar := _StatBar.new()
+	bar.value = value
+	bar.bonus = bonus
+	bar.top = _class_max(k)
+	bar.color = STAT_COLORS.get(k, Color("f1c40f"))
+	bar.custom_minimum_size = Vector2(BAR.x + (12.0 if label == "" else 0.0), BAR.y)
+	bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(bar)
 	return row
+
+
+## [b]_class_max[/b](k: String) -> int[br]
+## The highest base value of a stat across every class: a full bar.[br]
+## [b]Inputs:[/b][br]
+## - [param k] (String): the stat key[br]
+## [b]Outputs:[/b] int: the highest value (at least 1)
+static func _class_max(k: String) -> int:
+	var top := 1
+	for c in Data.CLASSES.values():
+		top = maxi(top, int(c.stats.get(k, 0)))
+	return top
 
 
 ## [b]_tile[/b](tex: Texture2D, title: String, tag: String, tip: String) -> Control[br]
@@ -534,3 +555,35 @@ class _Pips extends Control:
 		for i in total:
 			var col := (Color("ff7a5c") if powerful else Color("f1c40f")) if i < filled else Color("3a3358")
 			draw_rect(Rect2(Vector2(x0 + i * step, (size.y - dot.y) / 2.0), dot), col)
+
+
+## [b]_StatBar[/b]: A stat as a bar: filled to the class's value out of `top` (the highest any class
+## has), the starting gear's bonus as a green stretch after it (a penalty eats into it in red).
+##
+## [b]Relationships:[/b] extends Control; made by the class panel for each stat.[br]
+## [b]Functions:[/b] _draw.
+class _StatBar extends Control:
+	var value := 0
+	var bonus := 0
+	var top := 1
+	var color := Color("f1c40f")
+
+	## [b]_draw[/b]() -> void[br]
+	## Draws the track, the class's value and the gear's bonus.[br]
+	## [b]Inputs:[/b] none.[br]
+	## [b]Outputs:[/b] none.
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color("1a1626"))
+		var inner := r.grow(-1)
+		draw_rect(inner, Color("120f22"))
+		var w := inner.size.x
+		var base_w := w * clampf(float(value) / top, 0.0, 1.0)
+		var total_w := w * clampf(float(value + bonus) / top, 0.0, 1.0)
+		var fill := Rect2(inner.position, Vector2(minf(base_w, total_w), inner.size.y))
+		draw_rect(fill, color)
+		draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1)), color.lightened(0.35))  # lit top row
+		if total_w > base_w:
+			draw_rect(Rect2(inner.position + Vector2(base_w, 0), Vector2(total_w - base_w, inner.size.y)), Color("7ee081"))
+		elif total_w < base_w:
+			draw_rect(Rect2(inner.position + Vector2(total_w, 0), Vector2(base_w - total_w, inner.size.y)), Color("ff8a80"))
