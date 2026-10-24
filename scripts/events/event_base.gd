@@ -16,8 +16,8 @@ extends Control
 ## [b]Functions:[/b] _ready, _build_frame, full_stage, _say, _open_inventory, _unhandled_input,
 ## send_choice, show_hero, my_heroes, may_act, heroes_of, hero_name, run_qte, _queue_fit, _fit_body,
 ## _place_scene, clear_body, add_text, make_button, auto_once, log_auto, host_build, host_choice,
-## host_auto, can_continue, render, autoplay, _on_peer_ready, _on_peer_left, _auto_orphans,
-## _broadcast, _h_choice, _check_finish, _e_state.
+## host_auto, can_continue, render, ready_to_continue, on_continue, refresh_continue, autoplay,
+## _on_peer_ready, _on_peer_left, _auto_orphans, _broadcast, _h_choice, _check_finish, _e_state.
 
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
 const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
@@ -155,7 +155,7 @@ func _build_frame() -> void:
 	add_child(_ready_label)
 	_continue = NextArrow.new()
 	_continue.set_enabled(false)
-	_continue.pressed.connect(func(): send_choice({"action": "continue"}))
+	_continue.pressed.connect(on_continue)
 	add_child(_continue)
 
 	_overlay = Control.new()
@@ -476,6 +476,40 @@ func render() -> void:
 	pass
 
 
+## [b]ready_to_continue[/b]() -> bool[br]
+## Override: whether this player's forward arrow is lit (by default, when the host would let them
+## leave; a room with choices that are only sent on Continue lights it sooner).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] bool: true when it's lit
+func ready_to_continue() -> bool:
+	return can_continue(Net.my_id())
+
+
+## [b]on_continue[/b]() -> void[br]
+## Override: the forward arrow was pressed: tells the host this player is ready (a room with choices
+## held back until now sends them first).[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
+func on_continue() -> void:
+	send_choice({"action": "continue"})
+
+
+## [b]refresh_continue[/b]() -> void[br]
+## Lights or dims the forward arrow (and the co-op ready count) from the state and
+## ready_to_continue.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] none.
+func refresh_continue() -> void:
+	var me := Net.my_id()
+	var ready_peers: Dictionary = state.get("ready", {})
+	_continue.set_enabled(not ready_peers.has(me) and ready_to_continue())
+	_continue.set_waiting(ready_peers.has(me))
+	if Net.is_online():
+		_ready_label.text = "%d/%d ready" % [ready_peers.size(), state.get("peers", 1)]
+	if not _continue.disabled and not _qte_busy:
+		_continue.grab_focus.call_deferred()
+
+
 ## [b]autoplay[/b]() -> void[br]
 ## Override: autoplay tests make this player's choices.[br]
 ## [b]Inputs:[/b] none.[br]
@@ -592,14 +626,7 @@ func _e_state(s: Dictionary) -> void:
 	if _said == "" and state.get("say", "") != "":
 		_said = state.say
 		_say.call_deferred()
-	var me := Net.my_id()
-	var ready_peers: Dictionary = state.get("ready", {})
-	_continue.set_enabled(not ready_peers.has(me) and can_continue(me))
-	_continue.set_waiting(ready_peers.has(me))
-	if Net.is_online():
-		_ready_label.text = "%d/%d ready" % [ready_peers.size(), state.get("peers", 1)]
-	if not _continue.disabled and not _qte_busy:
-		_continue.grab_focus.call_deferred()
+	refresh_continue()
 	if Net.autoplay:
 		autoplay()
 		if not _continue.disabled:
