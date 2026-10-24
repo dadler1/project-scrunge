@@ -2168,13 +2168,19 @@ class UnitView extends Control:
 		for ch in _status_row.get_children():
 			ch.queue_free()
 		_status_row.visible = c.alive or c.team == "party"  # fallen monsters show (and catch) nothing
-		# Passives first (they never run out: a monster's traits, a hero's class passive), then statuses.
+		# Passives first (they never run out: a monster's traits, a hero's class and weapon passives), then
+		# statuses.
 		var passives: Array = Data.MONSTERS.get(c.kind, {}).get("passives", []) if c.team == "enemy" else []
-		if c.team == "party" and Data.CLASSES.get(c.kind, {}).has("passive"):
-			passives = [Data.CLASSES[c.kind].passive]
+		if c.team == "party":
+			passives = []
+			if Data.CLASSES.get(c.kind, {}).has("passive"):
+				passives.append(Data.CLASSES[c.kind].passive)
+			for wt in Data.WEAPON_TYPES.values():
+				if wt.has("passive") and wt.passive.id == c.get("weapon_passive", ""):
+					passives.append(wt.passive)
 		for pas in passives:
 			var p_icon := TextureRect.new()
-			p_icon.texture = Art.sprite("p_" + pas.id if pas.has("id") and Art.has_sprite("p_" + pas.id) else "s_passive")
+			p_icon.texture = Art.passive_icon(pas)
 			p_icon.custom_minimum_size = Vector2(STATUS_SIZE, STATUS_SIZE)
 			p_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			p_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

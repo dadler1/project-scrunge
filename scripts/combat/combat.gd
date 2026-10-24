@@ -117,6 +117,7 @@ func _host_setup() -> void:
 			"abilities": Run.abilities(h), "cantrips": h.cantrips.duplicate(),
 			"items": Run.items(h), "cantrips_used": [],
 			"passive": Data.CLASSES[h["class"]].get("passive", {}).get("id", ""),
+			"weapon_passive": Data.WEAPON_TYPES.get(Run.weapon_type(h), {}).get("passive", {}).get("id", ""),
 			"gear": {"weapon": h.equipment.weapon, "armor": h.equipment.armor},
 		})
 	var kind := Run.encounter_kind()

@@ -13,12 +13,14 @@ extends RefCounted
 ## log_event, apply_damage, monster_say, try_evade, heal, restore_mana, effect_turns, effect_amount,
 ## add_status, _add_stacks, on_struck, tick_turn_start, _by_speed, next_actor, turn_order,
 ## valid_targets, has_qte, can_use, keeps_turn, resolve_player_action, _restore, is_melee,
-## passive_damage_mult, intent_kind, action_beats, action_force, action_stat, roll_intent,
+## passive_damage_mult, weapon_target_mult, intent_kind, action_beats, action_force, action_stat, roll_intent,
 ## pick_targets, live_targets, restore_stamina, defense_qte, defense_speed, resolve_enemy_attack,
 ## roll_rewards, _add_loot, loot_conditions_met, killed_by, _in_range, pct, status_text,
 ## status_tooltip, describe_action, _effect_line, applies_text, action_tooltip, outcome_text, _effect_words,
 ## action_rows, gear_tooltip, describe_intent.
 
+# Statuses that hurt whoever has them (Exploit's "suffering a debuff").
+const DEBUFFS := ["slow", "weak", "vuln", "poison", "stun", "wound", "disorient", "subtle", "cripple", "bleed", "burn"]
 const STATUS_ORDER := ["coated", "atk_up", "rage", "def_up", "haste", "shield", "evade", "slow", "wound", "weak", "disorient",
 	"vuln", "poison", "bleed", "burn", "subtle", "cripple", "stun", "steady", "iron_will"]
 # Statuses that last one turn longer when applied on a Perfect.
@@ -368,6 +370,8 @@ static func on_struck(target: Dictionary, attacker: Dictionary, dtype: String, e
 ## [b]Outputs:[/b] bool: false if they lose the turn
 static func tick_turn_start(c: Dictionary, events: Array) -> bool:
 	var can_act := true
+	if c.get("weapon_passive", "") == "channeling" and c.alive and c.mana < c.max_mana:
+		restore_mana(c, Data.WEAPON_PASSIVE_SPEC.channeling, events)
 	if c.status.has("poison"):
 		log_event(events, "%s takes %d {hp} from {s:poison} poison." % [c.name, int(c.status.poison.amount)])
 		apply_damage(c, int(c.status.poison.amount), events, {"dot": "poison"})
@@ -596,6 +600,7 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 			var dtype := dtype_of_stat(a.get("stat", "atk"))
 			var cause := {"by": actor.uid, "class": actor.kind if actor.team == "party" else "", "action": id, "dtype": dtype,
 				"fx": fx, "quality": q}
+			var rent := {}  # targets Rend has already made bleed this action
 			for i in (hits if damaging else 1):
 				if i > 0:
 					events.append({"type": "pause", "t": 0.1})
@@ -609,14 +614,19 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 					if try_evade(t, events):
 						continue
 					var before: int = t.hp
+					var tmult := mult * weapon_target_mult(actor, t)
 					if a.has("power"):
-						apply_damage(t, calc_damage(actor, t, a.stat, a.power, mult), events, cause)
+						apply_damage(t, calc_damage(actor, t, a.stat, a.power, tmult), events, cause)
 						on_struck(t, actor, dtype, events)
 					if a.has("flat"):
-						apply_damage(t, int(round(a.flat * mult)), events, cause)
+						apply_damage(t, int(round(a.flat * tmult)), events, cause)
 					dealt += before - t.hp
 					if opportunist and t.alive:
 						add_status(t, {"type": coat, "turns": 3}, actor, q, events)
+					# Rend (axes): a Perfect hit that draws blood leaves the target bleeding (once per target).
+					if actor.get("weapon_passive", "") == "rend" and q == 2 and t.alive and t.hp < before and not rent.has(tid):
+						rent[tid] = true
+						add_status(t, Data.WEAPON_PASSIVE_SPEC.rend, actor, 1, events)
 			for tid in targets:
 				var t := find(state, tid)
 				if a.has("heal"):
@@ -641,6 +651,9 @@ static func resolve_player_action(state: Dictionary, actor: Dictionary, p: Dicti
 				actor.status.erase("coated")
 			if a.has("restore"):
 				_restore(actor, Data.cost_res(a), a.restore, events)  # a free basic gives back its pool on a hit
+			if actor.get("weapon_passive", "") == "follow_through" and q == 2 and dealt > 0:
+				restore_stamina(actor, Data.WEAPON_PASSIVE_SPEC.follow_through, events)
+				log_event(events, "Follow Through restores %d {sta}." % Data.WEAPON_PASSIVE_SPEC.follow_through)
 			if actor.get("passive", "") == "arcane_flow" and q == 2 and a.cost > 0 and Data.cost_res(a) == "mana":
 				restore_mana(actor, a.cost / 2, events)
 				log_event(events, "Arcane Flow refunds %d {mana}." % (a.cost / 2))
@@ -690,6 +703,24 @@ static func passive_damage_mult(state: Dictionary, actor: Dictionary, targets: A
 	if diff > 0.0:
 		return 1.0 + minf(0.3, 0.05 * floorf(diff))
 	return 0.9 if diff < 0.0 else 1.0
+
+
+## [b]weapon_target_mult[/b](actor: Dictionary, t: Dictionary) -> float[br]
+## Damage multiplier from the attacker's weapon passive against one target: Steady Aim (bows)
+## +15% while the target is at full HP, Exploit (daggers) +20% while it suffers a debuff.[br]
+## [b]Inputs:[/b][br]
+## - [param actor] (Dictionary): the attacker[br]
+## - [param t] (Dictionary): the target[br]
+## [b]Outputs:[/b] float: the multiplier
+static func weapon_target_mult(actor: Dictionary, t: Dictionary) -> float:
+	match actor.get("weapon_passive", ""):
+		"steady_aim":
+			if t.hp >= t.max_hp:
+				return 1.0 + Data.WEAPON_PASSIVE_SPEC.steady_aim
+		"exploit":
+			if t.status.keys().any(func(k): return DEBUFFS.has(k)):
+				return 1.0 + Data.WEAPON_PASSIVE_SPEC.exploit
+	return 1.0
 
 
 # ================================================================ monsters

@@ -9,8 +9,8 @@ extends Node
 ## [b]Relationships:[/b] extends Node; autoload; used by every UI script for sprites, icons, frames,
 ## the theme, rich text (coins, keywords) and button fitting; holds the inner class HiRes.[br]
 ## [b]Functions:[/b] _ready, sprite, _density, density, full_res, image, _textured, has_sprite,
-## recolor, shade, _same_color, _missing, hero_sprite, _image_at, icon, item_icon, action_icon,
-## backdrop, box, frame, _build_theme, node_icon, node_color, label, money, coins, keywords,
+## recolor, shade, _same_color, _missing, hero_sprite, _image_at, icon, item_icon, passive_icon,
+## action_icon, backdrop, box, frame, _build_theme, node_icon, node_color, label, money, coins, keywords,
 ## _color_words, _build_keywords, _regex_escape, _coin_bbcode, rich, iconize, has_icons, words,
 ## _inline_path, button_need, fit_buttons, fit_button_groups, rich_label, icon_label, coin_row, bar.
 
@@ -421,6 +421,19 @@ func item_icon(id: String) -> Texture2D:
 	if has_sprite("it_" + id):
 		return sprite("it_" + id)
 	return sprite("i_item")
+
+
+## [b]passive_icon[/b](p: Dictionary) -> Texture2D[br]
+## A passive's icon: its own p_<id> sprite, its weapon's icon (weapon passives), or the generic one.[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the passive ({"id", "name", "desc", "item"})[br]
+## [b]Outputs:[/b] Texture2D: the icon
+func passive_icon(p: Dictionary) -> Texture2D:
+	if has_sprite("p_" + str(p.get("id", ""))):
+		return sprite("p_" + p.id)
+	if p.has("item"):
+		return item_icon(p.item)
+	return sprite("s_passive")
 
 
 ## [b]action_icon[/b](id: String) -> Texture2D[br]

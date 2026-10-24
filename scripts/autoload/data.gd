@@ -55,15 +55,24 @@ const DEX_BASE := 5         # DEX at which ability QTEs run at the normal pace
 const DEX_QTE_STEP := 0.04  # each point of DEX above (below) DEX_BASE makes them 4% slower (faster)
 
 const WEAPON_SPEEDS := {"light": 0.6, "medium": 0.85, "heavy": 1.2}
-# Each weapon type grants two abilities; the class grants the other two.
+# Each weapon type grants two abilities (the class grants the other two) and a passive, always on
+# while it's wielded (Rules: resolve_player_action, weapon_target_mult, tick_turn_start). "item":
+# the gear whose icon stands for the passive.
 const WEAPON_TYPES := {
-	"sword": {"name": "Sword", "abilities": ["slash", "cleave"]},
-	"bow": {"name": "Bow", "abilities": ["quick_shot", "volley"]},
-	"staff": {"name": "Staff", "abilities": ["staff_jab", "arcane_blast"]},
-	"dagger": {"name": "Dagger", "abilities": ["stab", "backstab"]},
-	"axe": {"name": "Axe", "abilities": ["hack", "whirling_axe"]},
+	"sword": {"name": "Sword", "abilities": ["slash", "cleave"],
+		"passive": {"id": "follow_through", "name": "Follow Through", "item": "iron_sword", "desc": "Perfect hits restore 2 {sta}."}},
+	"bow": {"name": "Bow", "abilities": ["quick_shot", "volley"],
+		"passive": {"id": "steady_aim", "name": "Steady Aim", "item": "short_bow", "desc": "+15% damage to targets at full {hp}."}},
+	"staff": {"name": "Staff", "abilities": ["staff_jab", "arcane_blast"],
+		"passive": {"id": "channeling", "name": "Channeling", "item": "apprentice_staff", "desc": "+2 {mana} at the start of each of your turns."}},
+	"dagger": {"name": "Dagger", "abilities": ["stab", "backstab"],
+		"passive": {"id": "exploit", "name": "Exploit", "item": "dagger", "desc": "+20% damage to targets suffering a debuff."}},
+	"axe": {"name": "Axe", "abilities": ["hack", "whirling_axe"],
+		"passive": {"id": "rend", "name": "Rend", "item": "war_axe", "desc": "Perfect hits leave the target Bleeding for 2 turns."}},
 	"unarmed": {"name": "Bare hands", "abilities": ["punch", "kick"]},
 }
+const WEAPON_PASSIVE_SPEC := {"follow_through": 2, "steady_aim": 0.15, "channeling": 2, "exploit": 0.2,
+	"rend": {"type": "bleed", "turns": 2, "amount": 0.2, "scale": "atk", "floor": true}}
 
 const CLASSES := {
 	"warrior": {

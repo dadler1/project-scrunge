@@ -16,7 +16,11 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   - Rogue: Apply Poison (coat the weapon: Subtle, Disorienting or Crippling), Poison Blade (+3
     Stamina, 2 stacks of the coat, then it wears off), Opportunist (melee hits add a stack).
   Weapon types: sword, bow, staff, dagger, axe (bare hands as a fallback). The new class abilities
-  have no evolutions yet; weapon abilities still evolve.
+  have no evolutions yet; weapon abilities still evolve. Each weapon type also has a **weapon
+  passive** (`Data.WEAPON_TYPES`): sword Follow Through (Perfect hits restore 2 Stamina), bow Steady
+  Aim (+15% damage to targets at full HP), staff Channeling (+2 Mana at the start of each turn),
+  dagger Exploit (+20% damage to targets suffering a debuff), axe Rend (Perfect hits leave the
+  target Bleeding for 2 turns).
 - **Stats**: a hidden strength stat (POW) and the weapon make up **ATK** (weapon damage + a share of
   POW set by the weapon's speed: light 60%, medium 85%, heavy 120%; Might adds ATK directly).
   **DEX** (Warrior 4, Mage 5, Hunter 7, Rogue 8) makes your own ability, Revive and
