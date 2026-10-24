@@ -25,12 +25,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   pick goes to the fastest combatant who hasn't acted this round, so Slow and Haste reorder turns
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
 - **Party Setup**: click a class icon to pick it (outlined in your player colour; several players may
-  pick the same class). The panel shows its HP, Mana and Stamina, stats, abilities and passive, and
-  the starting items: 10 consumables and weak pieces of gear, worth up to 8 points in all
-  (`Data.KIT_POINTS`), one of each. The class's usual kit is pre-picked. Heroes get
-  generated names (no name to type).
+  pick the same class). The panel shows the hero wearing their starting gear (classes are bare: only
+  gear actually worn shows on a sprite) with HP, Mana and Stamina under them, the stats, abilities
+  and passive, and the starting items: 10 consumables and weak pieces of gear, worth up to 8 points
+  in all (`Data.KIT_POINTS`), one of each. Every stat is a bar measured against the highest any
+  class has, so switching classes shows how they compare (numbers on hover). The class's usual kit
+  is pre-picked. Heroes get generated names (no name to type).
 - **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips (shown on stone pedestals) from the unlocked
-  pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
+  pool: click one to select it (it can still change), then the forward arrow to take it. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,
   forget one). More cantrips unlock permanently by playing (win fights, beat an elite or the
   boss, land Perfect defenses...). Progress is saved in `user://progress.cfg` on the host.
 - **Stamina and Mana**: physical abilities cost Stamina, magical ones Mana, chosen by each
@@ -42,12 +44,14 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   end the turn: use as many as you like, and the turn ends with an ability, Revive or Wait. With
   nothing affordable left, **Wait** skips the turn. Hovering a combat button
   shows one line of what it does; hold Shift for the full card with that hero's real numbers. Targets are picked by clicking the monster or hero.
-- **Combat screen**: your HP and coins top-left and your cantrips top-right, your Mana and Stamina
-  as bars (numbers inside) above the action buttons, your portrait and name bottom-left, floor progress as circles top-right (gold = cleared,
-  ringed = current, skull = boss). Every unit has a pixel-art HP bar (`scripts/ui/pixel_bar.gd`:
+- **Combat screen**: your coins top-left and your cantrips top-right, floor progress as circles
+  top-right (gold = cleared, ringed = current, skull = boss). The bottom HUD has four widgets, each
+  its full height: your hero from the waist up, your HP, Stamina and Mana as stacked bars (numbers
+  inside), the action buttons (4 rows of 2; empty slots greyed out, Back under the first button)
+  and the scrollable combat history. Every unit has a pixel-art HP bar (`scripts/ui/pixel_bar.gd`:
   ticks every 10 HP, a pale damage trail that drains after a hit, its numbers inside); statuses
-  and passives are icons under it. The combat log uses icons for Mana,
-  Stamina, HP and statuses.
+  and passives are icons under it, from its left edge. The combat history uses icons for Mana,
+  Stamina, HP and statuses. A monster's line of speech replaces its last one.
 - **QTEs** decide how well abilities, Revive, defenses and traps land (Miss / Good / Perfect).
   They play 1.5x big in the lower middle of the screen while everything else darkens, except the
   hero playing it and the monsters involved. A Miss does nothing (the cost
@@ -114,10 +118,16 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
     and evolves it now (one of its two evolutions, like the boss's reward).
   - **Boss**: the Mire King loops a 5-move pattern (including summoning slimes). Beating it
     wins the run for now.
-- **Bag** (the bag top-right, or I): every hero's look, stats, equipment slots and an 8-slot bag. Out of
-  combat, drag to rearrange, drag gear onto its slot to equip (or back to unequip), drag an item
-  onto another hero's tab to give it, or click a slot for Equip / Unequip / Give. Abilities and cantrips show as icons with full
-  tooltips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
+- **Bag** (the bag top-right, or I; the big X closes it): every hero's stats and coins, the hero
+  with their equipment slots around them (weapon by the hand, trinket at the neck, armor by the
+  body), an 8-slot bag and the selected item's card in a box. Out of combat, drag to rearrange,
+  drag gear onto its own slot to equip (or back to unequip), drag an item onto another hero's tab
+  to give it, or click a slot for Equip / Unequip / Give. Abilities show in two columns, the
+  class's and the weapon's (4 slots and a passive each; empty slots are greyed-out boxes), then
+  the cantrips. Cantrips can't be given away. Equipped weapons and armor show on the hero's sprite.
+- **Out of combat** the top bar holds your HP, Mana, Stamina and coins (gold, silver and copper,
+  even at 0), your cantrips and the Bag. Any change to your HP, coins or stats pops up above your
+  portrait as the stat's icon and a signed number.
 - **Icons in text**: event and combat text show HP, coins, Mana and Stamina as icons, and stats as
   an icon followed by their short name (`Art.rich`); tooltips spell them out.
 - **Stats in events**: nothing is ever locked behind a stat. Checks use DEX (dexterity), ATK
@@ -192,7 +202,8 @@ their content (`scripts/ui/event_scene.gd`): a cave tiled from the grey `scene_w
 | `scripts/path/path.gd` | Door choice between rooms: voting + RPCs |
 | `scripts/events/event_base.gd` | Shared event shell: host state, RPCs, Continue/ready-up, QTE helper |
 | `scripts/events/*_event.gd` | Cantrip draft, shop, trap, curse, boon, riddle and rest rooms |
-| `scripts/ui/hero_strip.gd` | The controlled hero's stats along the top (door screen, events, combat) |
+| `scripts/ui/top_bar.gd` | The bar along the top out of combat: stats, cantrips and the Bag |
+| `scripts/ui/hero_strip.gd` | The controlled hero's stats, coins and cantrips (the top bar, combat's top corners) |
 | `scripts/ui/hero_portrait.gd` | Their portrait in the bottom-left corner, animated by what happens to them |
 | `scripts/ui/rich_tip.gd` | Organized tooltips and icon tiles |
 | `scripts/ui/inventory.gd` | The Bag overlay |

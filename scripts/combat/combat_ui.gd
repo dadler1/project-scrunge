@@ -8,10 +8,10 @@ extends Control
 ## and listens for its choices; uses combat_rules.gd for descriptions and targets, the QTEs,
 ## HeroStrip, HeroPortrait, RoomDots, PixelBar, ShiftTip, RichTip, BagButton, NextArrow, SpeechText
 ## and Inventory; holds the inner classes TurnSlot, _DefendCountdown, FxLayer and UnitView.[br]
-## [b]Functions:[/b] _ready, _open_inventory, _make_view, _layout, push, _pump, _wait, on_state,
-## _refresh_turn_bar, on_turn, on_intent, on_victory, on_end, _play_event, _play_act, _play_strike,
-## _shake, _set_title, _set_waiting, _clear_menu, _add_button, _fit_menu, _add_back_button,
-## _add_badge, _focus_first, _menu_header, _show_root_menu, _show_list, _choose_action, _show_coats,
+## [b]Functions:[/b] _ready, _inset, _build_resources, _refresh_resources, _open_inventory,
+## _make_view, _layout, push, _pump, _wait, on_state, _refresh_turn_bar, on_turn, on_intent,
+## on_victory, on_end, _play_event, _play_act, _play_strike, _shake, _set_title, _set_waiting,
+## _clear_menu, _add_button, _fit_menu, _empty_slot, _add_back_button, _add_badge, _focus_first, _menu_header, _show_root_menu, _show_list, _choose_action, _show_coats,
 ## _show_revive, _show_targets, _on_unit_clicked, _commit_action, _pose_for, _commit_revive,
 ## _do_wait, _unhandled_input, _autoplay_turn, _process_defense_queue, _defend, _defend_prompt,
 ## _reward_block, _auto_reward, _disable_all, _choice_row, _run_qte, _stage_qte,
@@ -135,9 +135,9 @@ var _pending_target_pick := Callable()
 # ================================================================ build
 
 ## [b]_ready[/b]() -> void[br]
-## Builds the battlefield (backdrop, units layer, effects), the HUD (HP and coins, cantrips, floor
-## progress, the Bag, the turn bar, alerts), the bottom panel (bars, menu, log), the portrait and
-## the overlay layer.[br]
+## Builds the battlefield (backdrop, units layer, effects), the top HUD (coins, cantrips, floor
+## progress, the Bag, the turn bar, alerts), the bottom HUD's four widgets (portrait, HP / Stamina /
+## Mana, the 4x2 buttons, the combat history) and the overlay layer.[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _ready() -> void:
