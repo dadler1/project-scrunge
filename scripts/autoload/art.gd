@@ -627,7 +627,8 @@ const KEYWORD_WORDS := {
 	"hp": ["HP"], "mana": ["Mana"], "stamina": ["Stamina"], "atk": ["ATK", "attack power"],
 	"int": ["INT", "Intellect"], "dex": ["DEX", "Dexterity"], "def": ["DEF", "PRES", "MRES", "Defense"], "spd": ["SPD", "Speed"],
 	"enemy": ["enemy", "enemies", "an enemy", "foe", "foes", "monster", "monsters"],
-	"ally": ["you", "your", "yours", "yourself", "ally", "allies", "an ally", "party", "the party"],
+	# "your" alone stays plain ("your turn", "your bag"); only who an effect lands on is green.
+	"ally": ["you", "yourself", "your allies", "your ally", "your party", "ally", "allies", "an ally", "party", "the party"],
 	"physical": ["physical"], "magic": ["magic", "magical"],
 	"debuff": ["poison", "poisons", "burn", "burns", "bleed", "bleeds", "stun", "stuns", "slow", "slows", "wound",
 		"wounds", "weaken", "weakens", "cripple", "cripples", "disorient", "disorients"],
