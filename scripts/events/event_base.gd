@@ -11,7 +11,7 @@ extends Control
 ##
 ## [b]Relationships:[/b] extends Control; base class of draft_event.gd, shop_event.gd,
 ## trap_event.gd, curse_event.gd, boon_event.gd, puzzle_event.gd and rest_event.gd; their scenes are
-## opened by Net.goto_scene; uses HeroStrip, HeroPortrait, EventScene, BagButton, NextArrow,
+## opened by Net.goto_scene; uses TopBar, HeroPortrait, EventScene, NextArrow,
 ## SpeechText, Inventory and the QTEs.[br]
 ## [b]Functions:[/b] _ready, _build_frame, full_stage, _say, _open_inventory, _unhandled_input,
 ## send_choice, show_hero, my_heroes, may_act, heroes_of, hero_name, run_qte, _queue_fit, _fit_body,
@@ -20,15 +20,14 @@ extends Control
 ## _on_peer_ready, _on_peer_left, _auto_orphans, _broadcast, _h_choice, _check_finish, _e_state.
 
 const CombatUI = preload("res://scripts/combat/combat_ui.gd")
-const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
 const EventScene = preload("res://scripts/ui/event_scene.gd")
 const SCENE_TOP := 78.0     # the room's content starts here in the main panel...
-const SCENE_BOTTOM := 240.0  # ...and the scene ends here (the main panel ends above the portrait)
+const SCENE_BOTTOM := 234.0  # ...and the scene ends here (the main panel ends above the portrait)
 const SCENE_MIN_H := 48.0    # less room than this: no scene
 const Inventory = preload("res://scripts/ui/inventory.gd")
-const BagButton = preload("res://scripts/ui/bag_button.gd")
+const TopBar = preload("res://scripts/ui/top_bar.gd")
 const NextArrow = preload("res://scripts/ui/next_arrow.gd")
 const SpeechText = preload("res://scripts/ui/speech_text.gd")
 
@@ -42,7 +41,7 @@ var _said := ""        # the speaker's line once it has been said (state "say")
 var _said_aloud := false  # said beside the speaker; otherwise it's quoted in the description
 var _ready_label: Label
 var _overlay: Control
-var _strip: HeroStrip
+var _top: TopBar
 var _portrait: HeroPortrait
 var _scene: Control
 var _main: Panel          # the room's panel (a full stage replaces its usual contents)
@@ -72,8 +71,8 @@ func _ready() -> void:
 
 
 ## [b]_build_frame[/b]() -> void[br]
-## Builds the frame every room shares: backdrop, the hero strip with the Bag, the room panel (art,
-## title, description, content, scene), the corner portrait and the forward arrow.[br]
+## Builds the frame every room shares: backdrop, the top bar (stats, cantrips, the Bag), the room
+## panel (art, title, description, content, scene), the corner portrait and the forward arrow.[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _build_frame() -> void:
@@ -88,23 +87,19 @@ func _build_frame() -> void:
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	# The controlled hero's stats on top with the Bag top-right, the room in the middle, their
-	# portrait bottom-left and the forward arrow bottom-right.
-	var top := Panel.new()
-	top.position = Vector2(8, 4)
-	top.size = Vector2(BagButton.RECT.position.x - 12, 24)
-	add_child(top)
-	_strip = HeroStrip.new()
-	_strip.position = Vector2(8, 5)
-	top.add_child(_strip)
+	# The controlled hero's stats, cantrips and the Bag in the top bar, the room in the middle, their
+	# portrait bottom-left and the forward arrow bottom-right, all 8 px in from the screen's edges.
+	_top = TopBar.new()
+	_top.bag_pressed.connect(_open_inventory)
+	add_child(_top)
 	_portrait = HeroPortrait.new()
 	add_child(_portrait)
 	var mine := my_heroes()
 	show_hero(mine[0].id if not mine.is_empty() else (Run.heroes[0].id if not Run.heroes.is_empty() else -1))
 
 	var main := Panel.new()
-	main.position = Vector2(8, 32)
-	main.size = Vector2(624, HeroPortrait.CORNER.y - 36)  # ends above the corner portrait
+	main.position = Vector2(8, TopBar.RECT.end.y + 4)
+	main.size = Vector2(624, HeroPortrait.CORNER.y - 4 - main.position.y)  # ends above the corner portrait
 	add_child(main)
 	_main = main
 	var art_frame := Panel.new()
@@ -129,7 +124,7 @@ func _build_frame() -> void:
 	# The room's content scrolls if it doesn't fit (e.g. a 4-hero draft).
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(8, 78)
-	scroll.size = Vector2(608, HeroPortrait.CORNER.y - 120)
+	scroll.size = Vector2(608, main.size.y - 84)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	body = VBoxContainer.new()
@@ -145,9 +140,6 @@ func _build_frame() -> void:
 	main.add_child(_scene)
 	body.minimum_size_changed.connect(_place_scene)
 
-	var bag := BagButton.new()
-	bag.pressed.connect(_open_inventory)
-	add_child(bag)
 	_ready_label = Art.label("", 7, Color("b0a8e0"))
 	_ready_label.position = NextArrow.RECT.position + Vector2(-66, 8)
 	_ready_label.size = Vector2(60, 12)
@@ -245,7 +237,7 @@ func send_choice(payload: Dictionary) -> void:
 ## - [param id] (int): the hero's id[br]
 ## [b]Outputs:[/b] none.
 func show_hero(id: int) -> void:
-	_strip.show_hero(id)
+	_top.show_hero(id)
 	_portrait.show_hero(id)
 
 

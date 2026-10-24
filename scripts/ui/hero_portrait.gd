@@ -3,17 +3,25 @@ extends Panel
 ## of a run (no name: the hero's name only shows in text): their face out of combat, and (`bust`)
 ## from the waist up in the combat HUD. It reacts to what happens to them:
 ## play("hit" | "act" | "heal" | "mana" | "loot"). Out of combat (track_run) it watches Run itself:
-## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop. In
-## combat, combat_ui calls play() as the fight's events play out.
+## losing HP shakes it, healing glows, gaining coins or items (loot, shopping) makes it hop, and
+## every change to their HP, coins or stats pops up above it for a moment as the stat's icon and a
+## signed number (gains green, losses red). In combat, combat_ui calls play() as the fight's events
+## play out.
 ##
 ## [b]Relationships:[/b] extends Panel; added by event_base.gd, path.gd and combat_ui.gd; combat_ui
 ## calls play() during fights; watches Run.changed out of combat.[br]
-## [b]Functions:[/b] _ready, show_hero, play, _refresh, _face, _bust, _snapshot, _on_run_changed.
+## [b]Functions:[/b] _ready, show_hero, play, popup, _refresh, _face, _bust, _snapshot,
+## _on_run_changed.
 
 const SIZE := Vector2(72, 72)
 const CORNER := Vector2(8, 280)  # the same bottom-left spot on every screen, 8 px from both edges
 const FACE_ROWS := 7  # in original (16x16) pixels; the face is above the hands
 const BUST_W := 13.0  # columns of the 16x16 hero shown in a bust (from the waist up)
+# Stats whose changes pop up (out of combat Mana and Stamina are always full: their maximum is it).
+const POPUP_STATS := ["mana", "stamina", "atk", "int", "dex", "def", "pres", "mres", "spd"]
+const POPUP_RISE := 26.0
+const POPUP_TIME := 1.4
+const POPUP_ROW := 13.0  # several changes at once stack up, one row each
 
 var track_run := true
 var bust := false  # from the waist up, filling the frame (the combat HUD), instead of the face
@@ -93,6 +101,55 @@ func play(kind: String) -> void:
 			# The hop lifts the face and brings the shoulders up into the window, never empty space.
 			tw.tween_property(_sprite, "position:y", -6.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			tw.tween_property(_sprite, "position:y", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+## [b]popup[/b](icon_id: String, amount: int, text: String, row: int, suffix: String) -> void[br]
+## A change floating up from the top of the portrait and fading: the stat's icon and the signed
+## amount, green for a gain and red for a loss. Changes that come together stack up in rows.[br]
+## [b]Inputs:[/b][br]
+## - [param icon_id] (String): the stat's icon[br]
+## - [param amount] (int): the change[br]
+## - [param text] (String) (optional, default ""): text with tokens shown instead of the number
+##   (coins: Art.money)[br]
+## - [param row] (int) (optional, default 0): which row of the stack (0 lowest)[br]
+## - [param suffix] (String) (optional, default ""): a word after the number (" max")[br]
+## [b]Outputs:[/b] none.
+func popup(icon_id: String, amount: int, text := "", row := 0, suffix := "") -> void:
+	if get_parent() == null:
+		return
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 2)
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	line.z_index = 20
+	var color := Color("7ee081") if amount > 0 else Color("ff6b6b")
+	if text == "":
+		var icon := TextureRect.new()
+		icon.texture = Art.sprite(icon_id)
+		icon.custom_minimum_size = Vector2(10, 10)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = SIZE_SHRINK_CENTER
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		line.add_child(icon)
+		var l := Art.label("%+d%s" % [amount, suffix], 11, color)
+		l.add_theme_color_override("font_outline_color", Color.BLACK)
+		l.add_theme_constant_override("outline_size", 3)
+		line.add_child(l)
+	else:
+		var r := Art.rich_label("[color=#%s]%s[/color]%s" % [color.to_html(false), "+" if amount > 0 else "-", text], 11, color, false)
+		r.add_theme_color_override("font_outline_color", Color.BLACK)
+		r.add_theme_constant_override("outline_size", 3)
+		r.autowrap_mode = TextServer.AUTOWRAP_OFF
+		line.add_child(r)
+	line.modulate.a = 0.0
+	get_parent().add_child(line)
+	line.position = position + Vector2(4, -14 - row * POPUP_ROW)
+	var tw := line.create_tween()
+	tw.tween_interval(row * 0.08)  # a quick cascade, bottom row first
+	tw.tween_property(line, "modulate:a", 1.0, 0.1)
+	tw.parallel().tween_property(line, "position:y", line.position.y - POPUP_RISE, POPUP_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(line, "modulate:a", 0.0, 0.5).set_delay(POPUP_TIME - 0.5)
+	tw.tween_callback(line.queue_free)
 
 
 ## [b]_refresh[/b]() -> void[br]
@@ -175,14 +232,15 @@ static func _bust(tex: Texture2D, box: Vector2) -> Texture2D:
 
 
 ## [b]_snapshot[/b](h: Dictionary) -> Dictionary[br]
-## The shown hero's HP, coins and item count, to spot what changed.[br]
+## The shown hero's HP, coins, item count and stats, to spot what changed.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
-## [b]Outputs:[/b] Dictionary: {"hp", "coins", "items"}, empty for no hero
+## [b]Outputs:[/b] Dictionary: {"hp", "coins", "items", "stats"}, empty for no hero
 func _snapshot(h: Dictionary) -> Dictionary:
 	if h.is_empty():
 		return {}
-	return {"hp": h.hp, "coins": h.coins, "items": h.bag.filter(func(i): return i != "").size() + h.cantrips.size()}
+	return {"hp": h.hp, "coins": h.coins, "items": h.bag.filter(func(i): return i != "").size() + h.cantrips.size(),
+		"stats": Run.stats(h)}
 
 
 ## [b]_on_run_changed[/b]() -> void[br]
@@ -203,4 +261,20 @@ func _on_run_changed() -> void:
 			play("heal")
 		elif now.coins > _last.coins or now.items > _last.items:
 			play("loot")
+		# What changed, popping up in a stack.
+		var n := 0
+		if now.hp != _last.hp:
+			popup("i_hp", now.hp - _last.hp, "", n)
+			n += 1
+		if int(now.stats.hp) != int(_last.stats.hp):
+			popup("i_hp", int(now.stats.hp) - int(_last.stats.hp), "", n, " max")
+			n += 1
+		if now.coins != _last.coins:
+			popup("", now.coins - _last.coins, Art.money(absi(now.coins - _last.coins)), n)
+			n += 1
+		for k in POPUP_STATS:
+			var change := int(now.stats.get(k, 0)) - int(_last.stats.get(k, 0))
+			if change != 0:
+				popup(Art.STAT_ICONS[k], change, "", n)
+				n += 1
 	_last = now

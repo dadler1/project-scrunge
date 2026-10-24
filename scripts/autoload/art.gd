@@ -945,16 +945,24 @@ func icon_label(icon_id: String, text: String, size := 8, color := Color("eeeaff
 	return hb
 
 
-## [b]coin_row[/b](copper: int, size: int) -> HBoxContainer[br]
-## Money as a row of coins, each icon followed by its count (biggest coin first, see coins()).[br]
+## [b]coin_row[/b](copper: int, size: int, all: bool) -> HBoxContainer[br]
+## Money as a row of coins, each icon followed by its count (biggest coin first, see coins()). all:
+## gold, silver and copper are always shown, even at 0 (a purse: how much you have).[br]
 ## [b]Inputs:[/b][br]
 ## - [param copper] (int): the amount[br]
 ## - [param size] (int) (optional, default 8): the font size[br]
+## - [param all] (bool) (optional, default false): show every kind of coin, even at 0[br]
 ## [b]Outputs:[/b] HBoxContainer: the row
-func coin_row(copper: int, size := 8) -> HBoxContainer:
+func coin_row(copper: int, size := 8, all := false) -> HBoxContainer:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
-	for c in coins(copper):
+	var shown := coins(copper)
+	if all:
+		var counts := {}
+		for c in shown:
+			counts[c[0]] = c[1]
+		shown = ["gold", "silver", "copper"].map(func(k): return [k, counts.get(k, 0)])
+	for c in shown:
 		hb.add_child(icon_label(COIN_ICONS[c[0]], str(c[1]), size, COIN_COLORS[c[0]]))
 	hb.tooltip_text = words(Data.STAT_DESCS.coins)
 	hb.mouse_filter = Control.MOUSE_FILTER_STOP

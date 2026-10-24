@@ -8,16 +8,15 @@ extends Control
 ##
 ## [b]Relationships:[/b] extends Control; the door screen between rooms; reads Run (doors, floor
 ## step) and Net; the host collects votes and opens the chosen room (Net.goto_scene); uses
-## HeroStrip, HeroPortrait, RoomDots, BagButton and Inventory; holds the inner class DoorCard.[br]
+## TopBar, HeroPortrait, RoomDots and Inventory; holds the inner class DoorCard.[br]
 ## [b]Functions:[/b] _ready, _build, _open_inventory, _input, _unhandled_input, _peer_color,
 ## _refresh, _build_cards, _process, _on_door_pressed, _autoplay_vote, _on_peer_ready,
 ## _on_peer_left, _h_vote, _try_resolve, _p_votes, _p_open.
 
-const HeroStrip = preload("res://scripts/ui/hero_strip.gd")
+const TopBar = preload("res://scripts/ui/top_bar.gd")
 const HeroPortrait = preload("res://scripts/ui/hero_portrait.gd")
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const RoomDots = preload("res://scripts/ui/room_dots.gd")
-const BagButton = preload("res://scripts/ui/bag_button.gd")
 
 const OPEN_DELAY := 0.9
 
@@ -77,16 +76,12 @@ func _build() -> void:
 
 	# The controlled hero's stats on top with the Bag top-right, then the floor and the doors;
 	# their portrait bottom-left.
-	var top := Panel.new()
-	top.position = Vector2(8, 4)
-	top.size = Vector2(BagButton.RECT.position.x - 12, 24)
+	var top := TopBar.new()
+	top.bag_pressed.connect(_open_inventory)
 	add_child(top)
 	var mine: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id())
 	var shown: int = mine[0].id if not mine.is_empty() else (Run.heroes[0].id if not Run.heroes.is_empty() else -1)
-	var strip := HeroStrip.new()
-	strip.position = Vector2(8, 5)
-	top.add_child(strip)
-	strip.show_hero(shown)
+	top.show_hero(shown)
 	var portrait := HeroPortrait.new()
 	add_child(portrait)
 	portrait.show_hero(shown)
@@ -115,9 +110,6 @@ func _build() -> void:
 	_doors_row.size = Vector2(640, 196)
 	add_child(_doors_row)
 
-	var bag := BagButton.new()
-	bag.pressed.connect(_open_inventory)
-	add_child(bag)
 	_votes_label = Art.label("", 8, Color("b0a8e0"))
 	_votes_label.position = Vector2(HeroPortrait.CORNER.x + HeroPortrait.SIZE.x + 8, 330)
 	_votes_label.size = Vector2(500, 20)
