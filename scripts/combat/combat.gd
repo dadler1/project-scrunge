@@ -311,9 +311,9 @@ func _host_victory() -> void:
 	if kind == "boss":
 		unlocked += Progress.add("bosses_won")
 		unlocked += Progress.add("runs_won")
-	for name in unlocked:
-		Run.news.append("New cantrip unlocked: %s" % name)
-		Rules.log_event(events, "[color=#7fd8e8]New cantrip unlocked: %s![/color]" % name)
+	for line in unlocked:
+		Run.news.append(line)
+		Rules.log_event(events, "[color=#7fd8e8]%s![/color]" % line)
 	Run.sync()
 	_c_state.rpc(state, events)
 	_c_victory.rpc(_rewards)

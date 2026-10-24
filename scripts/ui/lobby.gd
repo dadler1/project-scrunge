@@ -1,11 +1,31 @@
 extends Control
+## Party Setup (single player) / Co-op Lobby. A row of class icons on top: clicking one picks it for
+## your hero and outlines it in your colour (other players' picks show in theirs). The big panel
+## below shows your hero's class: resources (HP, Mana, Stamina), stats, its two class abilities and
+## passive, and the starting items you take, worth up to Data.KIT_BUDGET points (see
+## Data.kit_problem). The back arrow (bottom-left) leaves; the host's forward arrow starts the run.
+
+const Rules = preload("res://scripts/combat/combat_rules.gd")
+const RichTip = preload("res://scripts/ui/rich_tip.gd")
+const NextArrow = preload("res://scripts/ui/next_arrow.gd")
 
 const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "dex": "i_dex", "int": "i_mag", "def": "i_dodge",
 	"pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
+const RESOURCES := ["hp", "mana", "stamina"]
+const STATS := ["dex", "int", "def", "pres", "mres", "spd"]
+const STAT_FULL := {"dex": "Dexterity", "int": "Intellect", "def": "Defense", "pres": "Phys. Resist", "mres": "Magic Resist",
+	"spd": "Speed"}
+const ICON := Vector2(52, 52)
+const ITEM_TILE := Vector2(36, 34)
+const MUTED := Color("8a80c0")
 
-var _list: VBoxContainer
-var _start: Button
+var _classes: HBoxContainer
+var _panel: Panel
 var _info: Label
+var _party: HBoxContainer
+var _start: NextArrow
+var _waiting: Label
+var _note: Label  # why the last item click didn't go through
 
 
 func _ready() -> void:
@@ -15,41 +35,63 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.02, 0.08, 0.45)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(shade)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(center)
-	var panel := PanelContainer.new()
-	center.add_child(panel)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(500, 0)
-	box.add_theme_constant_override("separation", 6)
-	panel.add_child(box)
-
-	var title_text := "Party Setup" if Net.mode == Net.Mode.SINGLE else "Co-op Lobby"
-	box.add_child(Art.label(title_text, 16, Color("f1c40f")))
-	_info = Art.label("", 9, Color("b0a8e0"))
+	var title := Art.label("Party Setup" if Net.mode == Net.Mode.SINGLE else "Co-op Lobby", 16, Color("f1c40f"))
+	title.position = Vector2(12, 4)
+	add_child(title)
+	_info = Art.label("", 7, Color("b0a8e0"))
+	_info.position = Vector2(150, 8)
+	_info.size = Vector2(478, 20)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	box.add_child(_info)
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_info)
 
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
-	box.add_child(_list)
+	_classes = HBoxContainer.new()
+	_classes.position = Vector2(0, 30)
+	_classes.size = Vector2(640, ICON.y)
+	_classes.alignment = BoxContainer.ALIGNMENT_CENTER
+	_classes.add_theme_constant_override("separation", 14)
+	add_child(_classes)
+	for c in Data.CLASS_ORDER:
+		var icon := _ClassIcon.new()
+		icon.cls = c
+		icon.picked.connect(_pick_class)
+		_classes.add_child(icon)
 
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 6)
-	box.add_child(buttons)
-	var back := Button.new()
-	back.text = "Leave"
+	_panel = Panel.new()
+	_panel.position = Vector2(8, 96)
+	_panel.size = Vector2(624, 230)
+	add_child(_panel)
+
+	var back := TextureButton.new()
+	back.texture_normal = Art.icon("back")
+	back.ignore_texture_size = true
+	back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	back.position = Vector2(4, NextArrow.RECT.position.y + 2)
+	back.size = Vector2(20, 20)
+	back.tooltip_text = "Leave"
 	back.pressed.connect(Net.leave)
-	buttons.add_child(back)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-	buttons.add_child(spacer)
-	_start = Button.new()
-	_start.text = "Start Run"
+	back.mouse_entered.connect(func(): back.self_modulate = NextArrow.HOVER_TINT)
+	back.mouse_exited.connect(func(): back.self_modulate = Color.WHITE)
+	add_child(back)
+	_party = HBoxContainer.new()
+	_party.position = Vector2(34, NextArrow.RECT.position.y + 4)
+	_party.add_theme_constant_override("separation", 12)
+	add_child(_party)
+	_start = NextArrow.new()
 	_start.pressed.connect(Net.start_run)
-	buttons.add_child(_start)
+	add_child(_start)
+	_start.tooltip_text = "Start the run"
+	_waiting = Art.label("Waiting for the host to start...", 8, MUTED)
+	_waiting.position = Vector2(380, NextArrow.RECT.position.y + 8)
+	_waiting.size = Vector2(250, 12)
+	_waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_waiting)
 
 	Net.roster_changed.connect(_refresh)
 	_refresh()
@@ -67,67 +109,326 @@ func _autostart() -> void:
 		Net.start_run()
 
 
-func _refresh() -> void:
-	for c in _list.get_children():
-		c.queue_free()
+## My hero in the roster (empty until the host has added it).
+func _mine() -> Dictionary:
 	for h in Net.heroes:
-		_list.add_child(_hero_row(h))
+		if h.owner == Net.my_id():
+			return h
+	return {}
 
-	var lines := []
+
+func _refresh() -> void:
 	match Net.mode:
-		Net.Mode.SINGLE:
-			lines.append("Choose your hero. (Each hero needs its own player: up to %d in co-op.)" % Data.MAX_PARTY)
 		Net.Mode.HOST:
 			var ips := Array(IP.get_local_addresses()).filter(
 				func(a): return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254"))
-			lines.append("Hosting on port %d. Friends join with your IP: %s" % [Net.DEFAULT_PORT, ", ".join(ips)])
-			lines.append("(Over the internet, forward UDP port %d or use a VPN like Tailscale/ZeroTier.)" % Net.DEFAULT_PORT)
+			_info.text = "Hosting on port %d. Friends join with your IP: %s\n(Over the internet, forward UDP port %d or use Tailscale/ZeroTier.)" % [
+				Net.DEFAULT_PORT, ", ".join(ips), Net.DEFAULT_PORT]
 		Net.Mode.CLIENT:
-			lines.append("Connected. Waiting for the host to start the run.")
-	_info.text = "\n".join(lines)
+			_info.text = "Connected."
+		_:
+			_info.text = ""
+	var mine := _mine()
+	for icon in _classes.get_children():
+		icon.owners = Net.heroes.filter(func(h): return h["class"] == icon.cls).map(func(h): return h.owner)
+		icon.mine = not mine.is_empty() and mine["class"] == icon.cls
+		icon.queue_redraw()
 	_start.visible = Net.is_host()
-	_start.disabled = Net.heroes.is_empty()
+	_start.set_enabled(not Net.heroes.is_empty())
+	_waiting.visible = not Net.is_host()
+	_build_party()
+	_build_panel(mine)
 
 
-func _hero_row(h: Dictionary) -> Control:
-	var mine: bool = h.owner == Net.my_id()
-	var row := PanelContainer.new()
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
-	row.add_child(hb)
+## Co-op: everyone's hero along the bottom, named in their player's colour.
+func _build_party() -> void:
+	for c in _party.get_children():
+		c.queue_free()
+	if Net.mode == Net.Mode.SINGLE:
+		return
+	for h in Net.heroes:
+		var tr := TextureRect.new()
+		tr.texture = Art.hero_sprite(h["class"], _worn(h.get("kit", [])))
+		tr.custom_minimum_size = Vector2(16, 16)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.flip_h = true
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		row.add_child(tr)
+		row.add_child(Art.label(h.name + (" (you)" if h.owner == Net.my_id() else ""), 8, Net.peer_color(h.owner)))
+		_party.add_child(row)
 
-	var portrait := TextureRect.new()
-	portrait.texture = Art.hero_sprite(h["class"])
-	portrait.custom_minimum_size = Vector2(32, 32)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.flip_h = true
-	hb.add_child(portrait)
 
-	# Name, a one-line class blurb, then the class's base stats as icons (hover one for its name).
-	var info := VBoxContainer.new()
-	info.custom_minimum_size = Vector2(196, 0)
-	info.add_theme_constant_override("separation", 1)
-	var name_text: String = h.name + ("  (you)" if mine else "")
-	info.add_child(Art.label(name_text, 10, Color("f1c40f") if mine else Color("eeeaff")))
+## The gear a kit puts on the hero (the first piece for each slot), for their sprite.
+static func _worn(kit: Array) -> Dictionary:
+	var gear := {}
+	for id in kit:
+		var slot: String = Data.EQUIPMENT.get(id, {}).get("slot", "")
+		if slot != "" and not gear.has(slot):
+			gear[slot] = id
+	return gear
+
+
+func _build_panel(h: Dictionary) -> void:
+	for c in _panel.get_children():
+		c.queue_free()
+	if h.is_empty():
+		return
 	var cls: Dictionary = Data.CLASSES[h["class"]]
-	info.add_child(Art.label("%s: %s" % [cls.name, cls.desc], 7, Color("b0a8e0")))
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 5)
-	for k in STAT_ICONS:
-		var s := Art.icon_label(STAT_ICONS[k], str(cls.stats[k]), 7, Color("eeeaff"))
-		s.tooltip_text = "%s: %s" % [Data.STAT_NAMES[k], Data.STAT_DESCS[k]]
-		s.mouse_filter = MOUSE_FILTER_STOP
-		stats.add_child(s)
-	info.add_child(stats)
-	hb.add_child(info)
+	var kit: Array = h.get("kit", cls.kit)
+	var worn := _worn(kit)
+	var bonus := {}
+	for id in worn.values():
+		for k in Data.EQUIPMENT[id].stats:
+			bonus[k] = bonus.get(k, 0) + Data.EQUIPMENT[id].stats[k]
 
-	for c in Data.CLASS_ORDER:
-		var b := Button.new()
-		b.text = Data.CLASSES[c].name
-		b.toggle_mode = true
-		b.button_pressed = h["class"] == c
-		b.disabled = not mine
-		b.pressed.connect(Net.request_class.bind(h.id, c))
-		hb.add_child(b)
+	var name := Art.label(cls.name, 14, Color("f1c40f"))
+	name.position = Vector2(10, 4)
+	_panel.add_child(name)
+	var desc := Art.label(cls.desc, 8, Color("d0c8f0"))
+	desc.position = Vector2(110, 10)
+	_panel.add_child(desc)
+
+	# Resource panel: a narrow strip with the class's HP, Mana and Stamina.
+	var res := PanelContainer.new()
+	res.position = Vector2(8, 28)
+	res.size = Vector2(608, 20)
+	_panel.add_child(res)
+	var res_row := HBoxContainer.new()
+	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_row.add_theme_constant_override("separation", 40)
+	res.add_child(res_row)
+	for k in RESOURCES:
+		res_row.add_child(_stat_label(k, cls.stats[k], bonus.get(k, 0), Data.STAT_NAMES[k]))
+
+	# The hero as they'd start, wearing the kit's gear.
+	var hero := TextureRect.new()
+	hero.texture = Art.hero_sprite(h["class"], worn)
+	hero.position = Vector2(8, 60)
+	hero.size = Vector2(72, 72)
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.flip_h = true
+	_panel.add_child(hero)
+
+	# Stat panel: one stat per row.
+	var stats := VBoxContainer.new()
+	stats.position = Vector2(88, 56)
+	stats.custom_minimum_size = Vector2(118, 0)
+	stats.add_theme_constant_override("separation", 3)
+	_panel.add_child(stats)
+	stats.add_child(Art.label("Stats", 9, Color("f1c40f")))
+	for k in STATS:
+		stats.add_child(_stat_label(k, cls.stats[k], bonus.get(k, 0), STAT_FULL[k]))
+
+	# Ability panel: basic, special, passive.
+	var abilities := VBoxContainer.new()
+	abilities.position = Vector2(214, 56)
+	abilities.custom_minimum_size = Vector2(144, 0)
+	abilities.add_theme_constant_override("separation", 4)
+	_panel.add_child(abilities)
+	abilities.add_child(Art.label("Abilities", 9, Color("f1c40f")))
+	var user: Dictionary = Run.stats({"class": h["class"], "equipment": worn, "boons": [], "curses": []})
+	user.max_hp = user.hp
+	user.max_mana = user.mana
+	for i in 2:
+		var id: String = cls.abilities[i]
+		var tag: String = ["Basic ability", "Special ability"][i]
+		abilities.add_child(_tile(Art.action_icon(id), Data.action(id).name, tag, Rules.action_tooltip(id, user, tag)))
+	var p: Dictionary = cls.passive
+	abilities.add_child(_tile(Art.sprite("p_" + p.id if Art.has_sprite("p_" + p.id) else "s_passive"), p.name, "Passive",
+		"%s\tPassive\n~Always on\n%s" % [p.name, p.desc]))
+
+	_build_items(h, kit)
+
+
+## Item selection panel: every starting item as a tile with its cost in pips; click to take it
+## or put it back. Locked ones are dark, with their unlock goal on hover.
+func _build_items(h: Dictionary, kit: Array) -> void:
+	var box := VBoxContainer.new()
+	box.position = Vector2(366, 56)
+	box.custom_minimum_size = Vector2(250, 0)
+	box.add_theme_constant_override("separation", 3)
+	_panel.add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(Art.label("Starting items", 9, Color("f1c40f")))
+	var budget := _Pips.new()
+	budget.total = Data.KIT_BUDGET
+	budget.filled = Data.kit_points(kit)
+	budget.big = true
+	budget.size_flags_vertical = SIZE_SHRINK_CENTER
+	budget.tooltip_text = "Points: %d of %d spent. Take any items that fit; only one of each, and only one powerful item (%d+ points)." % [
+		Data.kit_points(kit), Data.KIT_BUDGET, Data.KIT_POWERFUL]
+	head.add_child(budget)
+	box.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 3)
+	box.add_child(grid)
+	var pool := Progress.kit_pool()
+	for id in Data.KIT_POINTS:
+		grid.add_child(_item_tile(h, kit, id, pool.has(id)))
+	_note = Art.label("", 7, Color("ff8a80"))
+	box.add_child(_note)
+
+
+func _item_tile(h: Dictionary, kit: Array, id: String, unlocked: bool) -> Control:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = kit.has(id)
+	b.custom_minimum_size = ITEM_TILE
+	b.focus_mode = FOCUS_NONE
+	var icon := TextureRect.new()
+	icon.texture = Art.item_icon(id)
+	icon.position = Vector2(8, 2)
+	icon.size = Vector2(20, 20)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	var cost := _Pips.new()
+	cost.total = Data.KIT_POINTS[id]
+	cost.filled = cost.total
+	cost.powerful = cost.total >= Data.KIT_POWERFUL
+	cost.position = Vector2(0, 25)
+	cost.size = Vector2(ITEM_TILE.x, 6)
+	cost.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(cost)
+	var tip := Rules.gear_tooltip(id) if Data.is_gear(id) else Rules.action_tooltip(id, Data.CLASSES[h["class"]].stats)
+	if not unlocked:
+		b.disabled = true
+		b.modulate = Color(0.45, 0.42, 0.55)
+		tip = "%s\tLocked\n~Unlock: %s" % [Data.item_name(id), Data.KIT_UNLOCKS.get(id, {}).get("desc", "?")]
+	RichTip.attach(b, tip)
+	b.pressed.connect(_toggle_item.bind(id))
+	return b
+
+
+func _toggle_item(id: String) -> void:
+	var h := _mine()
+	if h.is_empty():
+		return
+	var kit: Array = h.get("kit", []).duplicate()
+	if kit.has(id):
+		kit.erase(id)
+	else:
+		kit.append(id)
+	var why := Data.kit_problem(kit, Progress.kit_pool())
+	if why != "":
+		_refresh()  # undo the button's own toggle
+		_note.text = why
+		return
+	h.kit = kit  # shown right away; the host's roster confirms it
+	Net.request_kit(h.id, kit)
+	_refresh()
+
+
+func _pick_class(cls: String) -> void:
+	var h := _mine()
+	if not h.is_empty():
+		Net.request_class(h.id, cls)
+
+
+## A stat as icon, name and value, with any bonus from the starting gear in green.
+func _stat_label(k: String, value: int, bonus: int, label: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = MOUSE_FILTER_STOP
+	row.tooltip_text = Data.STAT_DESCS[k]
+	var icon := TextureRect.new()
+	icon.texture = Art.sprite(STAT_ICONS[k])
+	icon.custom_minimum_size = Vector2(10, 10)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(icon)
+	var name := Art.label(label, 8, Color("d0c8f0"))
+	if not k in RESOURCES:
+		name.custom_minimum_size.x = 70
+	row.add_child(name)
+	row.add_child(Art.label(str(value), 8, Color("eeeaff")))
+	if bonus != 0:
+		row.add_child(Art.label("%+d" % bonus, 8, Color("7ee081") if bonus > 0 else Color("ff8a80")))
 	return row
+
+
+## An ability or passive: icon, name, a small tag under it; the full card on hover.
+func _tile(tex: Texture2D, title: String, tag: String, tip: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = MOUSE_FILTER_STOP
+	RichTip.attach(row, tip)
+	var frame := PanelContainer.new()
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	var icon := TextureRect.new()
+	icon.texture = tex
+	icon.custom_minimum_size = Vector2(20, 20)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.add_child(icon)
+	row.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(Art.label(title, 9, Color("eeeaff")))
+	col.add_child(Art.label(tag, 7, MUTED))
+	row.add_child(col)
+	return row
+
+
+## A class to pick: its hero in a frame, outlined in the colour of every player who picked it
+## (thicker for you), its name under it. Hover lights it up.
+class _ClassIcon extends Control:
+	signal picked(cls: String)
+	var cls := ""
+	var owners: Array = []
+	var mine := false
+	var _hover := false
+
+	func _ready() -> void:
+		custom_minimum_size = ICON + Vector2(0, 10)
+		mouse_filter = MOUSE_FILTER_STOP
+		var c: Dictionary = Data.CLASSES[cls]
+		tooltip_text = "%s: %s" % [c.name, c.desc]
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; queue_redraw())
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			picked.emit(cls)
+			accept_event()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, ICON)
+		draw_rect(r, Color("2a2440") if _hover else Color("1d1830"))
+		draw_texture_rect(Art.hero_sprite(cls), r.grow(-4), false)
+		var i := 0
+		for o in owners:
+			draw_rect(r.grow(-i * 3.0), Net.peer_color(o), false, 3.0 if (mine and o == Net.my_id()) else 2.0)
+			i += 1
+		if owners.is_empty():
+			draw_rect(r, Color("5a5080") if _hover else Color("3a3358"), false, 1.0)
+		draw_string(get_theme_default_font(), Vector2(0, ICON.y + 9), Data.CLASSES[cls].name, HORIZONTAL_ALIGNMENT_CENTER,
+			ICON.x, 8, Net.peer_color(Net.my_id()) if mine else Color("b0a8e0"))
+
+
+## A row of point pips: filled ones in gold (red-orange for a powerful item), the rest dark.
+class _Pips extends Control:
+	var total := 1
+	var filled := 0
+	var powerful := false
+	var big := false
+
+	func _ready() -> void:
+		if big:
+			custom_minimum_size = Vector2(total * 7, 6)
+
+	func _draw() -> void:
+		var step := 7.0 if big else 4.0
+		var dot := Vector2(5, 5) if big else Vector2(3, 3)
+		var x0 := (size.x - total * step + (step - dot.x)) / 2.0
+		for i in total:
+			var col := (Color("ff7a5c") if powerful else Color("f1c40f")) if i < filled else Color("3a3358")
+			draw_rect(Rect2(Vector2(x0 + i * step, (size.y - dot.y) / 2.0), dot), col)

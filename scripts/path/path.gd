@@ -15,7 +15,6 @@ const RoomDots = preload("res://scripts/ui/room_dots.gd")
 const BagButton = preload("res://scripts/ui/bag_button.gd")
 
 const OPEN_DELAY := 0.9
-const PEER_COLORS := [Color("f1c40f"), Color("7fd8e8"), Color("ff7eb6"), Color("8fd14f")]
 
 var votes := {}  # peer id -> door index, as last broadcast by the host
 var _voting_open := false
@@ -133,10 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _peer_color(peer: int) -> Color:
-	var ids: Array = Net.players.keys()
-	ids.sort()
-	var i := ids.find(peer)
-	return PEER_COLORS[i % PEER_COLORS.size()] if i >= 0 else Color.WHITE
+	return Net.peer_color(peer)
 
 
 func _refresh() -> void:

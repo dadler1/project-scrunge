@@ -10,6 +10,8 @@ signal session_ended(reason: String)
 signal peer_scene_ready(id: int)
 
 const DEFAULT_PORT := 24545
+# Each player's colour (votes, Party Setup outlines), by join order.
+const PEER_COLORS := [Color("f1c40f"), Color("7fd8e8"), Color("ff7eb6"), Color("8fd14f")]
 const COMBAT_SCENE := "res://scenes/combat.tscn"
 const PATH_SCENE := "res://scenes/path.tscn"
 const DRAFT_SCENE := "res://scenes/events/draft.tscn"
@@ -209,7 +211,7 @@ func _add_hero(owner: int, hero_name: String) -> void:
 		hero_name = _fresh_name()
 	if players.has(owner):
 		players[owner].name = hero_name  # a player goes by their hero's name
-	heroes.append({"id": _next_hero_id, "owner": owner, "name": hero_name, "class": cls})
+	heroes.append({"id": _next_hero_id, "owner": owner, "name": hero_name, "class": cls, "kit": Data.CLASSES[cls].kit.duplicate()})
 	_next_hero_id += 1
 
 
@@ -220,6 +222,14 @@ func _fresh_name() -> String:
 	var free: Array = Data.HERO_NAMES.filter(func(n): return not taken.has(n))
 	return free.pick_random() if not free.is_empty() else Data.HERO_NAMES.pick_random()
 
+
+
+## A player's colour: the host first, then by join order.
+func peer_color(peer: int) -> Color:
+	var ids: Array = players.keys()
+	ids.sort()
+	var i := ids.find(peer)
+	return PEER_COLORS[i % PEER_COLORS.size()] if i >= 0 else Color.WHITE
 
 
 func request_class(hero_id: int, cls: String) -> void:
@@ -235,7 +245,28 @@ func _set_class(hero_id: int, cls: String) -> void:
 		return
 	for h in heroes:
 		if h.id == hero_id and h.owner == sender_id():
+			if h["class"] != cls:
+				h.kit = Data.CLASSES[cls].kit.duplicate()  # a new class starts from its own kit
 			h["class"] = cls
+	_broadcast_roster()
+
+
+## Party Setup: this player's hero starts with these items (see Data.kit_problem). Each player's
+## own unlocks decide what they may pick, so the host only checks the budget and the limits.
+func request_kit(hero_id: int, kit: Array) -> void:
+	if is_host():
+		_set_kit(hero_id, kit)
+	else:
+		_set_kit.rpc_id(1, hero_id, kit)
+
+
+@rpc("any_peer", "reliable")
+func _set_kit(hero_id: int, kit: Array) -> void:
+	if not is_host() or Data.kit_problem(kit, Data.KIT_POINTS.keys()) != "":
+		return
+	for h in heroes:
+		if h.id == hero_id and h.owner == sender_id():
+			h.kit = kit.duplicate()
 	_broadcast_roster()
 
 

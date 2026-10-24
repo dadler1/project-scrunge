@@ -64,33 +64,29 @@ const CLASSES := {
 		"name": "Warrior",
 		"desc": "Tough front-liner who grows stronger with every blow taken.",
 		"stats": {"hp": 60, "mana": 10, "stamina": 30, "dex": 4, "pow": 7, "int": 2, "def": 5, "pres": 6, "mres": 2, "spd": 4},
-		"abilities": ["strike", "iron_will"], "weapon": "iron_sword",
+		"abilities": ["strike", "iron_will"], "kit": ["iron_sword", "health_potion"],
 		"passive": {"id": "combat_rage", "name": "Combat Rage", "desc": "+1 {sta} every time you're hit."},
-		"items": ["health_potion", "health_potion"],
 	},
 	"hunter": {
 		"name": "Hunter",
 		"desc": "Quick marksman who wounds and bleeds foes.",
 		"stats": {"hp": 45, "mana": 15, "stamina": 25, "dex": 7, "pow": 6, "int": 3, "def": 6, "pres": 3, "mres": 3, "spd": 7},
-		"abilities": ["aimed_shot", "throw_hatchet"], "weapon": "short_bow",
+		"abilities": ["aimed_shot", "throw_hatchet"], "kit": ["short_bow", "health_potion", "throwing_knife"],
 		"passive": {"id": "keen_eye", "name": "Keen Eye", "desc": "+5% damage per {spd} you have over the target (max +30%); -10% when slower."},
-		"items": ["health_potion", "throwing_knife"],
 	},
 	"mage": {
 		"name": "Mage",
 		"desc": "Fragile caster who rains fire on every foe.",
 		"stats": {"hp": 35, "mana": 40, "stamina": 10, "dex": 5, "pow": 2, "int": 11, "def": 4, "pres": 1, "mres": 6, "spd": 5},
-		"abilities": ["arcane_bolt", "meteor"], "weapon": "apprentice_staff",
+		"abilities": ["arcane_bolt", "meteor"], "kit": ["apprentice_staff", "health_potion", "bomb"],
 		"passive": {"id": "arcane_flow", "name": "Arcane Flow", "desc": "Perfect spells refund half their {mana}."},
-		"items": ["health_potion", "bomb"],
 	},
 	"rogue": {
 		"name": "Rogue",
 		"desc": "Quick striker with a poison for every fight.",
 		"stats": {"hp": 40, "mana": 12, "stamina": 28, "dex": 8, "pow": 6, "int": 3, "def": 7, "pres": 2, "mres": 3, "spd": 9},
-		"abilities": ["poison_blade", "apply_poison"], "weapon": "dagger",
+		"abilities": ["poison_blade", "apply_poison"], "kit": ["dagger", "health_potion", "bomb"],
 		"passive": {"id": "opportunist", "name": "Opportunist", "desc": "Every melee hit adds a stack of your coated poison."},
-		"items": ["health_potion", "bomb"],
 	},
 }
 const CLASS_ORDER := ["warrior", "hunter", "mage", "rogue"]
@@ -274,6 +270,41 @@ const BAG_SIZE := 12      # bag slots per hero (gear and items; cantrips live se
 const COINS := ["gold", "silver", "copper"]  # biggest first; money is kept as a copper total
 const COIN_VALUES := {"gold": 100, "silver": 10, "copper": 1}
 const SELL_RATIO := 0.5   # merchants buy at half the base price
+
+# ---------------------------------------------------------------- starting kit
+# In Party Setup each hero picks what they start with (gear included) from the unlocked items:
+# up to KIT_BUDGET points in all, at most one copy of anything, and at most one "powerful" item
+# (KIT_POWERFUL points or more). A class's "kit" is its pre-selected default. Items outside
+# KIT_STARTERS unlock through KIT_UNLOCKS: lifetime counters, like cantrips (see Progress).
+const KIT_BUDGET := 8
+const KIT_POWERFUL := 4
+const KIT_POINTS := {
+	"health_potion": 1, "throwing_knife": 1, "smelling_salts": 1,
+	"bomb": 2, "iron_sword": 2, "short_bow": 2, "apprentice_staff": 2, "dagger": 2, "leather_vest": 2,
+	"elixir": 3, "rusty_sword": 3, "lucky_charm": 3, "focus_ring": 3, "warding_charm": 3, "mage_robe": 3,
+	"hunting_bow": 4, "bone_knife": 4, "mana_amulet": 4, "chainmail": 4,
+	"oak_staff": 5, "giants_belt": 5,
+	"war_axe": 6,
+}
+# Offered from the start: every 1-2 point item (each class's own weapon among them).
+const KIT_STARTERS := ["health_potion", "throwing_knife", "smelling_salts", "bomb", "iron_sword", "short_bow",
+	"apprentice_staff", "dagger", "leather_vest"]
+const KIT_UNLOCKS := {
+	"elixir": {"counter": "combats_won", "need": 3, "desc": "Win 3 fights"},
+	"rusty_sword": {"counter": "combats_won", "need": 8, "desc": "Win 8 fights"},
+	"mage_robe": {"counter": "combats_won", "need": 12, "desc": "Win 12 fights"},
+	"chainmail": {"counter": "combats_won", "need": 20, "desc": "Win 20 fights"},
+	"lucky_charm": {"counter": "unknown_rooms", "need": 6, "desc": "Enter 6 Unknown rooms"},
+	"warding_charm": {"counter": "unknown_rooms", "need": 10, "desc": "Enter 10 Unknown rooms"},
+	"focus_ring": {"counter": "perfect_defenses", "need": 25, "desc": "Land 25 Perfect defense beats"},
+	"mana_amulet": {"counter": "perfect_defenses", "need": 50, "desc": "Land 50 Perfect defense beats"},
+	"hunting_bow": {"counter": "elites_won", "need": 2, "desc": "Defeat 2 elites"},
+	"bone_knife": {"counter": "elites_won", "need": 3, "desc": "Defeat 3 elites"},
+	"oak_staff": {"counter": "bosses_won", "need": 1, "desc": "Defeat a floor boss"},
+	"giants_belt": {"counter": "bosses_won", "need": 2, "desc": "Defeat 2 floor bosses"},
+	"war_axe": {"counter": "runs_won", "need": 1, "desc": "Win a run"},
+}
+
 
 # ---------------------------------------------------------------- statuses
 # {pct} = amount as a percentage, {amt} = amount as a number. stack: re-applying adds up.
@@ -652,6 +683,38 @@ func sell_price(id: String) -> int:
 
 func is_gear(id: String) -> bool:
 	return EQUIPMENT.has(id)
+
+
+## A consumable's or a piece of gear's name.
+func item_name(id: String) -> String:
+	return EQUIPMENT[id].name if EQUIPMENT.has(id) else ACTIONS.get(id, {}).get("name", id)
+
+
+## Points a starting kit costs (see KIT_BUDGET).
+func kit_points(kit: Array) -> int:
+	var total := 0
+	for id in kit:
+		total += KIT_POINTS.get(id, 0)
+	return total
+
+
+## Why a starting kit isn't allowed, or "" when it is: a locked or unknown item, a second copy,
+## more than one powerful item, or over budget. unlocked: what the player has unlocked.
+func kit_problem(kit: Array, unlocked: Array) -> String:
+	var powerful := 0
+	for i in kit.size():
+		var id: String = kit[i]
+		if not KIT_POINTS.has(id) or not unlocked.has(id):
+			return "%s isn't unlocked" % item_name(id)
+		if kit.find(id) != i:
+			return "Only one of each item"
+		if KIT_POINTS[id] >= KIT_POWERFUL:
+			powerful += 1
+	if powerful > 1:
+		return "Only one powerful item"
+	if kit_points(kit) > KIT_BUDGET:
+		return "Not enough points"
+	return ""
 
 
 ## One-line description of a piece of gear, e.g. "Sword - 4 damage, medium (85% of strength). SPD -1".

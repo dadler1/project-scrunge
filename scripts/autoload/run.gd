@@ -29,16 +29,23 @@ func host_start(roster: Array) -> void:
 	heroes.clear()
 	for r in roster:
 		var cls: Dictionary = Data.CLASSES[r["class"]]
+		var kit: Array = r.get("kit", cls.kit)
 		var h := {
 			"id": r.id, "owner": r.owner, "name": r.name, "class": r["class"],
 			"hp": 0, "coins": int(Net.args.get("coins", "0")),  # --coins=<copper>: debug money
-			"equipment": {"weapon": cls.weapon, "armor": "", "trinket": ""},
+			"equipment": {"weapon": "", "armor": "", "trinket": ""},
 			"bag": [], "cantrips": [], "evolved": {}, "boons": [], "curses": [],
 		}
 		for i in Data.BAG_SIZE:
 			h.bag.append("")
-		for item in cls.items:
-			give_item(h, item)
+		# The starting kit (Party Setup): the first piece of gear for each slot is worn, the rest
+		# goes in the bag.
+		for item in kit:
+			var slot: String = Data.EQUIPMENT.get(item, {}).get("slot", "")
+			if slot != "" and h.equipment[slot] == "":
+				h.equipment[slot] = item
+			else:
+				give_item(h, item)
 		h.hp = stats(h).hp
 		heroes.append(h)
 	if Net.args.has("seed"):
