@@ -41,7 +41,7 @@ const QTE_SCRIPTS := {
 	"mash": preload("res://scripts/qte/mash_qte.gd"),
 	"direction": preload("res://scripts/qte/direction_qte.gd"),
 }
-const PANEL_Y := 262.0
+const PANEL_Y := 258.0
 # What the Defend! prompt calls each defense minigame.
 const DEFENSE_KINDS := {"rhythm": "rhythm", "mash": "brace", "direction": "sidestep", "sequence": "counter-spell",
 	"timing": "block"}
@@ -62,9 +62,9 @@ const BUTTONS_RECT := Rect2(RES_RECT.end.x + HUD_PAD, PANEL_Y + HUD_PAD, 220, HU
 const LOG_RECT := Rect2(BUTTONS_RECT.end.x + HUD_PAD, PANEL_Y + HUD_PAD, 640.0 - HUD_PAD - (BUTTONS_RECT.end.x + HUD_PAD), HUD_H)
 const MENU_COLS := 2
 const MENU_ROWS := 4
-const MENU_GAP := 3.0
-const BACK_SLOT := 2  # the back button sits under the first row's first button
-const BUTTON_H := floorf((HUD_H - MENU_GAP * (MENU_ROWS - 1)) / MENU_ROWS)
+const MENU_GAP := 2.0
+const BACK_H := 13.0  # the back bar under the buttons, as wide as the grid
+const BUTTON_H := floorf((HUD_H - BACK_H - 3.0 - MENU_GAP * (MENU_ROWS - 1)) / MENU_ROWS)
 const BUTTON_W := floorf((220 - MENU_GAP * (MENU_COLS - 1)) / MENU_COLS)
 const CANTRIPS_RIGHT := 501.0  # the cantrip icons end here, just left of the room circles
 # What each of the Rogue's poisons does, for the Apply Poison choice.
@@ -121,6 +121,7 @@ var _log: RichTextLabel
 var _menu_title: Label  # the prompt over the buttons ("Click a target", the defense alert...)
 var _menu_grid: GridContainer
 var _menu_back := Callable()  # what the menu's back button does (none on the top menu)
+var _back_bar: Control  # under the button grid: the back button, or an empty bar on the top menu
 
 var _menu_timer: ProgressBar
 var _overlay_layer: Control
@@ -213,11 +214,15 @@ func _ready() -> void:
 	_build_resources()
 	_menu_grid = GridContainer.new()
 	_menu_grid.position = BUTTONS_RECT.position
-	_menu_grid.size = BUTTONS_RECT.size
+	_menu_grid.size = BUTTONS_RECT.size - Vector2(0, BACK_H + 3.0)
 	_menu_grid.columns = MENU_COLS
 	_menu_grid.add_theme_constant_override("h_separation", int(MENU_GAP))
 	_menu_grid.add_theme_constant_override("v_separation", int(MENU_GAP))
 	add_child(_menu_grid)
+	_back_bar = Control.new()
+	_back_bar.position = Vector2(BUTTONS_RECT.position.x, BUTTONS_RECT.end.y - BACK_H)
+	_back_bar.size = Vector2(BUTTONS_RECT.size.x, BACK_H)
+	add_child(_back_bar)
 	# The prompt sits on the floor just above the buttons, outlined so it reads over the battlefield.
 	_menu_title = Art.label("", 9, Color("f1c40f"))
 	_menu_title.position = Vector2(BUTTONS_RECT.position.x - 40, PANEL_Y - 15)
@@ -905,10 +910,12 @@ func _set_waiting(text: String) -> void:
 func _clear_menu() -> void:
 	if _menu_timer.get_parent():
 		_menu_timer.get_parent().remove_child(_menu_timer)  # it may sit on the Defend! button
-	for c in _menu_grid.get_children():
-		_menu_grid.remove_child(c)
-		c.queue_free()
+	for box in [_menu_grid, _back_bar]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
 	_menu_grid.columns = MENU_COLS
+	_back_bar.visible = true
 	_menu_back = Callable()
 	_menu_timer.visible = false
 	for v in _views.values():
@@ -950,10 +957,10 @@ func _add_button(text: String, cb: Callable, disabled := false, brief := "", ico
 
 
 ## [b]_fit_menu[/b]() -> void[br]
-## Lays the menu out as its 4 rows of 2: the buttons in order, the back button (if any) under the
-## first one (BACK_SLOT), and the slots left over as greyed-out empty boxes. Every captioned button
-## gets the same width and font, shrunk only if a caption wouldn't fit otherwise (see
-## Art.fit_buttons).[br]
+## Lays the menu out as its 4 rows of 2: the buttons in order and the slots left over as greyed-out
+## empty boxes; the back button (if any) goes in the bar under the grid, which is empty otherwise.
+## Every captioned button gets the same width and font, shrunk only if a caption wouldn't fit
+## otherwise (see Art.fit_buttons).[br]
 ## [b]Inputs:[/b] none.[br]
 ## [b]Outputs:[/b] none.
 func _fit_menu() -> void:
@@ -962,17 +969,16 @@ func _fit_menu() -> void:
 	buttons = buttons.filter(func(b): return not b.has_meta("back"))
 	for b in _menu_grid.get_children():
 		_menu_grid.remove_child(b)
-	var slots := maxi(MENU_COLS * MENU_ROWS, buttons.size() + back.size())
-	for i in slots:
-		var b: Control
-		if not back.is_empty() and i == BACK_SLOT:
-			b = back[0]
-		elif not buttons.is_empty():
-			b = buttons.pop_front()
-		else:
-			b = _empty_slot()
-		_menu_grid.add_child(b)
+	for i in maxi(MENU_COLS * MENU_ROWS, buttons.size()):
+		_menu_grid.add_child(buttons.pop_front() if not buttons.is_empty() else _empty_slot())
 	Art.fit_buttons(_menu_grid.get_children(), BUTTON_W, true)
+	for c in _back_bar.get_children():
+		_back_bar.remove_child(c)
+		c.queue_free()
+	var bar: Control = back[0] if not back.is_empty() else _empty_slot()
+	bar.custom_minimum_size = _back_bar.size
+	bar.size = _back_bar.size
+	_back_bar.add_child(bar)
 
 
 ## [b]_empty_slot[/b]() -> Control[br]
@@ -988,14 +994,14 @@ func _empty_slot() -> Control:
 
 
 ## [b]_add_back_button[/b](cb: Callable) -> Button[br]
-## An icon-only back arrow (Esc does the same).[br]
+## An icon-only back arrow, in the bar under the buttons (Esc does the same).[br]
 ## [b]Inputs:[/b][br]
 ## - [param cb] (Callable): what going back does[br]
 ## [b]Outputs:[/b] Button: the button
 func _add_back_button(cb: Callable) -> Button:
 	var b := _add_button("", cb, false, "Back (Esc)", "hud_back")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.add_theme_constant_override("icon_max_width", 20)
+	b.add_theme_constant_override("icon_max_width", 14)
 	b.set_meta("back", true)
 	_menu_back = cb
 	return b
@@ -1441,8 +1447,9 @@ func _counter(kind: String, target: Dictionary, attacker: Dictionary, action: Di
 ## - [param target] (Dictionary): the defending hero[br]
 ## [b]Outputs:[/b] none.
 func _defend_prompt(target: Dictionary) -> void:
-	# One big button over the whole button widget, its countdown bar along its bottom.
+	# One big button over the whole button widget (back bar included), its countdown along its bottom.
 	_menu_grid.columns = 1
+	_back_bar.visible = false
 	var b := Button.new()
 	b.text = "DEFEND!"
 	b.icon = Art.sprite("i_def")
