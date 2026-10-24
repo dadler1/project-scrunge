@@ -32,7 +32,7 @@ func host_build() -> Dictionary:
 			var u: Dictionary = Data.UNLOCKS[c]
 			locked.append("%s - %s (%d/%d)" % [Data.action(c).name, u.desc, mini(Progress.counters.get(u.counter, 0), u.need), u.need])
 	return {"title": "Choose Your Cantrip", "art": "icon_boon", "offers": offers, "picks": {}, "locked": locked,
-		"desc": "Before you descend, each hero picks one cantrip to start with. Cantrips are free and usable once per fight. A hero can hold up to %d; more turn up as loot and in shops." % Data.MAX_CANTRIPS}
+		"desc": "Each hero picks one cantrip to start with: click one, then the arrow to take it. Cantrips are free and usable once per fight. A hero can hold up to %d; more turn up as loot and in shops." % Data.MAX_CANTRIPS}
 
 
 ## [b]host_choice[/b](sender: int, p: Dictionary) -> bool[br]
@@ -126,7 +126,7 @@ func render() -> void:
 
 ## [b]_render_pedestals[/b](h: Dictionary) -> void[br]
 ## A row of pedestals with the hero's offered cantrips: the selected one lit (the rest dimmed once
-## it's locked in), and a line saying what to do next.[br]
+## it's locked in).[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
@@ -150,9 +150,6 @@ func _render_pedestals(h: Dictionary) -> void:
 		p.card = Rules.action_tooltip(id, user)
 		p.picked.connect(_select.bind(h.id, id))
 		row.add_child(p)
-	if locked_in == "":
-		var what := "Click the arrow to take it." if picked != "" else "Click a cantrip to choose it."
-		add_text("[center]%s[/center]" % what, 8, Color("b0a8e0"))
 
 
 ## [b]Pedestal[/b]: One cantrip on its stone pedestal (assets/sprites/pedestal.png): the icon floats
@@ -168,9 +165,9 @@ class Pedestal extends Control:
 
 	const RichTip = preload("res://scripts/ui/rich_tip.gd")
 	const SCALE := 3.0  # the pedestal and the 16x16 icon are drawn at 3x
-	const NAME_H := 14.0
+	const NAME_H := 12.0
 	const WIDTH := 112.0  # room for the longest cantrip names
-	const GLOW_PAD := 10.0  # room above the icon for its halo
+	const GLOW_PAD := 4.0  # room above the icon for its halo
 	const CARD_GAP := 6.0
 
 	var cantrip := ""

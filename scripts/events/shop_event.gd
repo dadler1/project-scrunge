@@ -494,11 +494,14 @@ func _build_stall() -> void:
 	_dyn.size = stage.size
 	_dyn.mouse_filter = MOUSE_FILTER_IGNORE
 	stage.add_child(_dyn)
+	# The merchant's name on a small sign, so it reads over a striped canopy too.
+	var sign := PanelContainer.new()
+	sign.position = Vector2(6, 4)
+	sign.add_theme_stylebox_override("panel", Art.box(Color(0.1, 0.086, 0.15, 0.92), Color("f1c40f").darkened(0.4), 1, 3))
+	sign.mouse_filter = MOUSE_FILTER_IGNORE
+	stage.add_child(sign)
 	var title := Art.label(state.title, 12, Color("f1c40f"))
-	title.position = Vector2(8, 4)
-	title.add_theme_color_override("font_outline_color", Color.BLACK)
-	title.add_theme_constant_override("outline_size", 3)
-	stage.add_child(title)
+	sign.add_child(title)
 
 
 ## [b]_show_line[/b](text: String) -> void[br]

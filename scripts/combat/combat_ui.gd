@@ -460,14 +460,10 @@ func on_state(s: Dictionary, events: Array) -> void:
 			v.refresh(c)
 	_layout(true)
 	_refresh_turn_bar()
-	# No turn banners: the turn order bar, the menu and the intents already say whose turn it is.
-	match state.phase:
-		"player_turn", "enemy_turn":
-			_banner.text = ""
-		"victory":
-			_banner.text = "VICTORY!"
-		"defeat":
-			_banner.text = "DEFEAT"
+	# No turn banners: the turn order bar, the menu and the intents already say whose turn it is;
+	# the victory and end panels say how the fight went.
+	if state.phase in ["player_turn", "enemy_turn", "victory", "defeat"]:
+		_banner.text = ""
 	if state.phase != "player_turn":
 		_acting = {}
 		if state.phase in ["enemy_turn", "resolving", "skip"]:

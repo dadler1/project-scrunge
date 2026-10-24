@@ -84,7 +84,7 @@ func _ready() -> void:
 
 	_panel = Panel.new()
 	_panel.position = Vector2(8, 96)
-	_panel.size = Vector2(624, 230)
+	_panel.size = Vector2(624, 172)  # fits the class: the hero, stats, abilities and the item picker
 	add_child(_panel)
 
 	var back := NextArrow.new()
