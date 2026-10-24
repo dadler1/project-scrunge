@@ -57,6 +57,8 @@ const RECOLORS := {
 	"g_warding_charm": {"base": "g_mana_amulet", "swap": {"b": "p", "u": "w"}},
 	"i_silver": {"base": "i_gold", "swap": {"y": "g", "O": "G"}},
 	"i_copper": {"base": "i_gold", "swap": {"y": "O", "O": "n", "w": "s"}},
+	"i_silver_flat": {"base": "i_gold_flat", "swap": {"y": "g", "O": "G"}},
+	"i_copper_flat": {"base": "i_gold_flat", "swap": {"y": "O", "O": "n", "w": "s"}},
 }
 
 # Sprites can be drawn at double resolution (2x the pixels, more detail): they show at the same size
@@ -572,6 +574,8 @@ const STAT_ICONS := {"hp": "i_hp", "mana": "i_mana", "stamina": "i_stamina", "co
 	"int": "i_mag", "dex": "i_dex", "def": "i_dodge", "pres": "i_def", "mres": "i_ward", "spd": "i_spd"}
 const STAT_TOKENS := {"{mana}": ["i_mana", "Mana"], "{sta}": ["i_stamina", "Stamina"], "{hp}": ["i_hp", "HP"]}
 const COIN_ICONS := {"gold": "i_gold", "silver": "i_silver", "copper": "i_copper"}
+# The same coins lying flat (on the shop's table and in its stacks), shown 16x8.
+const COIN_FLAT_ICONS := {"gold": "i_gold_flat", "silver": "i_silver_flat", "copper": "i_copper_flat"}
 const COIN_COLORS := {"gold": Color("f1c40f"), "silver": Color("c8d0dc"), "copper": Color("e08a4a")}
 const STAT_ABBR_TOKENS := {"{atk}": "atk", "{int}": "int", "{dex}": "dex", "{def}": "def", "{pres}": "pres",
 	"{mres}": "mres", "{spd}": "spd"}

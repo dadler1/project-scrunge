@@ -582,17 +582,21 @@ func _show_table() -> void:
 		var e: Dictionary = state.table[i]
 		var h := Run.hero(e.hero)
 		var b := TextureButton.new()
-		b.texture_normal = Art.sprite(Art.COIN_ICONS[e.coin]) if e.has("coin") else (Art.item_icon(e.item) if e.has("item") else Art.sprite("i_gold"))
+		# Coins lie flat on the table; items stand on it.
+		b.texture_normal = Art.sprite(Art.COIN_FLAT_ICONS[e.coin]) if e.has("coin") else (Art.item_icon(e.item) if e.has("item") else Art.sprite("i_gold"))
 		b.ignore_texture_size = true
-		b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+		b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT if e.has("coin") else TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		b.custom_minimum_size = Vector2(16, 16)
+		if e.has("coin"):
+			b.size_flags_vertical = SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(16, 8)
 		b.tooltip_text = "%s (click to take back)" % (Data.item_name(e.item) if e.has("item") else "coins")
 		b.disabled = not may_act(Net.my_id(), h)
 		b.pressed.connect(func(): send_choice({"action": "take", "index": i}))
 		if Net.is_online():
 			var line := ColorRect.new()
 			line.color = Net.peer_color(h.owner)
-			line.position = Vector2(2, 16)
+			line.position = Vector2(2, b.custom_minimum_size.y)
 			line.size = Vector2(12, 2)
 			line.mouse_filter = MOUSE_FILTER_IGNORE
 			b.add_child(line)
@@ -980,17 +984,17 @@ class _CoinStack extends Control:
 			accept_event()
 
 	## [b]_draw[/b]() -> void[br]
-	## Draws up to six coins stacked and the count under them.[br]
+	## Draws up to eight coins lying flat in a stack, and the count under them.[br]
 	## [b]Inputs:[/b] none.[br]
 	## [b]Outputs:[/b] none.
 	func _draw() -> void:
-		var tex := Art.sprite(Art.COIN_ICONS[coin])
-		var shown := mini(count, 6)
-		var base := Vector2((size.x - 16) / 2.0, size.y - 22)
+		var tex := Art.sprite(Art.COIN_FLAT_ICONS[coin])
+		var shown := mini(count, 8)
+		var base := Vector2((size.x - 16) / 2.0, size.y - 20)  # the bottom coin
 		if shown == 0:
-			draw_texture_rect(tex, Rect2(base, Vector2(16, 16)), false, Color(1, 1, 1, 0.25))
+			draw_texture_rect(tex, Rect2(base, Vector2(16, 8)), false, Color(1, 1, 1, 0.25))
 		for i in shown:
-			draw_texture_rect(tex, Rect2(base - Vector2(0, i * 4), Vector2(16, 16)), false,
+			draw_texture_rect(tex, Rect2(base - Vector2(0, i * 3), Vector2(16, 8)), false,
 				Color(1.3, 1.3, 1.3) if _hover and can_take else Color.WHITE)
 		var font := get_theme_default_font()
 		draw_string(font, Vector2(0, size.y - 1), str(count), HORIZONTAL_ALIGNMENT_CENTER, size.x, 8,
