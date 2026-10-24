@@ -26,9 +26,8 @@ turn-based combat with quick-time events, Slay-the-Spire-style runs.
   mid-round. A bar at the top of combat shows the upcoming turns, split by round.
 - **Party Setup**: click a class icon to pick it (outlined in your player colour; several players may
   pick the same class). The panel shows its HP, Mana and Stamina, stats, abilities and passive, and
-  the starting items: take any you've unlocked worth up to 8 points (`Data.KIT_POINTS`), one of
-  each and at most one powerful item (4+ points). The class's usual kit is pre-picked; the 1-2 point
-  items are always offered and the rest unlock with lifetime goals (`Data.KIT_UNLOCKS`). Heroes get
+  the starting items: 10 consumables and weak pieces of gear, worth up to 8 points in all
+  (`Data.KIT_POINTS`), one of each. The class's usual kit is pre-picked. Heroes get
   generated names (no name to type).
 - **Cantrip draft**: at the start of a run each hero picks 1 of 3 cantrips (shown on stone pedestals) from the unlocked
   pool. Heroes hold at most 3; more drop from fights and are sold in shops (to learn a 4th,

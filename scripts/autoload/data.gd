@@ -278,38 +278,21 @@ const COIN_VALUES := {"gold": 100, "silver": 10, "copper": 1}
 const SELL_RATIO := 0.5   # merchants buy at half the base price
 
 # ---------------------------------------------------------------- starting kit
-# In Party Setup each hero picks what they start with (gear included) from the unlocked items:
-# up to KIT_BUDGET points in all, at most one copy of anything, and at most one "powerful" item
-# (KIT_POWERFUL points or more). A class's "kit" is its pre-selected default. Items outside
-# KIT_STARTERS unlock through KIT_UNLOCKS: lifetime counters, like cantrips (see Progress).
+# In Party Setup each hero picks what they start with (gear included) from these 10 items:
+# consumables and weak gear only, all offered from the start. Up to KIT_BUDGET points in all and at
+# most one copy of anything (an item of KIT_POWERFUL points or more would also be limited to one,
+# but none of the starting items are that strong). A class's "kit" is its pre-selected default.
 const KIT_BUDGET := 8
 const KIT_POWERFUL := 4
 const KIT_POINTS := {
 	"health_potion": 1, "throwing_knife": 1, "smelling_salts": 1,
 	"bomb": 2, "iron_sword": 2, "short_bow": 2, "apprentice_staff": 2, "dagger": 2, "leather_vest": 2,
-	"elixir": 3, "rusty_sword": 3, "lucky_charm": 3, "focus_ring": 3, "warding_charm": 3, "mage_robe": 3,
-	"hunting_bow": 4, "bone_knife": 4, "mana_amulet": 4, "chainmail": 4,
-	"oak_staff": 5, "giants_belt": 5,
-	"war_axe": 6,
+	"mage_robe": 3,
 }
-# Offered from the start: every 1-2 point item (each class's own weapon among them).
 const KIT_STARTERS := ["health_potion", "throwing_knife", "smelling_salts", "bomb", "iron_sword", "short_bow",
-	"apprentice_staff", "dagger", "leather_vest"]
-const KIT_UNLOCKS := {
-	"elixir": {"counter": "combats_won", "need": 3, "desc": "Win 3 fights"},
-	"rusty_sword": {"counter": "combats_won", "need": 8, "desc": "Win 8 fights"},
-	"mage_robe": {"counter": "combats_won", "need": 12, "desc": "Win 12 fights"},
-	"chainmail": {"counter": "combats_won", "need": 20, "desc": "Win 20 fights"},
-	"lucky_charm": {"counter": "unknown_rooms", "need": 6, "desc": "Enter 6 Unknown rooms"},
-	"warding_charm": {"counter": "unknown_rooms", "need": 10, "desc": "Enter 10 Unknown rooms"},
-	"focus_ring": {"counter": "perfect_defenses", "need": 25, "desc": "Land 25 Perfect defense beats"},
-	"mana_amulet": {"counter": "perfect_defenses", "need": 50, "desc": "Land 50 Perfect defense beats"},
-	"hunting_bow": {"counter": "elites_won", "need": 2, "desc": "Defeat 2 elites"},
-	"bone_knife": {"counter": "elites_won", "need": 3, "desc": "Defeat 3 elites"},
-	"oak_staff": {"counter": "bosses_won", "need": 1, "desc": "Defeat a floor boss"},
-	"giants_belt": {"counter": "bosses_won", "need": 2, "desc": "Defeat 2 floor bosses"},
-	"war_axe": {"counter": "runs_won", "need": 1, "desc": "Win a run"},
-}
+	"apprentice_staff", "dagger", "leather_vest", "mage_robe"]
+# Starting items that unlock through lifetime counters (see Progress); none for now.
+const KIT_UNLOCKS := {}
 
 
 # ---------------------------------------------------------------- statuses
