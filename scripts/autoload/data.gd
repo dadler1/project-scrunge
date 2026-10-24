@@ -125,7 +125,7 @@ const HERO_NAMES := ["Brann", "Wren", "Tamsin", "Odo", "Merrit", "Fenna", "Garri
 # items have no QTE and always land as a Good result). fx: combat animation.
 const ACTIONS := {
 	# --- Class abilities: a free basic (restore: Stamina or Mana back on a hit) and a special ---
-	"strike": {"name": "Strike", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
+	"strike": {"name": "Strike", "kind": "ability", "cost": 0, "res": "stamina", "target": "enemy", "stat": "atk", "power": 0.5, "qte": "timing", "fx": "slash",
 		"self_effects": [{"type": "steady", "turns": 1, "amount": 3}], "restore": 6, "desc": "A sure blow that leaves you on guard.", "basic": true},
 	"iron_will": {"name": "Iron Will", "kind": "ability", "cost": 20, "res": "stamina", "target": "self", "qte": "mash", "fx": "shield",
 		"effects": [{"type": "iron_will", "turns": 2, "amount": 0.25, "min_quality": 1}], "desc": "Steel yourself against every blow."},
@@ -145,7 +145,7 @@ const ACTIONS := {
 	# --- Weapon abilities ---
 	"slash": {"name": "Slash", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "slash",
 		"desc": "A solid sword blow.", "evolves": ["mighty_strike", "rending_strike"]},
-	"cleave": {"name": "Cleave", "kind": "ability", "cost": 8, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
+	"cleave": {"name": "Cleave", "kind": "ability", "cost": 15, "res": "stamina", "target": "all_enemies", "stat": "atk", "power": 0.7, "qte": "timing", "fx": "slash",
 		"desc": "Sweep through every enemy.", "evolves": ["whirlwind", "sundering_cleave"]},
 	"quick_shot": {"name": "Quick Shot", "kind": "ability", "cost": 3, "res": "stamina", "target": "enemy", "stat": "atk", "power": 1.0, "qte": "timing", "fx": "arrow",
 		"desc": "A fast arrow.", "evolves": ["twin_shot", "piercing_shot"]},
@@ -197,31 +197,31 @@ const ACTIONS := {
 
 	# --- Cantrips (free, once per combat, no QTE; heroes hold up to MAX_CANTRIPS) ---
 	"war_cry": {"name": "War Cry", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "buff",
-		"effects": [{"type": "atk_up", "turns": 3, "amount": 0.3}], "desc": "Rally the party's fury."},
+		"effects": [{"type": "atk_up", "turns": 1, "amount": 0.3}], "desc": "Rally the party's fury."},
 	"second_wind": {"name": "Second Wind", "kind": "cantrip", "cost": 0, "target": "self", "heal": 0.35, "fx": "heal",
 		"desc": "Catch your breath."},
 	"hunters_mark": {"name": "Hunter's Mark", "kind": "cantrip", "cost": 0, "target": "enemy", "fx": "debuff",
-		"effects": [{"type": "vuln", "turns": 3, "amount": 0.3, "min_quality": 1}], "desc": "Mark a weak spot."},
+		"effects": [{"type": "vuln", "turns": 1, "amount": 0.3, "min_quality": 1}], "desc": "Mark a weak spot."},
 	"bandage": {"name": "Bandage", "kind": "cantrip", "cost": 0, "target": "ally", "heal": 0.1, "heal_fixed": true, "fx": "heal",
 		"desc": "Patch up an ally."},
 	"barrier": {"name": "Barrier", "kind": "cantrip", "cost": 0, "target": "all_allies", "fx": "shield",
-		"effects": [{"type": "shield", "turns": 99, "amount": 1.2, "scale": "int"}], "desc": "A shimmering ward around the party."},
+		"effects": [{"type": "shield", "turns": 1, "amount": 1.2, "scale": "int"}], "desc": "A shimmering ward around the party."},
 	"mend": {"name": "Mend", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.2, "fx": "heal",
 		"desc": "Soothing light for everyone."},
 	"smoke_bomb": {"name": "Smoke Bomb", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
-		"effects": [{"type": "evade", "turns": 99}], "desc": "Vanish in a cloud of smoke."},
+		"effects": [{"type": "evade", "turns": 1}], "desc": "Vanish in a cloud of smoke."},
 	"assassinate": {"name": "Assassinate", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "atk", "power": 2.6, "fx": "slash",
 		"desc": "A devastating finishing blow."},
 	"pocket_sand": {"name": "Pocket Sand", "kind": "cantrip", "cost": 0, "target": "enemy", "fx": "smoke",
 		"effects": [{"type": "stun", "turns": 1, "min_quality": 1}], "desc": "Sand, right in the eyes."},
 	"rally": {"name": "Rally", "kind": "cantrip", "cost": 0, "target": "all_allies", "heal": 0.12, "fx": "buff",
-		"effects": [{"type": "def_up", "turns": 3, "amount": 0.2}], "desc": "Stand together."},
+		"effects": [{"type": "def_up", "turns": 1, "amount": 0.2}], "desc": "Stand together."},
 	"focus": {"name": "Focus", "kind": "cantrip", "cost": 0, "target": "self", "mana_restore": 0.6, "fx": "mana",
 		"desc": "Clear your mind."},
 	"fireworks": {"name": "Fireworks", "kind": "cantrip", "cost": 0, "target": "all_enemies", "flat": 8, "fx": "fire",
 		"effects": [{"type": "vuln", "turns": 1, "amount": 0.2, "min_quality": 2}], "desc": "Loud, bright and painful."},
 	"quickstep": {"name": "Quickstep", "kind": "cantrip", "cost": 0, "target": "self", "fx": "smoke",
-		"effects": [{"type": "haste", "turns": 3, "amount": 0.5}, {"type": "atk_up", "turns": 2, "amount": 0.2}], "desc": "Dance ahead of the turn order."},
+		"effects": [{"type": "haste", "turns": 1, "amount": 0.5}, {"type": "atk_up", "turns": 1, "amount": 0.2}], "desc": "Dance ahead of the turn order."},
 	"drain": {"name": "Drain", "kind": "cantrip", "cost": 0, "target": "enemy", "stat": "int", "power": 1.4, "lifesteal": 0.5, "fx": "magic",
 		"desc": "Steal an enemy's life force."},
 
@@ -364,7 +364,7 @@ const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense star
 # Talking monsters: "voice" (SpeechText style) and "speech": {"act": {action id: [lines]}, "fall":
 # [lines]}; a line is said beside the monster now and then (SPEECH_CHANCE) as it acts or falls.
 const MONSTERS := {
-	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "coins": [4, 8],
+	"slime": {"name": "Slime", "stats": {"hp": 60, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "coins": [4, 8],
 		"loot": [{"chance": 0.25, "item": "smelling_salts", "if": {"killed_by": "fire"}}],  # boiled down to salts
 		"passives": [{"trigger": "struck_physical", "target": "attacker", "effect": {"type": "slow", "turns": 2, "amount": 0.25},
 			"name": "Sticky", "desc": "Heroes who hit it with a physical attack are Slowed (-25% SPD, 2 turns)."}],
@@ -374,7 +374,6 @@ const MONSTERS := {
 				"effects": [{"type": "vuln", "turns": 2, "amount": 0.2}]},
 			{"id": "harden", "name": "Harden", "target": "self", "weight": 3, "fx": "buff",
 				"effects": [{"type": "def_up", "turns": 3, "amount": 0.6}]},
-			{"id": "bud_off", "name": "Bud Off", "target": "self", "summon": "slime", "weight": 1, "fx": "summon"},
 		]},
 	"cave_bat": {"name": "Cave Bat", "flying": true, "stats": {"hp": 18, "atk": 5, "int": 2, "pres": 0, "mres": 1, "spd": 9}, "coins": [3, 6],
 		"loot": [{"chance": 0.2, "item": "throwing_knife", "if": {"perfect_kill": true}}],
@@ -387,10 +386,10 @@ const MONSTERS := {
 			{"id": "screech", "name": "Screech", "target": "all", "weight": 1, "fx": "debuff",
 				"effects": [{"type": "weak", "turns": 2, "amount": 0.25}]},
 		]},
-	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "coins": [6, 12],
+	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 4, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "coins": [6, 12],
 		"voice": "goo", "speech": {
-			"act": {"shank": ["Stabby stab!", "Gimme your shinies!"], "dirty_trick": ["Hehe, smell this!", "Lick the knife first..."],
-				"war_paint": ["Ooh, I look scary now.", "Paint makes me STRONG!"], "call_bats": ["Bats! Get 'em!", "*fweeeet!*"]},
+			"act": {"shank": ["Stabby stab!", "Gimme your shinies!"], "dirty_trick": ["haha. haaHAHAHAHhaaha"],
+				"war_paint": ["Ooh, I look scary now.", "Paint makes me STRONG!"]},
 			"fall": ["Not... fair...", "Tell my mum... I was brave...", "Blegh."]},
 		"loot": [{"chance": 0.08, "pick": ["rusty_sword", "bone_knife"]},
 			{"chance": 0.3, "item": "bomb", "if": {"killed_by": "poison"}}],
@@ -400,7 +399,6 @@ const MONSTERS := {
 				"effects": [{"type": "poison", "turns": 3, "amount": 0.3, "scale": "atk"}]},
 			{"id": "war_paint", "name": "War Paint", "target": "self", "weight": 1, "fx": "buff",
 				"effects": [{"type": "atk_up", "turns": 3, "amount": 0.3}]},
-			{"id": "call_bats", "name": "Whistle for Bats", "target": "self", "summon": "cave_bat", "weight": 1, "fx": "summon"},
 		]},
 	# Every turn: a heavy attack AND more Rage. End the fight fast.
 	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "coins": [25, 40],
@@ -470,7 +468,8 @@ const LOOT_GEAR := ["rusty_sword", "war_axe", "hunting_bow", "oak_staff", "bone_
 
 const FLOOR_ENCOUNTERS := {
 	1: {
-		"normal": [["slime", "slime"], ["goblin", "cave_bat"], ["cave_bat", "cave_bat", "slime"], ["goblin", "slime"]],
+		"normal": [["slime"], ["cave_bat", "cave_bat", "cave_bat"], ["goblin"]],
+		"hard": [["goblin, goblin"]],
 		"elite": [["goblin_brute"]],
 		"boss": [["mire_king"]],
 	},
