@@ -140,7 +140,9 @@ func _render_training(h: Dictionary) -> void:
 		else:
 			_training = -1
 		_rerender(), false, Vector2(28, 46))
-	back.icon = Art.sprite("i_back")
+	back.icon = Art.sprite("hud_back")
+	back.expand_icon = true
+	back.add_theme_constant_override("icon_max_width", 24)
 	back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.tooltip_text = "Back"
 	row.add_child(back)

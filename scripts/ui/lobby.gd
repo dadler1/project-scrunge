@@ -81,19 +81,13 @@ func _ready() -> void:
 	_panel.size = Vector2(624, 230)
 	add_child(_panel)
 
-	var back := TextureButton.new()
-	back.texture_normal = Art.icon("back")
-	back.ignore_texture_size = true
-	back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	back.position = Vector2(4, NextArrow.RECT.position.y + 2)
-	back.size = Vector2(20, 20)
+	var back := NextArrow.new()
+	back.back = true
 	back.tooltip_text = "Leave"
 	back.pressed.connect(Net.leave)
-	back.mouse_entered.connect(func(): back.self_modulate = NextArrow.HOVER_TINT)
-	back.mouse_exited.connect(func(): back.self_modulate = Color.WHITE)
 	add_child(back)
 	_party = HBoxContainer.new()
-	_party.position = Vector2(34, NextArrow.RECT.position.y + 4)
+	_party.position = Vector2(NextArrow.BACK_RECT.end.x + 10, NextArrow.RECT.position.y + 4)
 	_party.add_theme_constant_override("separation", 12)
 	add_child(_party)
 	_start = NextArrow.new()
