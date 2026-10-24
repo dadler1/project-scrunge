@@ -1,23 +1,29 @@
 extends Control
-## [b]inventory.gd[/b]: Bag / character screen. Shows a hero wearing their gear, their stats,
-## equipment slots and an 8-slot bag, plus their abilities, cantrips, boons and curses as icons with
-## tooltips. Out of combat you can manage your own heroes' bags: drag between bag slots to
-## rearrange, drag gear onto its equipment slot to equip (or back into the bag to unequip), drag an
-## item onto another hero's tab to give it to them, or click a slot and use the buttons (Equip,
-## Unequip, Give). Every change is a request to the host (Run.request_bag), which validates and
-## syncs it.
+## [b]inventory.gd[/b]: Bag / character screen. Left: the hero's name, HP, coins and stats. Middle:
+## the hero wearing their gear with the equipment slots around them (weapon by the hand, armor by
+## the body, trinket at the neck), the 8-slot bag and the selected item's card in a box. Right:
+## their abilities in two columns (class: 4 and a passive; weapon: 4 and a passive; empty slots are
+## greyed-out boxes), cantrips, boons and curses. Out of combat you can manage your own heroes'
+## bags: drag between bag slots to rearrange, drag gear onto its own equipment slot to equip (or
+## back into the bag to unequip), drag an item onto another hero's tab to give it to them, or click
+## a slot and use the buttons (Equip, Unequip, Give). Every change is a request to the host
+## (Run.request_bag), which validates and syncs it.
 ##
 ## [b]Relationships:[/b] extends Control; opened by event_base.gd, path.gd and combat_ui.gd (the Bag
 ## button or I); changes go through Run.request_bag; uses Rules tooltips, RichTip and CloseX; holds the
 ## inner classes Slot and HeroTab.[br]
 ## [b]Functions:[/b] _ready, _unhandled_input, editable, _refresh, _build_left, _stat_row, _icon,
-## _build_mid, select, _selected_id, _show_details, _btn, item_name, item_tooltip, drop_action,
-## _build_right, _passive_tile, _action_tile.
+## _build_mid, _equip_slot, select, _selected_id, _show_details, _btn, item_name, item_tooltip,
+## drop_action, _build_right, _heading, _empty_tile, _passive_tile, _action_tile.
 
 const Rules = preload("res://scripts/combat/combat_rules.gd")
 const RichTip = preload("res://scripts/ui/rich_tip.gd")
 const CloseX = preload("res://scripts/ui/close_x.gd")
 const SLOT_SIZE := Vector2(30, 30)
+const TILE_SIZE := Vector2(104, 24)  # an ability, passive or cantrip tile
+const ABILITY_SLOTS := 4  # per column (class, weapon), then that column's passive
+const DOLL_SIZE := Vector2(200, 82)  # the hero with the equipment slots around them
+const AVATAR := 64.0
 
 ## The Bag spells stats out in full (elsewhere they keep their short forms).
 const FULL_STAT_NAMES := {"mana": "Mana", "stamina": "Stamina", "dex": "Dexterity", "atk": "Attack",
@@ -30,6 +36,7 @@ var _left: VBoxContainer
 var _mid: VBoxContainer
 var _right: VBoxContainer
 var _details: VBoxContainer
+var _slots: Array = []  # the shown hero's Slots (so a selection only redraws them)
 
 
 ## [b]_ready[/b]() -> void[br]
@@ -60,18 +67,18 @@ func _ready() -> void:
 	close.pressed.connect(queue_free)
 	panel.add_child(close)
 	_left = VBoxContainer.new()
-	_left.position = Vector2(10, 30)
-	_left.size = Vector2(140, 306)
-	_left.add_theme_constant_override("separation", 1)
+	_left.position = Vector2(10, 34)
+	_left.size = Vector2(150, 302)
+	_left.add_theme_constant_override("separation", 3)
 	panel.add_child(_left)
 	_mid = VBoxContainer.new()
-	_mid.position = Vector2(158, 30)
-	_mid.size = Vector2(226, 306)
+	_mid.position = Vector2(170, 34)
+	_mid.size = Vector2(DOLL_SIZE.x, 304)
 	_mid.add_theme_constant_override("separation", 3)
 	panel.add_child(_mid)
 	_right = VBoxContainer.new()
-	_right.position = Vector2(394, 30)
-	_right.size = Vector2(212, 306)
+	_right.position = Vector2(382, 34)
+	_right.size = Vector2(2 * TILE_SIZE.x + 6, 302)
 	_right.add_theme_constant_override("separation", 3)
 	panel.add_child(_right)
 	var mine: Array = Run.heroes.filter(func(h): return h.owner == Net.my_id())
@@ -79,7 +86,6 @@ func _ready() -> void:
 		_hero_id = (mine[0] if not mine.is_empty() else Run.heroes[0]).id
 	Run.changed.connect(_refresh)
 	_refresh()
-	close.grab_focus.call_deferred()
 
 
 ## [b]_unhandled_input[/b](event: InputEvent) -> void[br]
@@ -129,6 +135,7 @@ func _refresh() -> void:
 			_refresh())
 		_tabs.add_child(t)
 	var h := Run.hero(_hero_id)
+	_slots = []
 	if h.is_empty():
 		return
 	_build_left(h)
@@ -139,20 +146,14 @@ func _refresh() -> void:
 # ---------------------------------------------------------------- left: look and stats
 
 ## [b]_build_left[/b](h: Dictionary) -> void[br]
-## The left column: the hero's look, HP bar, coins and the stat table (base value and bonuses).[br]
+## The left column: the hero's name, HP bar, coins (every kind, even at 0) and the stat table (base
+## value and bonuses).[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
 func _build_left(h: Dictionary) -> void:
 	var s := Run.stats(h)
 	var base: Dictionary = Data.CLASSES[h["class"]].stats
-	var portrait := TextureRect.new()
-	portrait.texture = Art.hero_sprite(h["class"], h.equipment)
-	portrait.custom_minimum_size = Vector2(140, 64)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.flip_h = true
-	_left.add_child(portrait)
 	_left.add_child(Art.label("%s the %s" % [h.name, Data.CLASSES[h["class"]].name], 9, Color("f1c40f")))
 	# HP as a bar, coins, then the stats in a framed table: icon, name, value (and the bonus or
 	# penalty from gear, boons and curses), grouped and with alternating row shading.
@@ -169,7 +170,7 @@ func _build_left(h: Dictionary) -> void:
 	hp.add_child(bar)
 	hp.add_child(Art.label("%d / %d" % [h.hp, s.hp], 8, Art.HP_COLOR.lightened(0.3)))
 	_left.add_child(hp)
-	_left.add_child(Art.coin_row(h.coins, 8))
+	_left.add_child(Art.coin_row(h.coins, 8, true))
 	var w: Dictionary = Data.EQUIPMENT.get(h.equipment.weapon, {})
 	# POW is hidden: the ATK tooltip splits ATK into "weapon" and "strength".
 	var from_strength := int(round(s.pow * Data.WEAPON_SPEEDS.get(w.get("speed", ""), 0.5)))
@@ -247,28 +248,40 @@ func _icon(tex: Texture2D) -> TextureRect:
 # ---------------------------------------------------------------- middle: gear and bag
 
 ## [b]_build_mid[/b](h: Dictionary) -> void[br]
-## The middle column: the equipment slots, the 8 bag slots and the details of the selected one.[br]
+## The middle column: the hero wearing their gear with the equipment slots around them, the 8 bag
+## slots and the selected item's card.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
 func _build_mid(h: Dictionary) -> void:
 	var can := editable(h)
-	_mid.add_child(Art.label("Equipment", 9, Color("f1c40f")))
-	var eq_row := HBoxContainer.new()
-	eq_row.add_theme_constant_override("separation", 6)
-	_mid.add_child(eq_row)
-	for slot in Data.SLOTS:
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 0)
-		var sl := Slot.new()
-		sl.setup(self, h.id, "equip", -1, slot, h.equipment.get(slot, ""), can)
-		col.add_child(sl)
-		col.add_child(Art.label(slot.capitalize(), 7, Color("8a80c0")))
-		eq_row.add_child(col)
-	var used: int = h.bag.filter(func(id): return id != "").size()
-	_mid.add_child(Art.label("Inventory", 9, Color("f1c40f")))
+	# The hero faces left (like in combat): the weapon slot by the hand on the left, armor by the
+	# body on the right, the trinket at the neck above it.
+	var doll := Control.new()
+	doll.custom_minimum_size = DOLL_SIZE
+	_mid.add_child(doll)
+	var stand := Panel.new()
+	stand.position = Vector2((DOLL_SIZE.x - AVATAR) / 2.0 - 4, 0)
+	stand.size = Vector2(AVATAR + 8, AVATAR + 8)
+	stand.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("3a3560"), 1, 0))
+	stand.mouse_filter = MOUSE_FILTER_IGNORE
+	doll.add_child(stand)
+	var avatar := TextureRect.new()
+	avatar.texture = Art.hero_sprite(h["class"], h.equipment)
+	avatar.position = stand.position + Vector2(4, 4)
+	avatar.size = Vector2(AVATAR, AVATAR)
+	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	avatar.flip_h = true
+	avatar.mouse_filter = MOUSE_FILTER_IGNORE
+	doll.add_child(avatar)
+	var left_x := stand.position.x - SLOT_SIZE.x - 10
+	var right_x := stand.position.x + stand.size.x + 10
+	_equip_slot(doll, h, can, "weapon", Vector2(left_x, 22))
+	_equip_slot(doll, h, can, "trinket", Vector2(right_x, 0))
+	_equip_slot(doll, h, can, "armor", Vector2(right_x, 43))
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 3)
 	grid.add_theme_constant_override("v_separation", 3)
 	_mid.add_child(grid)
@@ -276,14 +289,47 @@ func _build_mid(h: Dictionary) -> void:
 		var sl := Slot.new()
 		sl.setup(self, h.id, "bag", i, "", h.bag[i], can)
 		grid.add_child(sl)
+		_slots.append(sl)
+	# The selected item's card fills the rest of the column (scrolling if it's ever too tall).
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	_mid.add_child(scroll)
 	_details = VBoxContainer.new()
 	_details.add_theme_constant_override("separation", 2)
-	_mid.add_child(_details)
+	_details.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(_details)
 	_show_details(h)
 
 
+## [b]_equip_slot[/b](doll: Control, h: Dictionary, can: bool, slot: String, at: Vector2) -> void[br]
+## One equipment slot beside the hero, with its name under it.[br]
+## [b]Inputs:[/b][br]
+## - [param doll] (Control): the paper doll it goes on[br]
+## - [param h] (Dictionary): the hero[br]
+## - [param can] (bool): whether the bag can be changed[br]
+## - [param slot] (String): weapon, armor or trinket[br]
+## - [param at] (Vector2): where the slot goes on the doll[br]
+## [b]Outputs:[/b] none.
+func _equip_slot(doll: Control, h: Dictionary, can: bool, slot: String, at: Vector2) -> void:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.position = at - Vector2(8, 0)
+	col.size = Vector2(SLOT_SIZE.x + 16, 0)
+	doll.add_child(col)
+	var sl := Slot.new()
+	sl.setup(self, h.id, "equip", -1, slot, h.equipment.get(slot, ""), can)
+	sl.size_flags_horizontal = SIZE_SHRINK_CENTER
+	col.add_child(sl)
+	_slots.append(sl)
+	var l := Art.label(slot.capitalize(), 6, Color("8a80c0"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+
+
 ## [b]select[/b](kind: String, index: int, slot: String) -> void[br]
-## Selects a slot (its details show under the bag).[br]
+## Selects a slot: its card shows under the bag. Only the slots' frames and the card change (the
+## slots stay, so a click can still turn into a drag).[br]
 ## [b]Inputs:[/b][br]
 ## - [param kind] (String): "bag" or "equip"[br]
 ## - [param index] (int): the bag slot[br]
@@ -291,7 +337,13 @@ func _build_mid(h: Dictionary) -> void:
 ## [b]Outputs:[/b] none.
 func select(kind: String, index: int, slot: String) -> void:
 	_selected = {"kind": kind, "index": index, "slot": slot}
-	_refresh()
+	for sl in _slots:
+		if is_instance_valid(sl):
+			sl.queue_redraw()
+	if is_instance_valid(_details):
+		for c in _details.get_children():
+			c.queue_free()
+		_show_details(Run.hero(_hero_id))
 
 
 ## [b]_selected_id[/b](h: Dictionary) -> String[br]
@@ -310,8 +362,8 @@ func _selected_id(h: Dictionary) -> String:
 
 
 ## [b]_show_details[/b](h: Dictionary) -> void[br]
-## Shows the selected item's card and its buttons (Equip, Unequip, Give), or a hint when nothing is
-## selected.[br]
+## Shows the selected item's card and its buttons (Equip, Unequip, Give) in a framed box, or a hint
+## when nothing is selected.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
@@ -321,16 +373,23 @@ func _show_details(h: Dictionary) -> void:
 		var hint := "Click a slot for details. Drag to rearrange, equip, unequip, or onto a hero's tab to give."
 		var l := Art.label(hint, 7, Color("8a80c0"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.custom_minimum_size = Vector2(224, 0)
+		l.custom_minimum_size = Vector2(DOLL_SIZE.x, 0)
 		_details.add_child(l)
 		return
-	_details.add_child(RichTip.build(item_tooltip(id, h), 224.0, true))
+	# The card in a box, so it's clearly the selected item's.
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", Art.box(Color("15122a"), Color("f1c40f").darkened(0.35), 1, 4))
+	_details.add_child(box)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 3)
+	box.add_child(inner)
+	inner.add_child(RichTip.build(item_tooltip(id, h), DOLL_SIZE.x - 10.0, true))
 	if not editable(h):
 		return
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 3)
 	row.add_theme_constant_override("v_separation", 3)
-	_details.add_child(row)
+	inner.add_child(row)
 	if _selected.kind == "bag":
 		var i: int = _selected.index
 		if Data.is_gear(id):
@@ -390,7 +449,9 @@ func item_tooltip(id: String, h: Dictionary) -> String:
 
 ## [b]drop_action[/b](data: Dictionary, target_hero: int, kind: String, index: int, slot: String) ->
 ## Dictionary[br]
-## Host-side check mirrors these: what a drag from `data` onto a slot would do.[br]
+## What a drag from `data` onto a slot would do (the host checks it again): bag to bag swaps, gear
+## onto its own equipment slot equips (never onto another kind's slot), equipped gear onto an empty
+## bag slot unequips, or onto gear of the same kind swaps them.[br]
 ## [b]Inputs:[/b][br]
 ## - [param data] (Dictionary): the dragged slot[br]
 ## - [param target_hero] (int): the hero whose slot it's dropped on[br]
@@ -408,14 +469,17 @@ func drop_action(data: Dictionary, target_hero: int, kind: String, index: int, s
 		return {"action": "equip", "hero": data.hero, "from": data.index}
 	if data.kind == "equip" and kind == "bag" and src.bag[index] == "":
 		return {"action": "unequip", "hero": data.hero, "slot": data.slot, "to": index}
+	if data.kind == "equip" and kind == "bag" and Data.is_gear(src.bag[index]) and Data.EQUIPMENT[src.bag[index]].slot == data.slot:
+		return {"action": "equip", "hero": data.hero, "from": index}  # swap: that gear goes on, this comes off
 	return {}
 
 
 # ---------------------------------------------------------------- right: abilities and cantrips
 
 ## [b]_build_right[/b](h: Dictionary) -> void[br]
-## The right column: the hero's four abilities (evolved ones marked), class passive, cantrips, boons
-## and curses as tiles.[br]
+## The right column: the abilities in two columns, the class's on the left and the weapon's on the
+## right, each with ABILITY_SLOTS ability slots and a passive slot (evolved abilities marked; empty
+## slots are greyed-out boxes), then the cantrips (empty slots the same), boons and curses.[br]
 ## [b]Inputs:[/b][br]
 ## - [param h] (Dictionary): the hero[br]
 ## [b]Outputs:[/b] none.
@@ -427,32 +491,44 @@ func _build_right(h: Dictionary) -> void:
 	var base := Run.base_abilities(h)
 	var abilities := Run.abilities(h)
 	var wt: String = Run.weapon_type(h)
-	_right.add_child(Art.label("Abilities", 9, Color("f1c40f")))
+	var n_class: int = Data.CLASSES[h["class"]].abilities.size()
+	var heads := HBoxContainer.new()
+	heads.add_theme_constant_override("separation", 6)
+	_right.add_child(heads)
+	for t in ["%s abilities" % Data.CLASSES[h["class"]].name, "%s abilities" % Data.WEAPON_TYPES[wt].name]:
+		var l := _heading(t)
+		l.custom_minimum_size.x = TILE_SIZE.x
+		heads.add_child(l)
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 3)
 	_right.add_child(grid)
+	var cols := [[], []]  # tiles for the class column and the weapon column
 	for i in abilities.size():
-		var from: String = ["Class basic", "Class special"][i] if i < 2 else Data.WEAPON_TYPES[wt].name + " ability"
+		var from: String = ["Class basic", "Class special"][i] if i < n_class else Data.WEAPON_TYPES[wt].name + " ability"
 		var evolved: bool = abilities[i] != base[i]
-		grid.add_child(_action_tile(abilities[i], user, "%s%s" % [from, ", evolved" if evolved else ""]))
+		cols[0 if i < n_class else 1].append(_action_tile(abilities[i], user, "%s%s" % [from, ", evolved" if evolved else ""]))
+	for c in cols:
+		while c.size() < ABILITY_SLOTS:
+			c.append(_empty_tile())
 	var passive: Dictionary = Data.CLASSES[h["class"]].get("passive", {})
-	if not passive.is_empty():
-		grid.add_child(_passive_tile(passive))
-	_right.add_child(Art.label("Cantrips", 9, Color("f1c40f")))
+	cols[0].append(_passive_tile(passive) if not passive.is_empty() else _empty_tile())
+	var w_passive: Dictionary = Data.WEAPON_TYPES[wt].get("passive", {})
+	cols[1].append(_passive_tile(w_passive, "Weapon passive") if not w_passive.is_empty() else _empty_tile())
+	for row in ABILITY_SLOTS + 1:
+		grid.add_child(cols[0][row])
+		grid.add_child(cols[1][row])
+	_right.add_child(_heading("Cantrips"))
 	var crow := GridContainer.new()
 	crow.columns = 2
-	crow.add_theme_constant_override("h_separation", 4)
+	crow.add_theme_constant_override("h_separation", 6)
 	crow.add_theme_constant_override("v_separation", 3)
 	_right.add_child(crow)
 	for i in Data.MAX_CANTRIPS:
-		if i < h.cantrips.size():
-			crow.add_child(_action_tile(h.cantrips[i], user, "Cantrip"))
-		else:
-			crow.add_child(Art.label("(empty)", 8, Color("6a6590")))
+		crow.add_child(_action_tile(h.cantrips[i], user, "Cantrip") if i < h.cantrips.size() else _empty_tile())
 	if not h.boons.is_empty() or not h.curses.is_empty():
-		_right.add_child(Art.label("Boons & curses", 9, Color("f1c40f")))
+		_right.add_child(_heading("Boons & curses"))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 4)
 		_right.add_child(flow)
@@ -468,15 +544,37 @@ func _build_right(h: Dictionary) -> void:
 			flow.add_child(l)
 
 
-## [b]_passive_tile[/b](p: Dictionary) -> Control[br]
-## The class passive, laid out like an ability tile (always on, no cost).[br]
+## [b]_heading[/b](text: String) -> Label[br]
+## A section heading in the Bag.[br]
 ## [b]Inputs:[/b][br]
-## - [param p] (Dictionary): the class passive ({"id", "name", "desc"})[br]
+## - [param text] (String): the heading[br]
+## [b]Outputs:[/b] Label: the label
+func _heading(text: String) -> Label:
+	return Art.label(text, 9, Color("f1c40f"))
+
+
+## [b]_empty_tile[/b]() -> Control[br]
+## An empty ability, passive or cantrip slot: a greyed-out box, nothing in or beside it.[br]
+## [b]Inputs:[/b] none.[br]
+## [b]Outputs:[/b] Control: the box
+func _empty_tile() -> Control:
+	var p := Panel.new()
+	p.custom_minimum_size = TILE_SIZE
+	p.add_theme_stylebox_override("panel", Art.box(Color("17142a"), Color("2a2645"), 1, 0))
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	return p
+
+
+## [b]_passive_tile[/b](p: Dictionary, tag: String) -> Control[br]
+## A passive, laid out like an ability tile (always on, no cost).[br]
+## [b]Inputs:[/b][br]
+## - [param p] (Dictionary): the passive ({"id", "name", "desc"})[br]
+## - [param tag] (String) (optional, default "Class passive"): where it comes from[br]
 ## [b]Outputs:[/b] Control: the tile
-func _passive_tile(p: Dictionary) -> Control:
+func _passive_tile(p: Dictionary, tag := "Class passive") -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
-	row.custom_minimum_size = Vector2(102, 24)
+	row.custom_minimum_size = TILE_SIZE
 	row.mouse_filter = MOUSE_FILTER_STOP
 	RichTip.attach(row, "%s\tPassive\n~Always on\n%s" % [p.name, p.desc])
 	var frame := PanelContainer.new()
@@ -492,7 +590,7 @@ func _passive_tile(p: Dictionary) -> Control:
 	col.add_theme_constant_override("separation", 0)
 	col.mouse_filter = MOUSE_FILTER_IGNORE
 	col.add_child(Art.label(p.name, 8, Color("eeeaff")))
-	col.add_child(Art.label("Class passive", 6, Color("8a80c0")))
+	col.add_child(Art.label(tag, 6, Color("8a80c0")))
 	for c in col.get_children():
 		c.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_child(col)
@@ -510,7 +608,7 @@ func _action_tile(id: String, user: Dictionary, tag: String) -> Control:
 	var a := Data.action(id)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
-	row.custom_minimum_size = Vector2(102, 24)
+	row.custom_minimum_size = TILE_SIZE
 	row.mouse_filter = MOUSE_FILTER_STOP
 	RichTip.attach(row, Rules.action_tooltip(id, user, tag))
 	var frame := PanelContainer.new()

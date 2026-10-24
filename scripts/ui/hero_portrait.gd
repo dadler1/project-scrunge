@@ -115,12 +115,9 @@ func play(kind: String) -> void:
 ## - [param suffix] (String) (optional, default ""): a word after the number (" max")[br]
 ## [b]Outputs:[/b] none.
 func popup(icon_id: String, amount: int, text := "", row := 0, suffix := "") -> void:
-	if get_parent() == null:
-		return
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 2)
 	line.mouse_filter = MOUSE_FILTER_IGNORE
-	line.z_index = 20
 	var color := Color("7ee081") if amount > 0 else Color("ff6b6b")
 	if text == "":
 		var icon := TextureRect.new()
@@ -142,8 +139,8 @@ func popup(icon_id: String, amount: int, text := "", row := 0, suffix := "") -> 
 		r.autowrap_mode = TextServer.AUTOWRAP_OFF
 		line.add_child(r)
 	line.modulate.a = 0.0
-	get_parent().add_child(line)
-	line.position = position + Vector2(4, -14 - row * POPUP_ROW)
+	add_child(line)  # under any overlay (the Bag) the screen opens over the portrait
+	line.position = Vector2(4, -14 - row * POPUP_ROW)
 	var tw := line.create_tween()
 	tw.tween_interval(row * 0.08)  # a quick cascade, bottom row first
 	tw.tween_property(line, "modulate:a", 1.0, 0.1)
