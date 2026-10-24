@@ -26,6 +26,7 @@ const SCENE_MIN_H := 48.0    # less room than this: no scene
 const Inventory = preload("res://scripts/ui/inventory.gd")
 const BagButton = preload("res://scripts/ui/bag_button.gd")
 const NextArrow = preload("res://scripts/ui/next_arrow.gd")
+const SpeechText = preload("res://scripts/ui/speech_text.gd")
 
 var state := {}
 var body: VBoxContainer
@@ -33,6 +34,8 @@ var _art: TextureRect
 var _title: Label
 var _desc: RichTextLabel
 var _continue: NextArrow
+var _said := ""        # the speaker's line once it has been said (state "say")
+var _said_aloud := false  # said beside the speaker; otherwise it's quoted in the description
 var _ready_label: Label
 var _overlay: Control
 var _strip: HeroStrip
@@ -142,6 +145,23 @@ func _build_frame() -> void:
 	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_overlay)
 	_desc.text = Art.rich("Waiting for all players...") if Net.is_online() else ""
+
+
+## The speaker's line (state "say") beside them in the room's scene, in their voice; when there's
+## no scene to show it in, it's quoted at the end of the description instead.
+func _say() -> void:
+	await get_tree().process_frame  # the scene is placed once the room's content is laid out
+	if not is_inside_tree():
+		return
+	if _scene.visible:
+		_said_aloud = true
+		var s := SpeechText.new()
+		_scene.add_child(s)
+		s.say(_said, state.get("voice", "goo"), 6.0, 180.0)
+		var p: Vector2 = _scene.speaker_point()
+		s.position = Vector2(maxf(4.0, p.x - 186.0), maxf(2.0, p.y - 4.0))
+	else:
+		_desc.text = Art.rich(state.get("desc", "") + " \"%s\"" % _said)
 
 
 func _open_inventory() -> void:
@@ -376,11 +396,14 @@ func _check_finish() -> void:
 func _e_state(s: Dictionary) -> void:
 	state = s
 	_title.text = state.get("title", "")
-	_desc.text = Art.rich(state.get("desc", ""))
+	_desc.text = Art.rich(state.get("desc", "") + ("" if _said_aloud or _said == "" else " \"%s\"" % _said))
 	if state.has("art"):
 		_art.texture = Art.sprite(state.art)
 	clear_body()
 	render()
+	if _said == "" and state.get("say", "") != "":
+		_said = state.say
+		_say.call_deferred()
 	var me := Net.my_id()
 	var ready_peers: Dictionary = state.get("ready", {})
 	_continue.set_enabled(not ready_peers.has(me) and can_continue(me))

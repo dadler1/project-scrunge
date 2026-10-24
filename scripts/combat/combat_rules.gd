@@ -109,6 +109,21 @@ static func apply_damage(target: Dictionary, amount: int, events: Array, cause: 
 		target.status = {}
 		events.append({"type": "down", "uid": target.uid})
 		log_event(events, "%s falls!" % target.name)
+		monster_say(target, "fall", events)
+
+
+## A line a talking monster says (Data.MONSTERS "speech") as it does something, as a "say" event
+## shown beside it: key is an action id (said now and then, Data.SPEECH_CHANCE) or "fall" (always).
+## Monsters that don't talk, and heroes, say nothing.
+static func monster_say(c: Dictionary, key: String, events: Array) -> void:
+	if c.get("team", "") != "enemy":
+		return
+	var m: Dictionary = Data.MONSTERS.get(c.kind, {})
+	var speech: Dictionary = m.get("speech", {})
+	var lines: Array = speech.get("fall", []) if key == "fall" else speech.get("act", {}).get(key, [])
+	if lines.is_empty() or (key != "fall" and randf() > Data.SPEECH_CHANCE):
+		return
+	events.append({"type": "say", "uid": c.uid, "text": lines.pick_random(), "voice": m.get("voice", "goo")})
 
 
 ## Evade negates exactly one hit (the first hit of a multi-hit attack). Returns true if it did.

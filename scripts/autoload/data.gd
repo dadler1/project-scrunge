@@ -358,6 +358,8 @@ const DEFENSE_COUNTDOWN := 10.0       # seconds before an unstarted defense star
 # self_effects always apply to the monster. summon: monster id to call in (when there's room).
 # Normal monsters pick by weight; bosses loop their pattern. Everyone sees each monster's
 # next action (its intent). passives: always-on traits. flying: hovers above the floor in combat.
+# Talking monsters: "voice" (SpeechText style) and "speech": {"act": {action id: [lines]}, "fall":
+# [lines]}; a line is said beside the monster now and then (SPEECH_CHANCE) as it acts or falls.
 const MONSTERS := {
 	"slime": {"name": "Slime", "stats": {"hp": 28, "atk": 6, "int": 5, "pres": 1, "mres": 2, "spd": 3}, "coins": [4, 8],
 		"loot": [{"chance": 0.25, "item": "smelling_salts", "if": {"killed_by": "fire"}}],  # boiled down to salts
@@ -383,6 +385,10 @@ const MONSTERS := {
 				"effects": [{"type": "weak", "turns": 2, "amount": 0.25}]},
 		]},
 	"goblin": {"name": "Goblin", "stats": {"hp": 32, "atk": 8, "int": 2, "pres": 2, "mres": 1, "spd": 6}, "coins": [6, 12],
+		"voice": "goo", "speech": {
+			"act": {"shank": ["Stabby stab!", "Gimme your shinies!"], "dirty_trick": ["Hehe, smell this!", "Lick the knife first..."],
+				"war_paint": ["Ooh, I look scary now.", "Paint makes me STRONG!"], "call_bats": ["Bats! Get 'em!", "*fweeeet!*"]},
+			"fall": ["Not... fair...", "Tell my mum... I was brave...", "Blegh."]},
 		"loot": [{"chance": 0.08, "pick": ["rusty_sword", "bone_knife"]},
 			{"chance": 0.3, "item": "bomb", "if": {"killed_by": "poison"}}],
 		"actions": [
@@ -395,6 +401,10 @@ const MONSTERS := {
 		]},
 	# Every turn: a heavy attack AND more Rage. End the fight fast.
 	"goblin_brute": {"name": "Goblin Brute", "elite": true, "stats": {"hp": 95, "atk": 10, "int": 2, "pres": 4, "mres": 2, "spd": 4}, "coins": [25, 40],
+		"voice": "goo", "speech": {
+			"act": {"club": ["SMASH!", "Brute bonk you!"], "ground_pound": ["STOMP STOMP!", "Floor go boom!"],
+				"skull_crack": ["Hold still, tiny.", "Crack!"]},
+			"fall": ["Brute... sleepy...", "Ow. Big ow."]},
 		"loot": [{"gear_choice": 2}, {"chance": 0.45, "item": "random"}, {"chance": 0.16, "cantrip": "random"},
 			{"chance": 0.5, "item": "war_axe", "if": {"no_hero_fell": true, "max_rounds": 6}}],
 		"actions": [
@@ -406,6 +416,10 @@ const MONSTERS := {
 				"effects": [{"type": "vuln", "turns": 2, "amount": 0.2}], "self_effects": [{"type": "rage", "turns": 99, "amount": 0.15}]},
 		]},
 	"mire_king": {"name": "Mire King", "boss": true, "stats": {"hp": 110, "atk": 8, "int": 7, "pres": 4, "mres": 4, "spd": 5}, "coins": [60, 80],
+		"voice": "goo", "speech": {
+			"act": {"spore_cloud": ["Breathe deep, morsels.", "Mmm, swamp air!"], "call_brood": ["Come, my children!", "Rise, my little oozes!"],
+				"swell": ["Rrrrribbit... I GROW!", "Gulp... gulp... GULP!"], "belly_flop": ["BELLY... FLOP!", "Make way for the KING!"]},
+			"fall": ["My... beautiful... swamp...", "Croak."]},
 		"loot": [{"item": "random"}, {"chance": 0.5, "item": "elixir", "if": {"no_hero_fell": true}},
 			{"coins": [20, 40], "if": {"solo": true}}],
 		"pattern": ["tongue_lash", "spore_cloud", "call_brood", "swell", "belly_flop"],
@@ -421,6 +435,7 @@ const MONSTERS := {
 		]},
 }
 const MAX_ENEMIES := 4
+const SPEECH_CHANCE := 0.6  # how often a talking monster speaks when it acts (falling always)
 const ENEMY_DAMAGE_MULT := 2.0  # every monster hit and monster poison deals this much more
 const MAX_SUMMONS := 3  # per fight; summoned monsters never summon themselves
 
@@ -524,9 +539,11 @@ const SHOP_STOCK := {"equipment": 1, "item": 2, "cantrip": 1}  # plus the Cleans
 const SHOP_CLEANSE_PRICE := 35
 const SHOP_INTROS := [
 	{"name": "Wandering Merchant", "art": "merchant",
-		"desc": "A hooded merchant has spread a blanket of wares across the tunnel floor. \"Coin only. Each piece sold once.\""},
+		"desc": "A hooded merchant has spread a blanket of wares across the tunnel floor.",
+		"say": "Coin only. Each piece sold once.", "voice": "goo"},
 	{"name": "Goblin Bazaar", "art": "goblin",
-		"desc": "A surprisingly honest goblin runs a stall out of an old minecart. \"Cheap! Mostly not stolen!\""},
+		"desc": "A surprisingly honest goblin runs a stall out of an old minecart.",
+		"say": "Cheap! Mostly not stolen!", "voice": "goo"},
 ]
 
 # art: the event picture (default icon_trap). qte: the QTE each hero plays. damage: fraction of max HP lost per quality [Miss, Good, Perfect].
@@ -552,9 +569,11 @@ const TRAP_PERFECT_COINS := 8  # a Perfect (or a disarm) also turns up some loot
 # tries to resist: a hard QTE where only a Perfect avoids the curse, and resisting forfeits the gift.
 const CURSE_EVENTS := [
 	{"name": "Witch's Hut", "art": "witch", "gift_coins": 30,
-		"desc": "A crooked witch blocks the path. \"Every traveler pays my toll,\" she cackles, pointing a bony finger at %s. She'll pay {coins:30} for the privilege."},
+		"desc": "A crooked witch blocks the path, cackling, and points a bony finger at %s. She'll pay {coins:30} for the privilege.",
+		"say": "Every traveler pays my toll! Hee hee!", "voice": "goo"},
 	{"name": "Whispering Idol", "art": "idol", "gift_item": "elixir",
-		"desc": "A jade idol whispers your names. Its gaze settles on %s. Accept its mark and it gives up the elixir in its hands."},
+		"desc": "A jade idol whispers your names. Its gaze settles on %s. Accept its mark and it gives up the elixir in its hands.",
+		"say": "Bear my mark... and the elixir is yours.", "voice": "goo"},
 	{"name": "Hex Fog", "art": "hex_fog", "gift_coins": 20,
 		"desc": "A violet fog rolls through the cave and coils around %s. Coins glitter where it passed."},
 ]
@@ -563,7 +582,8 @@ const CURSE_RESIST := {"qte": "sequence", "speed": 1.3}
 
 const BOON_EVENTS := [
 	{"name": "Fairy Ring", "art": "fairy",
-		"desc": "Glowing mushrooms circle a mossy glade. Tiny voices offer each of you a gift."},
+		"desc": "Glowing mushrooms circle a mossy glade. Tiny voices offer each of you a gift.",
+		"say": "A gift! A gift for each of you!", "voice": "goo"},
 	{"name": "Ancient Shrine", "art": "shrine",
 		"desc": "A forgotten shrine hums with old power. Each of you may ask it for one blessing."},
 	{"name": "Wishing Well", "art": "wishing_well",
@@ -624,7 +644,8 @@ const PUZZLES := [
 ]
 const PUZZLE_INTROS := {
 	"riddle": {"name": "The Stone Sphinx", "art": "sphinx",
-		"desc": "A stone face carved into the wall opens its eyes. \"Answer, and be rewarded. Fail, and suffer.\""},
+		"desc": "A stone face carved into the wall opens its eyes and speaks.",
+		"say": "Answer, and be rewarded. Fail, and suffer.", "voice": "goo"},
 	"logic": {"name": "Rune Lock", "art": "rune_door",
 		"desc": "A vault door is covered in runes. A plaque reads: \"Solve me and the vault is yours. Guess wrong and feel my sting.\""},
 }

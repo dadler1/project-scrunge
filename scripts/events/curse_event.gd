@@ -13,7 +13,7 @@ func host_build() -> Dictionary:
 	var pool: Array = Data.CURSES.keys().filter(func(c): return not victim.curses.has(c))
 	pool.shuffle()
 	return {
-		"title": ev.name, "desc": ev.desc % victim.name, "art": ev.art,
+		"title": ev.name, "desc": ev.desc % victim.name, "art": ev.art, "say": ev.get("say", ""), "voice": ev.get("voice", ""),
 		"event": Data.CURSE_EVENTS.find(ev), "victim": victim.id,
 		"options": pool.slice(0, Data.CURSE_CHOICES), "outcome": "",
 	}

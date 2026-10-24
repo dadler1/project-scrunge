@@ -162,6 +162,7 @@ func _enemy_act(c: Dictionary) -> void:
 	var events: Array = []
 	if action.has("summon") or action.target == "self" or not action.has("power"):
 		Rules.log_event(events, "%s uses %s!" % [c.name, action.name])
+		Rules.monster_say(c, action.id, events)
 		if action.has("summon"):
 			_summon(c, action, events)
 		elif action.target == "self":
@@ -190,7 +191,9 @@ func _enemy_act(c: Dictionary) -> void:
 		"beats": Rules.action_beats(action), "force": Rules.action_force(action)}
 	_defenses = {}
 	state.phase = "enemy_intent"
-	_c_state.rpc(state, [])
+	var say: Array = []
+	Rules.monster_say(c, action.id, say)  # a taunt as it winds up
+	_c_state.rpc(state, say)
 	_c_intent.rpc(_intent)
 	for uid in targets:
 		var t := Rules.find(state, uid)

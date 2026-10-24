@@ -41,6 +41,15 @@ func _ready() -> void:
 	clip_contents = true
 
 
+## Where the event's creature is: the top-left corner of its picture, in this scene's coordinates
+## (speech goes beside it). Matches the layout _draw uses.
+func speaker_point() -> Vector2:
+	var px := floori(clampf((size.y - 10.0) / 16.0, 2.0, 5.0))
+	var sprite_h := 16.0 * px
+	var feet := size.y * 0.72 + 4.0
+	return Vector2(size.x * 0.64 - sprite_h / 2.0, feet - sprite_h)
+
+
 ## Show the scene for this event picture (its art id).
 func show_art(id: String) -> void:
 	art_id = id

@@ -25,7 +25,7 @@ func host_build() -> Dictionary:
 			var p := int(round(Data.price(pool[i]) * randf_range(0.9, 1.1)))
 			stock.append({"type": type, "id": pool[i], "price": p, "sold_to": ""})
 	stock.append({"type": "cleanse", "id": "cleanse", "price": Data.SHOP_CLEANSE_PRICE, "sold_to": ""})
-	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "stock": stock, "log": []}
+	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "say": intro.get("say", ""), "voice": intro.get("voice", ""), "stock": stock, "log": []}
 
 
 func _blocked(h: Dictionary, entry: Dictionary) -> String:

@@ -21,7 +21,7 @@ func host_build() -> Dictionary:
 	if not req.is_empty():
 		for peer in Net.connected_peers():
 			reading[peer] = _roll_reading(peer, req)
-	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "question": p.q, "req": req,
+	return {"title": intro.name, "desc": intro.desc, "art": intro.art, "say": intro.get("say", ""), "voice": intro.get("voice", ""), "question": p.q, "req": req,
 		"reading": reading, "options": options, "answers": {}, "correct": -1, "results": []}
 
 

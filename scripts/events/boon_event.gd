@@ -14,7 +14,7 @@ func host_build() -> Dictionary:
 		var pool: Array = Data.BOONS.keys().filter(func(b): return not h.boons.has(b))
 		pool.shuffle()
 		offers[h.id] = pool.slice(0, Data.BOON_CHOICES)
-	return {"title": ev.name, "desc": ev.desc, "art": ev.art, "offers": offers, "picks": {}, "results": {}}
+	return {"title": ev.name, "desc": ev.desc, "art": ev.art, "say": ev.get("say", ""), "voice": ev.get("voice", ""), "offers": offers, "picks": {}, "results": {}}
 
 
 func host_choice(sender: int, p: Dictionary) -> bool:

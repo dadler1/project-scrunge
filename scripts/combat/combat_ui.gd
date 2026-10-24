@@ -21,6 +21,7 @@ const PixelBar = preload("res://scripts/ui/pixel_bar.gd")
 const QTE = preload("res://scripts/qte/qte.gd")
 const BagButton = preload("res://scripts/ui/bag_button.gd")
 const NextArrow = preload("res://scripts/ui/next_arrow.gd")
+const SpeechText = preload("res://scripts/ui/speech_text.gd")
 const QTE_SCRIPTS := {
 	"timing": preload("res://scripts/qte/timing_qte.gd"),
 	"sequence": preload("res://scripts/qte/sequence_qte.gd"),
@@ -553,6 +554,14 @@ func _play_event(e: Dictionary) -> void:
 			Sfx.play("death")
 			if v:
 				v.die()
+		"say":
+			# A talking monster's line, beside it (see Rules.monster_say).
+			if v:
+				var s := SpeechText.new()
+				s.z_index = 3
+				_units_layer.add_child(s)
+				s.say(e.text, e.get("voice", "goo"), 2.2, 120.0)
+				s.position = v.position + Vector2(v.size.x * 0.85, v.size.y * 0.15)
 		"status":
 			if v:
 				_float(v, e.get("name", Data.status_name(e.status)), Color("e0c0ff"))
